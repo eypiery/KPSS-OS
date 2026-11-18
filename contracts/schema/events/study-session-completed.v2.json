@@ -12,7 +12,7 @@
     "producer": "kpss-progress-api",
     "compatibility": "tolerant-reader",
     "envelopeMajor": 2,
-    "source": "services/progress-api/src/adapters/postgres-progress-repository.ts :: createStudySession (the authoritative `study_sessions` INSERT). The same-transaction Progress-owned transactional outbox that will carry this event is introduced by M9.3 and does NOT exist yet."
+    "source": "services/progress-api/src/adapters/postgres-progress-repository.ts :: createStudySession (the authoritative `study_sessions` INSERT). IMPLEMENTED (M9.3; LOCAL / DEV only): the event is built by services/progress-api/src/events/materialize-study-session-completed.ts and written to the Progress-owned transactional outbox `domain_outbox` in the SAME transaction as the INSERT; the separate Progress relay process (services/progress-api/src/relay-index.ts, events/outbox-relay.ts) publishes it to the Node event backbone (`event_backbone.messages`)."
   },
   "$ref": "#/$defs/StudySessionCompletedV2Event",
   "$defs": {

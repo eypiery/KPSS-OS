@@ -383,6 +383,57 @@ itself has no bound.
 Tests: `packages/contracts/src/__tests__/{game-finalize-session-contract,game-session-completed-contract,notification-created-contract,answer-key-leak,neutral-contracts}.test.ts`
 and the compile-time locks in `neutral-parity.ts`.
 
+## Wave 7 W7-C — the Learning facts, the digests and the combined baseline
+
+`docs/architecture/WAVE7_EXECUTION_BRIEF.md` §4 "W7-C" (T4, T6, T19, T22, C4, C20, C29, C31, C32;
+D-W7-2, D-W7-6, D-W7-20, D-W7-26, D-W7-27). Seven modules, one registration commit (the contract
+registry holder of Wave 7 R1). CONTRACT ONLY here: the producer is W7-P (R2), the platform relay
+W7-T (off by default), the baseline route W7-B and the Spring shadow W7-F (never wired in main).
+
+| Module | Kind | What it pins |
+|---|---|---|
+| `shared/learning-legacy-values.v1.json` | shared | `TextDigest {sha256, length}` / `TextDigestOrNull` / `TagsDigest {sha256, count}` (T19) and the T22 value domains `LegacyCode24` (0-24 code points, open), `LegacyKey128` (0-128), `LegacySmallint` (-32768..32767), `LegacyDate` / `LegacyTimestamp` (fixed width, microseconds, or `UNREPRESENTABLE`), `LegacyTagsElement`, `LearnerLearningFactsAggregateType` |
+| `events/topic-progress-changed.v1.json` | event | `topic.progress.changed` v1: `{userId, topicKey, deleted, cause: topic_completed / mastery_updated / cron_mastery / import_backup, state: {isCompleted, masteryScore, masteryComponents: digest of mastery_components::text or null, masteryCalculatedAt, createdAt, updatedAt} or null}` |
+| `events/wrong-answer-changed.v1.json` | event | `wrong.answer.changed` v1: `{userId, wrongAnswerId, deleted, state: {subjectId, topicId, source: digest or null, difficulty, mistakeReason (inline, <= 128), correctReasoning: digest, tags: tags digest, status, consecutiveCorrect, examId, hasPhoto, createdAt, updatedAt} or null}` |
+| `events/sr-review-recorded.v1.json` | event | `sr.review.recorded` v1: `{userId, srReviewId, reviewItemId, change: recorded / removed, review: {result, stepBefore, stepAfter, reviewedAt} or null}` |
+| `events/study-session-state-changed.v1.json` | event | `study.session.state.changed` v1: the full `study_sessions` row (`taskId`, `source` digest and `createdAt` included, C4) or null |
+| `events/sr-item-state-changed.v1.json` | event | `sr.item.state.changed` v1: the full `sr_items` row (raw codes, `createdAt` / `updatedAt`, C4) or null |
+| `queries/progress.get-learning-baseline.v1.json` | query | `progress.getLearningBaseline` v1: request `{afterUserId?, limit 1..20}` → `{learners: [{userId, watermark: {studySessionStream, reviewItemStream, learningFactStream}, studySessions, wrongAnswers, srItems, srReviews, topicProgress}], nextAfterUserId}`; rows RAW (free text, `masteryComponentsText`, `masteryInputVersion` as BIGINT text), `hasPhoto` instead of `photo_path`; internal GET, caller `platform-learning` only |
+
+**One stream.** All five facts ride `aggregateType` `learner_learning_facts`, `aggregateId` = the
+learner, `aggregateVersion` = the gapless `learning_fact_stream.last_sequence` (required). The two
+existing streams and their facts stay untouched for read-api.
+
+**Lossless legacy values (T22).** Every value a legacy column can hold yields a contract-valid fact
+and baseline row: empty / unknown codes, negative or off-ladder SMALLINTs and `UNREPRESENTABLE` dates
+are valid, never clamped or placeholdered. The baseline route and the facts share one SQL projection
+(`services/progress-api/src/domain/learning-legacy-values.ts`), and the contract test proves every
+column shared by a baseline row and a fact state has the identical schema domain.
+
+**Digests (T19).** `sha256` = lowercase hex SHA-256 of the UTF-8 bytes, `length` = the UTF-8 byte
+count; the tags digest hashes the JCS (= `JSON.stringify`) array as `to_jsonb(tags)` renders it and
+counts `cardinality(tags)`. `packages/contracts/src/learning-text-digest.ts` is a dependency-free
+reference implementation, proven equal to Node `crypto`.
+
+**Size bounds.** Every free envelope string is bounded (`traceId` / `correlationId` / `causationId`
+LineageId <= 64, `producer` <= 64, `version` <= 16, `tracestate` <= 512); each fact has a
+`*.max-size.golden.json` with every bounded code / key at its maximum width in 4-byte UTF-8 code
+points, every digest present and every SMALLINT at -32768, whose serialized size stays <= 6 144
+bytes under the 8 192-byte `domain_outbox` CHECK (measured at W7-C: 1 583 to 3 665 bytes).
+
+**Bundler.** The five T22 scalar leaves are on the bundler's inline list, so every runtime renders
+the plain primitive; the row-state `$defs` are `type: ["object", "null"]` so the generated Java
+payload classes stay typed (W7-F validates with Jackson strict deserialization).
+
+**C20.** `events/study-session-completed.v2.json` `x-contract.source` now names the real M9.3
+outbox path instead of the stale "does NOT exist yet" claim (text only; shape unchanged).
+
+**Golden vectors** (synthetic): `contracts/conformance/progress.{topic-progress-changed,wrong-answer-changed,sr-review-recorded,study-session-state-changed,sr-item-state-changed}.v1.golden.json`
+(+ `.max-size`), `progress.get-learning-baseline.v1.golden.json`. TS mirrors:
+`packages/contracts/src/{learning-text-digest,topic-progress-changed-events,wrong-answer-changed-events,sr-review-recorded-events,study-session-state-changed-events,sr-item-state-changed-events,learning-baseline-snapshot}.ts`.
+Tests: `packages/contracts/src/__tests__/{learning-text-digest,learning-baseline-snapshot,topic-progress-changed-contract,wrong-answer-changed-contract,sr-review-recorded-contract,study-session-state-changed-contract,sr-item-state-changed-contract,neutral-contracts}.test.ts`
+(shared harness `learning-fact-contract-harness.ts`) and the compile-time locks in `neutral-parity.ts`.
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any

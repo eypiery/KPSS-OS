@@ -1642,6 +1642,422 @@ export type GameCoreScopeMode = 'karisik' | 'ders' | 'konu';
  */
 export type GameCoreFinalizeSessionFailureCode =
   'FINALIZATION_CONFLICT' | 'SESSION_NOT_FOUND' | 'SESSION_NOT_FINALIZABLE' | 'EVIDENCE_INVALID';
+/**
+ * The strict enriched-producer shape for `topic.progress.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type TopicProgressChangedEvent = EventEnvelope & {
+  type: TopicProgressChangedEventType;
+  version: TopicProgressChangedEnvelopeVersion;
+  payload: TopicProgressChangedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (progress-api stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity ("kpss-progress-api"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Progress write shares one correlationId.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: LearnerLearningFactsAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it).
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `learning_fact_stream` sequence, allocated in the same local transaction as the legacy write: a learner's first committed fact is 1, every further fact exactly the previous value + 1 across ALL five fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract (`topic.progress.changed`).
+ */
+export type TopicProgressChangedEventType = 'topic.progress.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type TopicProgressChangedEnvelopeVersion = string;
+/**
+ * The producer-defined write path that changed the row (CLOSED; drives the T20 formula check): `topic_completed` = setTopicCompleted; `mastery_updated` = updateMastery (a caller-supplied score); `cron_mastery` = runCronMastery (emitted only on a value change or the first computation, D-W7-14); `import_backup` = importBackup.
+ */
+export type TopicProgressChangedCause = 'topic_completed' | 'mastery_updated' | 'cron_mastery' | 'import_backup';
+/**
+ * The complete state of ONE `user_topic_progress` row after the write, or `null` for a removed row (`deleted: true`). Legacy has no completion timestamp, so none is carried; `masteryComponents` = `TextDigestOrNull` of the PostgreSQL `mastery_components::text` rendering (the bytes the producer reads with `RETURNING mastery_components::text`; `null` iff the JSONB column is SQL NULL): raw JSON never rides the outbox (C32, D-W7-27). `id` and `mastery_input_version` are not carried (the row is keyed by `(userId, topicKey)`; the nightly cron bumps the version with no fact, D-W7-14).
+ */
+export type TopicProgressFactState = {
+  /**
+   * `user_topic_progress.is_completed`.
+   */
+  isCompleted: boolean;
+  /**
+   * `user_topic_progress.mastery_score` (SMALLINT), exact. 0 with `masteryCalculatedAt = null` means never computed, not a real 0 (C7).
+   */
+  masteryScore: number;
+  masteryComponents: TextDigestOrNull;
+  /**
+   * `user_topic_progress.mastery_calculated_at`. A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL.
+   */
+  masteryCalculatedAt: string | null;
+  /**
+   * `user_topic_progress.created_at`.
+   */
+  createdAt: string;
+  /**
+   * `user_topic_progress.updated_at`.
+   */
+  updatedAt: string;
+} | null;
+/**
+ * A `TextDigest` of a NULLABLE legacy column, or `null` exactly when the column is SQL NULL (the digest of the empty string is a real digest, never `null`). Same fields and rules as `TextDigest`.
+ */
+export type TextDigestOrNull = {
+  /**
+   * Lowercase hex SHA-256 of the UTF-8 bytes of the value.
+   */
+  sha256: string;
+  /**
+   * The UTF-8 byte count of the value.
+   */
+  length: number;
+} | null;
+/**
+ * Discriminant literal of the ONE Wave 7 per-learner stream (T4): the learner's Learning facts across all five datasets. `aggregateId` = the learner's user id; `aggregateVersion` = `learning_fact_stream.last_sequence`, gapless per learner, allocated in the same local transaction as the legacy write.
+ */
+export type LearnerLearningFactsAggregateType = 'learner_learning_facts';
+/**
+ * The strict enriched-producer shape for `wrong.answer.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type WrongAnswerChangedEvent = EventEnvelope & {
+  type: WrongAnswerChangedEventType;
+  version: WrongAnswerChangedEnvelopeVersion;
+  payload: WrongAnswerChangedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (progress-api stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity ("kpss-progress-api"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Progress write shares one correlationId.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: LearnerLearningFactsAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it).
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `learning_fact_stream` sequence, allocated in the same local transaction as the legacy write: a learner's first committed fact is 1, every further fact exactly the previous value + 1 across ALL five fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract (`wrong.answer.changed`).
+ */
+export type WrongAnswerChangedEventType = 'wrong.answer.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type WrongAnswerChangedEnvelopeVersion = string;
+/**
+ * The complete state of ONE `wrong_answers` row after the write, or `null` for a removed row. Free text by digest (T19, D-W7-6): `source` = `TextDigestOrNull` of `wrong_answers.source` (TEXT, nullable; `null` iff SQL NULL), `correctReasoning` = `TextDigest` of `wrong_answers.correct_reasoning` (TEXT NOT NULL; a raw string is rejected), `tags` = `TagsDigest` of `wrong_answers.tags` (TEXT[] NOT NULL). `photo_path` (an object-storage pointer) is reduced to `hasPhoto` (data minimisation). Nullability follows the DDL exactly.
+ */
+export type WrongAnswerFactState = {
+  /**
+   * `wrong_answers.subject_id` (VARCHAR(128) NOT NULL), raw.
+   */
+  subjectId: string;
+  /**
+   * `wrong_answers.topic_id` (VARCHAR(128) NOT NULL), raw. A change re-keys the wrong answer and its yanlis review items in the shadow (C10).
+   */
+  topicId: string;
+  source: TextDigestOrNull;
+  /**
+   * `wrong_answers.difficulty` (VARCHAR(24) NOT NULL DEFAULT 'orta'), raw and OPEN (documented: kolay / orta / zor).
+   */
+  difficulty: string;
+  /**
+   * `wrong_answers.mistake_reason` (VARCHAR(128) NOT NULL): bounded, so it travels inline, raw, 0-128 code points.
+   */
+  mistakeReason: string;
+  correctReasoning: TextDigest;
+  tags: TagsDigest;
+  /**
+   * `wrong_answers.status` (VARCHAR(24) NOT NULL DEFAULT 'acik'), raw and OPEN (documented: acik / cozuldu / arsiv).
+   */
+  status: string;
+  /**
+   * `wrong_answers.consecutive_correct` (SMALLINT), exact.
+   */
+  consecutiveCorrect: number;
+  /**
+   * `wrong_answers.exam_id` (UUID, nullable), or `null`.
+   */
+  examId: string | null;
+  /**
+   * `wrong_answers.photo_path IS NOT NULL`; the pointer itself never leaves progress-api.
+   */
+  hasPhoto: boolean;
+  /**
+   * `wrong_answers.created_at`.
+   */
+  createdAt: string;
+  /**
+   * `wrong_answers.updated_at`.
+   */
+  updatedAt: string;
+} | null;
+/**
+ * The strict enriched-producer shape for `sr.review.recorded` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type SrReviewRecordedEvent = EventEnvelope & {
+  type: SrReviewRecordedEventType;
+  version: SrReviewRecordedEnvelopeVersion;
+  payload: SrReviewRecordedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (progress-api stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity ("kpss-progress-api"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Progress write shares one correlationId.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: LearnerLearningFactsAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it).
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `learning_fact_stream` sequence, allocated in the same local transaction as the legacy write: a learner's first committed fact is 1, every further fact exactly the previous value + 1 across ALL five fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract (`sr.review.recorded`).
+ */
+export type SrReviewRecordedEventType = 'sr.review.recorded';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type SrReviewRecordedEnvelopeVersion = string;
+/**
+ * The producer-defined change (CLOSED): `recorded` = a review row was inserted (recordReview, importBackup); `removed` = it disappeared (cascade, importBackup).
+ */
+export type SrReviewRecordedChange = 'recorded' | 'removed';
+/**
+ * The complete `sr_reviews` row of a recorded review, or `null` for a removed one (`change: removed`). `sr_reviews` has no `updated_at`; a review row is never edited in legacy, only inserted or removed.
+ */
+export type SrReviewFactReview = {
+  /**
+   * `sr_reviews.result` (VARCHAR(24) NOT NULL), raw and OPEN (documented: unuttum / kismen / hatirladim).
+   */
+  result: string;
+  /**
+   * `sr_reviews.step_before` (SMALLINT), exact (no ladder CHECK assumed).
+   */
+  stepBefore: number;
+  /**
+   * `sr_reviews.step_after` (SMALLINT), exact (no ladder CHECK assumed).
+   */
+  stepAfter: number;
+  /**
+   * `sr_reviews.reviewed_at`.
+   */
+  reviewedAt: string;
+} | null;
+/**
+ * The strict enriched-producer shape for `study.session.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type StudySessionStateChangedEvent = EventEnvelope & {
+  type: StudySessionStateChangedEventType;
+  version: StudySessionStateChangedEnvelopeVersion;
+  payload: StudySessionStateChangedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (progress-api stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity ("kpss-progress-api"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Progress write shares one correlationId.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: LearnerLearningFactsAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it).
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `learning_fact_stream` sequence, allocated in the same local transaction as the legacy write: a learner's first committed fact is 1, every further fact exactly the previous value + 1 across ALL five fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract (`study.session.state.changed`).
+ */
+export type StudySessionStateChangedEventType = 'study.session.state.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type StudySessionStateChangedEnvelopeVersion = string;
+/**
+ * The complete state of ONE `study_sessions` row after the write (C4: unlike `study.session.changed` v1 it carries `task_id`, `source` (as `TextDigestOrNull` of the nullable TEXT column, `null` iff SQL NULL) and `created_at`, so the mirror reproduces the legacy row and `LegacyMasteryRecompute` ordering), or `null` for a removed row.
+ */
+export type StudySessionFactState = {
+  /**
+   * `study_sessions.date` (DATE NOT NULL; a Europe/Istanbul calendar day), as LegacyDate.
+   */
+  date: string;
+  /**
+   * `study_sessions.subject_id` (VARCHAR(128) NOT NULL), raw.
+   */
+  subjectId: string;
+  /**
+   * `study_sessions.topic_id` (VARCHAR(128) NOT NULL), raw.
+   */
+  topicId: string;
+  /**
+   * `study_sessions.task_id` (UUID, nullable; a soft reference to a Planner task), or `null`.
+   */
+  taskId: string | null;
+  /**
+   * `study_sessions.question_count` (SMALLINT), exact.
+   */
+  questionCount: number;
+  /**
+   * `study_sessions.correct` (SMALLINT), exact.
+   */
+  correct: number;
+  /**
+   * `study_sessions.wrong` (SMALLINT), exact.
+   */
+  wrong: number;
+  /**
+   * `study_sessions.blank` (SMALLINT), exact.
+   */
+  blank: number;
+  /**
+   * `study_sessions.duration_min` (SMALLINT, nullable). An integer in -32768..32767 (LegacySmallint), or `null` when the column is SQL NULL.
+   */
+  durationMin: number | null;
+  source: TextDigestOrNull;
+  /**
+   * `study_sessions.created_at` (the table has no `updated_at`).
+   */
+  createdAt: string;
+} | null;
+/**
+ * The strict enriched-producer shape for `sr.item.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type SrItemStateChangedEvent = EventEnvelope & {
+  type: SrItemStateChangedEventType;
+  version: SrItemStateChangedEnvelopeVersion;
+  payload: SrItemStateChangedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (progress-api stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity ("kpss-progress-api"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Progress write shares one correlationId.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: LearnerLearningFactsAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it).
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `learning_fact_stream` sequence, allocated in the same local transaction as the legacy write: a learner's first committed fact is 1, every further fact exactly the previous value + 1 across ALL five fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract (`sr.item.state.changed`).
+ */
+export type SrItemStateChangedEventType = 'sr.item.state.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type SrItemStateChangedEnvelopeVersion = string;
+/**
+ * The complete state of ONE `sr_items` row after the write (C4: unlike `review.item.changed` v1 it carries `created_at` / `updated_at` and the raw, undegraded values), or `null` for a removed row.
+ */
+export type SrItemFactState = {
+  /**
+   * `sr_items.ref_type` (VARCHAR(24) NOT NULL), raw and OPEN (documented: konu / yanlis).
+   */
+  refType: string;
+  /**
+   * `sr_items.topic_id` (VARCHAR(128), nullable; `null` for a yanlis item). A string of 0-128 code points (LegacyKey128), or `null` when the column is SQL NULL.
+   */
+  topicId: string | null;
+  /**
+   * `sr_items.wrong_answer_id` (UUID, nullable), or `null`.
+   */
+  wrongAnswerId: string | null;
+  /**
+   * `sr_items.current_step` (SMALLINT), exact; the documented ladder is 1 / 3 / 7 / 14 / 30, but an off-ladder step in a pre-CHECK table is carried as is (T22 b).
+   */
+  currentStep: number;
+  /**
+   * `sr_items.next_review_date` (DATE NOT NULL; a UTC calendar date, C17), as LegacyDate.
+   */
+  nextReviewDate: string;
+  /**
+   * `sr_items.status` (VARCHAR(24) NOT NULL), raw and OPEN (documented: aktif / kalici / donduruldu).
+   */
+  status: string;
+  /**
+   * `sr_items.lapse_count` (SMALLINT), exact (negative values included).
+   */
+  lapseCount: number;
+  /**
+   * `sr_items.created_at`.
+   */
+  createdAt: string;
+  /**
+   * `sr_items.updated_at`.
+   */
+  updatedAt: string;
+} | null;
+/**
+ * One element of a raw `wrong_answers.tags` value in the baseline response, exactly as PostgreSQL `to_jsonb(tags)` renders it: a text, a SQL NULL element (JSON `null`, distinct from the text 'NULL'), or a sub-array (a TEXT[] value may be multi-dimensional: rectangular, at most 6 dimensions, which PostgreSQL enforces). The common case is a flat array of strings.
+ */
+export type LegacyTagsElement = string | null | LegacyTagsElement[];
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -1820,6 +2236,13 @@ export interface KpssNeutralContracts {
   gameCoreFinalizeSessionResponse: GameCoreFinalizeSessionResponse;
   gameCoreFinalizeSessionFailure: GameCoreFinalizeSessionFailure;
   gameCoreFinalizeSessionFailureCode: GameCoreFinalizeSessionFailureCode;
+  topicProgressChangedEvent: TopicProgressChangedEvent;
+  wrongAnswerChangedEvent: WrongAnswerChangedEvent;
+  srReviewRecordedEvent: SrReviewRecordedEvent;
+  studySessionStateChangedEvent: StudySessionStateChangedEvent;
+  srItemStateChangedEvent: SrItemStateChangedEvent;
+  getLearningBaselineRequest: GetLearningBaselineRequest;
+  getLearningBaselineResponse: GetLearningBaselineResponse;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -4689,4 +5112,426 @@ export interface GameCoreFinalizeSessionFailure {
    * `FINALIZATION_CONFLICT` only: the stored finalization version, or `null` for a pre-0002 stored result.
    */
   storedVersion?: number | null;
+}
+/**
+ * The `topic.progress.changed` payload: the learner, the legacy topic key, the producer-defined `cause` and either the row's complete state (`deleted: false`) or `state: null` (`deleted: true`). `state` is `null` iff `deleted` (if/then/else below).
+ */
+export interface TopicProgressChangedPayload {
+  /**
+   * Owning learner (the row's `user_id`). Equals the envelope `aggregateId`.
+   */
+  userId: string;
+  /**
+   * `user_topic_progress.topic_id` (VARCHAR(128)): the legacy topic key, raw (C12, C22). Unique per learner.
+   */
+  topicKey: string;
+  /**
+   * `false` = `state` is the `user_topic_progress` row's complete state after the write; `true` = the row disappeared (a delete, a cascade or a backup import that replaced the learner's rows) and `state` is `null`.
+   */
+  deleted: boolean;
+  cause: TopicProgressChangedCause;
+  state: TopicProgressFactState;
+}
+/**
+ * The `wrong.answer.changed` payload: the learner, the wrong answer id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`, including a delete whose `ON DELETE CASCADE` also removed its review items and reviews: those removals ride their own `sr.item.state.changed` / `sr.review.recorded` facts). `state` is `null` iff `deleted`.
+ */
+export interface WrongAnswerChangedPayload {
+  /**
+   * Owning learner (the row's `user_id`). Equals the envelope `aggregateId`.
+   */
+  userId: string;
+  /**
+   * The `wrong_answers` row id.
+   */
+  wrongAnswerId: string;
+  /**
+   * `false` = `state` is the `wrong_answers` row's complete state after the write; `true` = the row disappeared (a delete, a cascade or a backup import that replaced the learner's rows) and `state` is `null`.
+   */
+  deleted: boolean;
+  state: WrongAnswerFactState;
+}
+/**
+ * The digest of ONE legacy free-text value (T19): `sha256` = lowercase hex SHA-256 of the value's UTF-8 bytes, `length` = the UTF-8 byte count. Used for `study_sessions.source`, `wrong_answers.source`, `wrong_answers.correct_reasoning` and the PostgreSQL `mastery_components::text` rendering (C32). The raw text reaches Spring only through the baseline route and the per-user re-baseline.
+ */
+export interface TextDigest {
+  /**
+   * Lowercase hex SHA-256 of the UTF-8 bytes of the value.
+   */
+  sha256: string;
+  /**
+   * The UTF-8 byte count of the value.
+   */
+  length: number;
+}
+/**
+ * The digest of `wrong_answers.tags` (TEXT[] NOT NULL, T19): `sha256` = lowercase hex SHA-256 of the UTF-8 bytes of the RFC 8785 (JCS) serialization of the tags as a JSON array exactly as PostgreSQL `to_jsonb(tags)` renders it (array order and nesting kept, a SQL NULL element as JSON `null`; for an array of strings and nulls JCS equals ECMAScript `JSON.stringify`); `count` = the number of leaf elements (PostgreSQL `cardinality(tags)`, NULL elements included).
+ */
+export interface TagsDigest {
+  /**
+   * Lowercase hex SHA-256 of the UTF-8 bytes of the canonical JSON array.
+   */
+  sha256: string;
+  /**
+   * PostgreSQL `cardinality(tags)`: the number of leaf elements, NULL elements included.
+   */
+  count: number;
+}
+/**
+ * The `sr.review.recorded` payload: the learner, the review row id, its review item and either the recorded review (`change: recorded`) or `review: null` (`change: removed`: a cascade from its review item or wrong answer, or a backup import). `review` is `null` iff `change` is `removed` (if/then/else below).
+ */
+export interface SrReviewRecordedPayload {
+  /**
+   * Owning learner (the row's `user_id`). Equals the envelope `aggregateId`.
+   */
+  userId: string;
+  /**
+   * The `sr_reviews` row id.
+   */
+  srReviewId: string;
+  /**
+   * `sr_reviews.sr_item_id`: the review item the review belongs to.
+   */
+  reviewItemId: string;
+  change: SrReviewRecordedChange;
+  review: SrReviewFactReview;
+}
+/**
+ * The `study.session.state.changed` payload: the learner, the session id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`). Emitted on `learning_fact_stream` NEXT TO (never instead of) the existing `study.session.changed` / `study.session.completed` facts on their own stream, which stay untouched for read-api. `state` is `null` iff `deleted`.
+ */
+export interface StudySessionStateChangedPayload {
+  /**
+   * Owning learner (the row's `user_id`). Equals the envelope `aggregateId`.
+   */
+  userId: string;
+  /**
+   * The `study_sessions` row id.
+   */
+  studySessionId: string;
+  /**
+   * `false` = `state` is the `study_sessions` row's complete state after the write; `true` = the row disappeared (a delete, a cascade or a backup import that replaced the learner's rows) and `state` is `null`.
+   */
+  deleted: boolean;
+  state: StudySessionFactState;
+}
+/**
+ * The `sr.item.state.changed` payload: the learner, the review item id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`; a cross-learner tombstone rides the foreign learner's stream). Emitted NEXT TO (never instead of) the existing `review.item.changed` v1 fact. `state` is `null` iff `deleted`.
+ */
+export interface SrItemStateChangedPayload {
+  /**
+   * Owning learner (the row's `user_id`). Equals the envelope `aggregateId`.
+   */
+  userId: string;
+  /**
+   * The `sr_items` row id.
+   */
+  reviewItemId: string;
+  /**
+   * `false` = `state` is the `sr_items` row's complete state after the write; `true` = the row disappeared (a delete, a cascade or a backup import that replaced the learner's rows) and `state` is `null`.
+   */
+  deleted: boolean;
+  state: SrItemFactState;
+}
+/**
+ * One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no learner selector other than the keyset, no Preparation key, no client identity.
+ */
+export interface GetLearningBaselineRequest {
+  /**
+   * The keyset cursor: return learners whose user id is strictly greater (PostgreSQL uuid order). Omit for the first page.
+   */
+  afterUserId?: string;
+  /**
+   * Learners per page, 1..20.
+   */
+  limit: number;
+}
+/**
+ * One baseline page: learners in strictly ascending user id order (at most `limit`), each with its five legacy datasets and its stream watermark, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page or `null` on the last page.
+ */
+export interface GetLearningBaselineResponse {
+  /**
+   * The page's learners, strictly ascending by user id, at most the request `limit` (<= 20). Both are cross-element / cross-message rules JSON Schema does not express here (a `maxItems` <= 20 would also turn the generated TypeScript into a tuple union): the producer guarantees them and a consumer checks them (`hasLearningBaselinePageOrder`).
+   */
+  learners: LearningBaselineLearner[];
+  /**
+   * The keyset cursor for the next page (the last learner's user id), or `null` when this is the last page.
+   */
+  nextAfterUserId: string | null;
+}
+/**
+ * One learner's legacy Learning state: the five progress-api datasets RAW (free text included) and the three per-stream positions read in the same snapshot. No Preparation key anywhere (T8).
+ */
+export interface LearningBaselineLearner {
+  /**
+   * The learner (`user_id`).
+   */
+  userId: string;
+  watermark: LearningBaselineWatermark;
+  /**
+   * Every `study_sessions` row of the learner.
+   */
+  studySessions: LearningBaselineStudySession[];
+  /**
+   * Every `wrong_answers` row of the learner.
+   */
+  wrongAnswers: LearningBaselineWrongAnswer[];
+  /**
+   * Every `sr_items` row of the learner.
+   */
+  srItems: LearningBaselineSrItem[];
+  /**
+   * Every `sr_reviews` row of the learner.
+   */
+  srReviews: LearningBaselineSrReview[];
+  /**
+   * Every `user_topic_progress` row of the learner.
+   */
+  topicProgress: LearningBaselineTopicProgress[];
+}
+/**
+ * The learner's three per-stream positions read in the SAME snapshot as the rows (C5): 0 when the learner has no row on that stream yet. The Spring shadow's cursor base is `learningFactStream` (T4); the other two are provenance.
+ */
+export interface LearningBaselineWatermark {
+  /**
+   * `study_session_stream.last_sequence` (0 when absent).
+   */
+  studySessionStream: number;
+  /**
+   * `review_item_stream.last_sequence` (0 when absent).
+   */
+  reviewItemStream: number;
+  /**
+   * `learning_fact_stream.last_sequence` (0 when absent).
+   */
+  learningFactStream: number;
+}
+/**
+ * One `study_sessions` row: every column in its T22 type, `source` raw.
+ */
+export interface LearningBaselineStudySession {
+  /**
+   * `study_sessions.id`.
+   */
+  studySessionId: string;
+  /**
+   * `study_sessions.date`.
+   */
+  date: string;
+  /**
+   * `study_sessions.subject_id`.
+   */
+  subjectId: string;
+  /**
+   * `study_sessions.topic_id`.
+   */
+  topicId: string;
+  /**
+   * `study_sessions.task_id`, or `null`.
+   */
+  taskId: string | null;
+  /**
+   * `study_sessions.question_count`.
+   */
+  questionCount: number;
+  /**
+   * `study_sessions.correct`.
+   */
+  correct: number;
+  /**
+   * `study_sessions.wrong`.
+   */
+  wrong: number;
+  /**
+   * `study_sessions.blank`.
+   */
+  blank: number;
+  /**
+   * `study_sessions.duration_min`. An integer in -32768..32767 (LegacySmallint), or `null` when the column is SQL NULL.
+   */
+  durationMin: number | null;
+  /**
+   * `study_sessions.source`, RAW (the response is not an outbox envelope), or `null` when SQL NULL.
+   */
+  source: string | null;
+  /**
+   * `study_sessions.created_at`.
+   */
+  createdAt: string;
+}
+/**
+ * One `wrong_answers` row: every column in its T22 type, free text raw, `photo_path` reduced to `hasPhoto`, `tags` as PostgreSQL `to_jsonb(tags)` renders it.
+ */
+export interface LearningBaselineWrongAnswer {
+  /**
+   * `wrong_answers.id`.
+   */
+  wrongAnswerId: string;
+  /**
+   * `wrong_answers.subject_id`.
+   */
+  subjectId: string;
+  /**
+   * `wrong_answers.topic_id`.
+   */
+  topicId: string;
+  /**
+   * `wrong_answers.photo_path IS NOT NULL`.
+   */
+  hasPhoto: boolean;
+  /**
+   * `wrong_answers.source`, RAW (the response is not an outbox envelope), or `null` when SQL NULL.
+   */
+  source: string | null;
+  /**
+   * `wrong_answers.difficulty`, raw and open.
+   */
+  difficulty: string;
+  /**
+   * `wrong_answers.mistake_reason` (VARCHAR(128)), raw.
+   */
+  mistakeReason: string;
+  /**
+   * `wrong_answers.correct_reasoning` (TEXT NOT NULL), RAW.
+   */
+  correctReasoning: string;
+  /**
+   * `wrong_answers.tags` (TEXT[] NOT NULL) as `to_jsonb(tags)`: element order, nesting and NULL elements exact.
+   *
+   * Items: One `LegacyTagsElement` (a text, a SQL NULL element as JSON `null`, or a sub-array). Spelled as an untyped `anyOf` on purpose: the neutral IR renders an untyped node as the open JSON slot (Java `List<Object>`, Kotlin `List<Any?>`, Go `[]interface{}`), so the generated bindings hold every value the schema accepts, nested and NULL elements included (T22: no importable value may fail a baseline page). A `$ref` to the multi-type `LegacyTagsElement` would collapse to a string list there.
+   */
+  tags: (string | null | LegacyTagsElement[])[];
+  /**
+   * `wrong_answers.status`, raw and open.
+   */
+  status: string;
+  /**
+   * `wrong_answers.consecutive_correct`.
+   */
+  consecutiveCorrect: number;
+  /**
+   * `wrong_answers.exam_id`, or `null`.
+   */
+  examId: string | null;
+  /**
+   * `wrong_answers.created_at`.
+   */
+  createdAt: string;
+  /**
+   * `wrong_answers.updated_at`.
+   */
+  updatedAt: string;
+}
+/**
+ * One `sr_items` row: every column in its T22 type.
+ */
+export interface LearningBaselineSrItem {
+  /**
+   * `sr_items.id`.
+   */
+  reviewItemId: string;
+  /**
+   * `sr_items.ref_type`, raw and open.
+   */
+  refType: string;
+  /**
+   * `sr_items.topic_id`. A string of 0-128 code points (LegacyKey128), or `null` when the column is SQL NULL.
+   */
+  topicId: string | null;
+  /**
+   * `sr_items.wrong_answer_id`, or `null`.
+   */
+  wrongAnswerId: string | null;
+  /**
+   * `sr_items.current_step`.
+   */
+  currentStep: number;
+  /**
+   * `sr_items.next_review_date`.
+   */
+  nextReviewDate: string;
+  /**
+   * `sr_items.status`, raw and open.
+   */
+  status: string;
+  /**
+   * `sr_items.lapse_count`.
+   */
+  lapseCount: number;
+  /**
+   * `sr_items.created_at`.
+   */
+  createdAt: string;
+  /**
+   * `sr_items.updated_at`.
+   */
+  updatedAt: string;
+}
+/**
+ * One `sr_reviews` row: every column in its T22 type.
+ */
+export interface LearningBaselineSrReview {
+  /**
+   * `sr_reviews.id`.
+   */
+  srReviewId: string;
+  /**
+   * `sr_reviews.sr_item_id`.
+   */
+  reviewItemId: string;
+  /**
+   * `sr_reviews.result`, raw and open.
+   */
+  result: string;
+  /**
+   * `sr_reviews.step_before`.
+   */
+  stepBefore: number;
+  /**
+   * `sr_reviews.step_after`.
+   */
+  stepAfter: number;
+  /**
+   * `sr_reviews.reviewed_at`.
+   */
+  reviewedAt: string;
+}
+/**
+ * One `user_topic_progress` row: every column in its T22 type, `mastery_components` as its PostgreSQL `::text` rendering (T19: the exact bytes the fact digests), `mastery_input_version` (BIGINT) as decimal text so no value above 2^53 is rounded. `progressId`, `masteryInputVersion` and `updatedAt` are outside the canonical mirror form (T19, D-W7-14) but are returned raw like every other column.
+ */
+export interface LearningBaselineTopicProgress {
+  /**
+   * `user_topic_progress.id`.
+   */
+  progressId: string;
+  /**
+   * `user_topic_progress.topic_id`.
+   */
+  topicKey: string;
+  /**
+   * `user_topic_progress.is_completed`.
+   */
+  isCompleted: boolean;
+  /**
+   * `user_topic_progress.mastery_score`.
+   */
+  masteryScore: number;
+  /**
+   * `user_topic_progress.mastery_components::text` (the deterministic PostgreSQL rendering), or `null` when the JSONB column is SQL NULL.
+   */
+  masteryComponentsText: string | null;
+  /**
+   * `user_topic_progress.mastery_calculated_at`. A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL.
+   */
+  masteryCalculatedAt: string | null;
+  /**
+   * `user_topic_progress.mastery_input_version` (BIGINT) as decimal text.
+   */
+  masteryInputVersion: string;
+  /**
+   * `user_topic_progress.created_at`.
+   */
+  createdAt: string;
+  /**
+   * `user_topic_progress.updated_at`.
+   */
+  updatedAt: string;
 }

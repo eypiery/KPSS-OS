@@ -1,0 +1,3413 @@
+{
+  "contract": "progress.getLearningBaseline",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W7-C, WAVE7_EXECUTION_BRIEF §4 'W7-C', T6, T19, T22) for `progress.getLearningBaseline` v1 (served by W7-B, consumed by W7-H's HttpProgressBaselineClient; W7-H's AppIT stub server may serve `validResponses[0]`). Rows are RAW (free text and `masteryComponentsText` included) with every date / code / SMALLINT column in its T22 type; `validResponses` must validate against the resolved schema AND the hand-written predicate and satisfy the page-order rule; `rejectedResponses` must fail both (except `orderOnly` vectors, which are schema-valid and fail only `hasLearningBaselinePageOrder`). Synthetic identifiers only.",
+  "validRequests": [
+    {
+      "name": "first-page",
+      "request": {
+        "limit": 20
+      }
+    },
+    {
+      "name": "continuation",
+      "request": {
+        "afterUserId": "00000000-0000-4000-8000-0000007c0002",
+        "limit": 1
+      }
+    }
+  ],
+  "rejectedRequests": [
+    {
+      "name": "limit-zero",
+      "request": {
+        "limit": 0
+      }
+    },
+    {
+      "name": "limit-21",
+      "request": {
+        "limit": 21
+      }
+    },
+    {
+      "name": "limit-missing",
+      "request": {
+        "afterUserId": "00000000-0000-4000-8000-0000007c0001"
+      }
+    },
+    {
+      "name": "after-user-id-malformed",
+      "request": {
+        "afterUserId": "user-1",
+        "limit": 5
+      }
+    },
+    {
+      "name": "client-selected-learner",
+      "request": {
+        "userId": "00000000-0000-4000-8000-0000007c0001",
+        "limit": 5
+      }
+    },
+    {
+      "name": "preparation-key",
+      "request": {
+        "limit": 5,
+        "preparationId": "00000000-0000-4000-8000-0000007c9999"
+      }
+    }
+  ],
+  "validResponses": [
+    {
+      "name": "full-page-with-t22-degradation-rows",
+      "limit": 2,
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "last-page",
+      "limit": 20,
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0003",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": null
+      }
+    },
+    {
+      "name": "empty-last-page",
+      "limit": 20,
+      "response": {
+        "learners": [],
+        "nextAfterUserId": null
+      }
+    }
+  ],
+  "rejectedResponses": [
+    {
+      "name": "learner-extra-property-preparation",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "preparationId": "00000000-0000-4000-8000-0000007c9999"
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "wrong-answer-photo-path",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z",
+                "photoPath": "wrong-answers/u/1.jpg"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "wrong-answer-missing-has-photo",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "correct-reasoning-as-digest",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": {
+                  "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+                  "length": 1
+                },
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "tags-number-element",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "a",
+                  1
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "code-25-code-points",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "şşşşşşşşşşşşşşşşşşşşşşşşş",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "lapse-count-32768",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 32768,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "date-five-digit-year",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "10000-01-01",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "timestamp-milliseconds-only",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "mastery-components-raw-object",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": {
+                  "srScore": 60
+                },
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "mastery-input-version-number",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": 7,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "watermark-negative",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": -1
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "watermark-missing-learning-fact-stream",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "response-extra-property",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002",
+        "cursor": "opaque"
+      }
+    },
+    {
+      "name": "next-after-user-id-malformed",
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "user-2"
+      }
+    },
+    {
+      "name": "learners-out-of-order",
+      "orderOnly": true,
+      "limit": 20,
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          }
+        ],
+        "nextAfterUserId": null
+      }
+    },
+    {
+      "name": "more-learners-than-limit",
+      "orderOnly": true,
+      "limit": 1,
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0002"
+      }
+    },
+    {
+      "name": "next-cursor-not-the-last-learner",
+      "orderOnly": true,
+      "limit": 2,
+      "response": {
+        "learners": [
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0001",
+            "watermark": {
+              "studySessionStream": 12,
+              "reviewItemStream": 7,
+              "learningFactStream": 31
+            },
+            "studySessions": [
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+                "date": "2026-11-18",
+                "subjectId": "matematik",
+                "topicId": "temel-kavramlar",
+                "taskId": "00000000-0000-4000-8000-0000007ca001",
+                "questionCount": 40,
+                "correct": 30,
+                "wrong": 8,
+                "blank": 2,
+                "durationMin": 55,
+                "source": "planner-task",
+                "createdAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "studySessionId": "00000000-0000-4000-8000-0000007c8002",
+                "date": "UNREPRESENTABLE",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "taskId": null,
+                "questionCount": 0,
+                "correct": 0,
+                "wrong": 0,
+                "blank": 0,
+                "durationMin": null,
+                "source": null,
+                "createdAt": "UNREPRESENTABLE"
+              }
+            ],
+            "wrongAnswers": [
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "subjectId": "turkce",
+                "topicId": "paragraf",
+                "hasPhoto": true,
+                "source": "Deneme sınavı 3 — Türkçe",
+                "difficulty": "",
+                "mistakeReason": "dikkatsizlik",
+                "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir; şıklar çeldirici.",
+                "tags": [
+                  "paragraf",
+                  null,
+                  "NULL"
+                ],
+                "status": "bilinmeyen-durum",
+                "consecutiveCorrect": -5,
+                "examId": null,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4002",
+                "subjectId": "tarih",
+                "topicId": "osmanli-kurulus",
+                "hasPhoto": false,
+                "source": null,
+                "difficulty": "zor",
+                "mistakeReason": "bilgi-eksigi",
+                "correctReasoning": "",
+                "tags": [
+                  [
+                    "a",
+                    "b"
+                  ],
+                  [
+                    "c",
+                    null
+                  ]
+                ],
+                "status": "acik",
+                "consecutiveCorrect": 0,
+                "examId": "00000000-0000-4000-8000-0000007c5001",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srItems": [
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "refType": "konu",
+                "topicId": "paragraf",
+                "wrongAnswerId": null,
+                "currentStep": 3,
+                "nextReviewDate": "2026-11-21",
+                "status": "aktif",
+                "lapseCount": 0,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "refType": "",
+                "topicId": null,
+                "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+                "currentStep": 2,
+                "nextReviewDate": "UNREPRESENTABLE",
+                "status": "",
+                "lapseCount": -5,
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ],
+            "srReviews": [
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+                "result": "hatirladim",
+                "stepBefore": 1,
+                "stepAfter": 3,
+                "reviewedAt": "2026-11-18T09:30:00.123456Z"
+              },
+              {
+                "srReviewId": "00000000-0000-4000-8000-0000007c6002",
+                "reviewItemId": "00000000-0000-4000-8000-0000007c7002",
+                "result": "cok-iyi",
+                "stepBefore": 2,
+                "stepAfter": -1,
+                "reviewedAt": "UNREPRESENTABLE"
+              }
+            ],
+            "topicProgress": [
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb001",
+                "topicKey": "paragraf",
+                "isCompleted": true,
+                "masteryScore": 80,
+                "masteryComponentsText": "{\"srScore\": 60, \"accuracy\": 0.9}",
+                "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+                "masteryInputVersion": "9223372036854775807",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T10:15:42.000001Z"
+              },
+              {
+                "progressId": "00000000-0000-4000-8000-0000007cb002",
+                "topicKey": "temel-kavramlar",
+                "isCompleted": false,
+                "masteryScore": 0,
+                "masteryComponentsText": null,
+                "masteryCalculatedAt": null,
+                "masteryInputVersion": "0",
+                "createdAt": "2026-11-18T09:30:00.123456Z",
+                "updatedAt": "2026-11-18T09:30:00.123456Z"
+              }
+            ]
+          },
+          {
+            "userId": "00000000-0000-4000-8000-0000007c0002",
+            "watermark": {
+              "studySessionStream": 0,
+              "reviewItemStream": 0,
+              "learningFactStream": 0
+            },
+            "studySessions": [],
+            "wrongAnswers": [],
+            "srItems": [],
+            "srReviews": [],
+            "topicProgress": []
+          }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000007c0001"
+      }
+    }
+  ]
+}

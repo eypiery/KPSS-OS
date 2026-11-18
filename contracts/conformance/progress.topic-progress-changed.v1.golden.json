@@ -1,0 +1,1005 @@
+{
+  "contract": "topic.progress.changed",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W7-C, WAVE7_EXECUTION_BRIEF §4 'W7-C', T19, T22) for the `topic.progress.changed` v1 envelope on the `learner_learning_facts` stream (producer W7-P; relay W7-T; consumer W7-F). `vectors` must validate against the resolved schema AND the hand-written predicate; `rejected` must fail both. T22 vectors (empty / unknown codes, full SMALLINT range, `UNREPRESENTABLE` date tokens) are ACCEPTED; raw free text, raw mastery JSON, 25-code-point codes, out-of-range SMALLINTs, five-digit years and millisecond-only timestamps are REJECTED. Synthetic identifiers only.",
+  "vectors": [
+    {
+      "name": "cron-mastery-live",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "topic-completed-never-computed",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3002",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "temel-kavramlar",
+          "deleted": false,
+          "cause": "topic_completed",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 0,
+            "masteryComponents": null,
+            "masteryCalculatedAt": null,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": "req-complete-1",
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 8
+      }
+    },
+    {
+      "name": "mastery-updated-score-101-pre-check-table",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3003",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "mastery_updated",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 101,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 9
+      }
+    },
+    {
+      "name": "import-backup-negative-score-unrepresentable-timestamps",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3004",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "",
+          "deleted": false,
+          "cause": "import_backup",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": -32768,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "UNREPRESENTABLE",
+            "createdAt": "UNREPRESENTABLE",
+            "updatedAt": "UNREPRESENTABLE"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 10
+      }
+    },
+    {
+      "name": "import-backup-removed",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3005",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": true,
+          "cause": "import_backup",
+          "state": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 11
+      }
+    },
+    {
+      "name": "mastery-components-digest-of-empty-text",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3006",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "mastery_updated",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "length": 0
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 12
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "wrong-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_review_items",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "missing-aggregate-version",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001"
+      }
+    },
+    {
+      "name": "aggregate-version-zero",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 0
+      }
+    },
+    {
+      "name": "envelope-major-2",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "version-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.000000000.00000",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "producer-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "trace-id-not-lineage",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "has space",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "missing-correlation-id",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "aggregate-id-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "user-1",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "payload-extra-property",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          },
+          "preparationId": "00000000-0000-4000-8000-0000007c9999"
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "deleted-with-state",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": true,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "live-without-state",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "unknown-cause",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "manual",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "raw-mastery-components-object",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "srScore": 60
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "raw-mastery-components-text",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": "{\"srScore\": 60}",
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "digest-uppercase-hex",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "F33B4DF8F42CD3F82C4964C45C6040C3E3F60866779BD20E19BA00B8AC0FF329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "digest-extra-property",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32,
+              "algorithm": "sha256"
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "mastery-score-32768",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 32768,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "mastery-score-fraction",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80.5,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "timestamp-milliseconds-only",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "timestamp-five-digit-year",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "10000-01-01T00:00:00.000000Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "topic-key-129-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "state-completion-timestamp-smuggled",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "cause": "cron_mastery",
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z",
+            "completedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    },
+    {
+      "name": "missing-cause",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3001",
+        "type": "topic.progress.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "topicKey": "paragraf",
+          "deleted": false,
+          "state": {
+            "isCompleted": true,
+            "masteryScore": 80,
+            "masteryComponents": {
+              "sha256": "f33b4df8f42cd3f82c4964c45c6040c3e3f60866779bd20e19ba00b8ac0ff329",
+              "length": 32
+            },
+            "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    }
+  ]
+}

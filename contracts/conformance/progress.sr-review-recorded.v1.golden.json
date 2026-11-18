@@ -1,0 +1,670 @@
+{
+  "contract": "sr.review.recorded",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W7-C, WAVE7_EXECUTION_BRIEF §4 'W7-C', T19, T22) for the `sr.review.recorded` v1 envelope on the `learner_learning_facts` stream (producer W7-P; relay W7-T; consumer W7-F). `vectors` must validate against the resolved schema AND the hand-written predicate; `rejected` must fail both. T22 vectors (empty / unknown codes, full SMALLINT range, `UNREPRESENTABLE` date tokens) are ACCEPTED; raw free text, raw mastery JSON, 25-code-point codes, out-of-range SMALLINTs, five-digit years and millisecond-only timestamps are REJECTED. Synthetic identifiers only.",
+  "vectors": [
+    {
+      "name": "recorded",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "recorded-unknown-and-empty-result-off-ladder-steps",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3016",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "",
+            "stepBefore": 2,
+            "stepAfter": -1,
+            "reviewedAt": "UNREPRESENTABLE"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 15
+      }
+    },
+    {
+      "name": "recorded-unknown-result",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3017",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "cok-iyi",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 16
+      }
+    },
+    {
+      "name": "removed-by-cascade",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3018",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "removed",
+          "review": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 17
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "wrong-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.submitted",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_review_items",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "missing-aggregate-version",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001"
+      }
+    },
+    {
+      "name": "aggregate-version-zero",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 0
+      }
+    },
+    {
+      "name": "envelope-major-2",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "version-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.000000000.00000",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "producer-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "trace-id-not-lineage",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "has space",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "missing-correlation-id",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "aggregate-id-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "user-1",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "payload-extra-property",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          },
+          "preparationId": "00000000-0000-4000-8000-0000007c9999"
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "removed-with-review",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "removed",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "recorded-without-review",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "unknown-change",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "edited",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "result-25-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "rrrrrrrrrrrrrrrrrrrrrrrrr",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "step-after-32768",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 32768,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "reviewed-at-milliseconds-only",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "review-extra-property",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "missing-review-item-id",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "change": "recorded",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "deleted-flag-instead-of-change",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3015",
+        "type": "sr.review.recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "srReviewId": "00000000-0000-4000-8000-0000007c6001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "review": {
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3,
+            "reviewedAt": "2026-11-18T09:30:00.123456Z"
+          },
+          "deleted": false
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 14
+      }
+    }
+  ]
+}

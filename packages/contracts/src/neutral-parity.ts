@@ -1354,3 +1354,113 @@ export type _NegW11cAnswerScore = Expect<Equal<keyof neutral.GameCoreFinalizeEvi
 // prettier-ignore
 // @ts-expect-error — `mention` is not a v1 notification kind (no producer, D-W11-14)
 export type _NegW11cMention = Expect<Assignable<"mention", neutral.NotificationKind>>;
+
+// --- W7-C (WAVE7_EXECUTION_BRIEF §4 "W7-C"): the Learning facts, the digests and the combined baseline page -----------
+// The hand-written row states, digests and baseline rows EQUAL the generated neutral types (the generated `*FactState` /
+// `TextDigestOrNull` include `null`, the tombstone / SQL NULL form); the payloads are stricter discriminated unions
+// (`state` / `review` is null iff deleted / removed), assignable to and key-equal with the generated payloads; the
+// closed vocabularies equal the generated unions and every predicate narrows to its mirror type.
+import type {
+  LearningLegacyTagsElement as W7cTagsElement,
+  TagsDigest as W7cTagsDigest,
+  TextDigest as W7cTextDigest,
+} from "./learning-text-digest.js";
+import type {
+  TOPIC_PROGRESS_CHANGED_CAUSES as W7cCauses,
+  TopicProgressChangedEvent as W7cTopicEvent,
+  TopicProgressChangedPayload as W7cTopicPayload,
+  TopicProgressFactState as W7cTopicState,
+  isTopicProgressChangedPayload as W7cTopicPayloadGuard,
+  isTopicProgressFactState as W7cTopicStateGuard,
+  validateTopicProgressChangedEvent as W7cTopicEventGuard,
+} from "./topic-progress-changed-events.js";
+import type {
+  WrongAnswerChangedEvent as W7cWrongEvent,
+  WrongAnswerChangedPayload as W7cWrongPayload,
+  WrongAnswerFactState as W7cWrongState,
+  isWrongAnswerChangedPayload as W7cWrongPayloadGuard,
+  validateWrongAnswerChangedEvent as W7cWrongEventGuard,
+} from "./wrong-answer-changed-events.js";
+import type {
+  SR_REVIEW_RECORDED_CHANGES as W7cChanges,
+  SrReviewFactReview as W7cReview,
+  SrReviewRecordedEvent as W7cReviewEvent,
+  SrReviewRecordedPayload as W7cReviewPayload,
+  isSrReviewRecordedPayload as W7cReviewPayloadGuard,
+  validateSrReviewRecordedEvent as W7cReviewEventGuard,
+} from "./sr-review-recorded-events.js";
+import type {
+  StudySessionFactState as W7cSessionState,
+  StudySessionStateChangedEvent as W7cSessionEvent,
+  StudySessionStateChangedPayload as W7cSessionPayload,
+  isStudySessionStateChangedPayload as W7cSessionPayloadGuard,
+  validateStudySessionStateChangedEvent as W7cSessionEventGuard,
+} from "./study-session-state-changed-events.js";
+import type {
+  SrItemFactState as W7cItemState,
+  SrItemStateChangedEvent as W7cItemEvent,
+  SrItemStateChangedPayload as W7cItemPayload,
+  isSrItemStateChangedPayload as W7cItemPayloadGuard,
+  validateSrItemStateChangedEvent as W7cItemEventGuard,
+} from "./sr-item-state-changed-events.js";
+import type {
+  GetLearningBaselineRequest as W7cBaselineRequest,
+  GetLearningBaselineResponse as W7cBaselineResponse,
+  LearningBaselineLearner as W7cBaselineLearner,
+  LearningBaselineTopicProgress as W7cBaselineTopicProgress,
+  LearningBaselineWrongAnswer as W7cBaselineWrongAnswer,
+  isGetLearningBaselineRequest as W7cBaselineRequestGuard,
+  isGetLearningBaselineResponse as W7cBaselineResponseGuard,
+} from "./learning-baseline-snapshot.js";
+
+export type _W7cTextDigest = Expect<Equal<W7cTextDigest, neutral.TextDigest>>;
+export type _W7cTextDigestOrNull = Expect<Equal<W7cTextDigest | null, neutral.TextDigestOrNull>>;
+export type _W7cTagsDigest = Expect<Equal<W7cTagsDigest, neutral.TagsDigest>>;
+export type _W7cTagsElement = Expect<Equal<W7cTagsElement, neutral.LegacyTagsElement>>;
+export type _W7cCauses = Expect<Equal<(typeof W7cCauses)[number], neutral.TopicProgressChangedCause>>;
+export type _W7cChanges = Expect<Equal<(typeof W7cChanges)[number], neutral.SrReviewRecordedChange>>;
+export type _W7cTopicState = Expect<Equal<W7cTopicState | null, neutral.TopicProgressFactState>>;
+export type _W7cWrongState = Expect<Equal<W7cWrongState | null, neutral.WrongAnswerFactState>>;
+export type _W7cReview = Expect<Equal<W7cReview | null, neutral.SrReviewFactReview>>;
+export type _W7cSessionState = Expect<Equal<W7cSessionState | null, neutral.StudySessionFactState>>;
+export type _W7cItemState = Expect<Equal<W7cItemState | null, neutral.SrItemFactState>>;
+export type _W7cTopicPayload = Expect<Assignable<W7cTopicPayload, neutral.TopicProgressChangedPayload>>;
+export type _W7cTopicPayloadKeys = Expect<Equal<keyof W7cTopicPayload, keyof neutral.TopicProgressChangedPayload>>;
+export type _W7cWrongPayload = Expect<Assignable<W7cWrongPayload, neutral.WrongAnswerChangedPayload>>;
+export type _W7cWrongPayloadKeys = Expect<Equal<keyof W7cWrongPayload, keyof neutral.WrongAnswerChangedPayload>>;
+export type _W7cReviewPayload = Expect<Assignable<W7cReviewPayload, neutral.SrReviewRecordedPayload>>;
+export type _W7cReviewPayloadKeys = Expect<Equal<keyof W7cReviewPayload, keyof neutral.SrReviewRecordedPayload>>;
+export type _W7cSessionPayload = Expect<Assignable<W7cSessionPayload, neutral.StudySessionStateChangedPayload>>;
+export type _W7cSessionPayloadKeys = Expect<Equal<keyof W7cSessionPayload, keyof neutral.StudySessionStateChangedPayload>>;
+export type _W7cItemPayload = Expect<Assignable<W7cItemPayload, neutral.SrItemStateChangedPayload>>;
+export type _W7cItemPayloadKeys = Expect<Equal<keyof W7cItemPayload, keyof neutral.SrItemStateChangedPayload>>;
+export type _W7cTopicEvent = Expect<Assignable<W7cTopicEvent, neutral.EventEnvelope>>;
+export type _W7cWrongEvent = Expect<Assignable<W7cWrongEvent, neutral.EventEnvelope>>;
+export type _W7cReviewEvent = Expect<Assignable<W7cReviewEvent, neutral.EventEnvelope>>;
+export type _W7cSessionEvent = Expect<Assignable<W7cSessionEvent, neutral.EventEnvelope>>;
+export type _W7cItemEvent = Expect<Assignable<W7cItemEvent, neutral.EventEnvelope>>;
+export type _W7cBaselineRequest = Expect<Equal<W7cBaselineRequest, neutral.GetLearningBaselineRequest>>;
+export type _W7cBaselineResponse = Expect<Equal<W7cBaselineResponse, neutral.GetLearningBaselineResponse>>;
+export type _W7cBaselineLearner = Expect<Equal<W7cBaselineLearner, neutral.LearningBaselineLearner>>;
+export type _W7cBaselineWrongAnswer = Expect<Equal<W7cBaselineWrongAnswer, neutral.LearningBaselineWrongAnswer>>;
+export type _W7cBaselineTopicProgress = Expect<Equal<W7cBaselineTopicProgress, neutral.LearningBaselineTopicProgress>>;
+export type _W7cTopicStateGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cTopicStateGuard>, W7cTopicState>>;
+export type _W7cTopicPayloadGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cTopicPayloadGuard>, W7cTopicPayload>>;
+export type _W7cWrongPayloadGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cWrongPayloadGuard>, W7cWrongPayload>>;
+export type _W7cReviewPayloadGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cReviewPayloadGuard>, W7cReviewPayload>>;
+export type _W7cSessionPayloadGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cSessionPayloadGuard>, W7cSessionPayload>>;
+export type _W7cItemPayloadGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cItemPayloadGuard>, W7cItemPayload>>;
+export type _W7cTopicEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cTopicEventGuard>, W7cTopicEvent>>;
+export type _W7cWrongEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cWrongEventGuard>, W7cWrongEvent>>;
+export type _W7cReviewEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cReviewEventGuard>, W7cReviewEvent>>;
+export type _W7cSessionEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cSessionEventGuard>, W7cSessionEvent>>;
+export type _W7cItemEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cItemEventGuard>, W7cItemEvent>>;
+export type _W7cBaselineRequestGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cBaselineRequestGuard>, W7cBaselineRequest>>;
+export type _W7cBaselineResponseGuardNarrows = Expect<Equal<W5lGuarded<typeof W7cBaselineResponseGuard>, W7cBaselineResponse>>;
+export type _W7cPayloadKeyList = Expect<Equal<keyof neutral.TopicProgressChangedPayload, "userId" | "topicKey" | "deleted" | "cause" | "state">>;
+// prettier-ignore
+// @ts-expect-error — a fact carries NO raw correct-reasoning text: the field is a digest, never a string
+export type _NegW7cRawReasoning = Expect<Assignable<string, NonNullable<neutral.WrongAnswerFactState>["correctReasoning"]>>;
+// prettier-ignore
+// @ts-expect-error — no fact payload carries a Preparation key (T8)
+export type _NegW7cPreparationKey = Expect<Equal<keyof neutral.TopicProgressChangedPayload, keyof neutral.TopicProgressChangedPayload | "preparationId">>;

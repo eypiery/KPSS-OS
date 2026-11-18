@@ -1,0 +1,509 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/progress.get-learning-baseline.v1.json",
+  "title": "progress.getLearningBaseline query (v1)",
+  "description": "W7-C (WAVE7_EXECUTION_BRIEF §4 'W7-C', T6, T19, T22, C5, C21, D-W7-18). Query: one page of the COMBINED Learning baseline of the Progress service — for each learner in ascending user id order, the five learner datasets (`study_sessions`, `wrong_answers`, `sr_items`, `sr_reviews`, `user_topic_progress`) RAW, including the legacy-only columns (C3), plus the three per-learner stream positions (`studySessionStream`, `reviewItemStream`, `learningFactStream`; 0 when absent), all read in ONE `REPEATABLE READ READ ONLY` transaction per page, so a writer committing mid-page is wholly in or wholly out of a learner's rows AND watermark. It is the backfill and re-baseline source of the Spring Learning shadow: snapshot@W + the `learner_learning_facts` tail with `aggregateVersion` > W = the current legacy state, in canonical mirror form (T19). Every date / code / SMALLINT column uses the SAME T22 projection as the five facts (shared/learning-legacy-values.v1.json); unlike a fact, free text and `mastery_components` (`masteryComponentsText`) are returned RAW, because the response is not an outbox envelope; `photo_path` is reduced to `hasPhoto`. Read-only: served from a separate adapter, never from the write repository. No Preparation key anywhere (T8). INTERNAL ONLY: caller `platform-learning` only, behind the central ceiling `LEARNING_BASELINE_ONLY_CALLER_IDS`, authorized before parsing, with the same 403 for every other caller.",
+  "x-contract": {
+    "kind": "query",
+    "name": "progress.getLearningBaseline",
+    "version": 1,
+    "transport": "GET /v1/internal/progress/learning-baseline?afterUserId=&limit= — internal service-authenticated caller `platform-learning` only (central ceiling LEARNING_BASELINE_ONLY_CALLER_IDS in packages/service-core, authorized on the returned principal before any parsing; every other caller gets the same 403); malformed `afterUserId` / `limit` map to the repository's VALIDATION error. Never a browser, BFF or end-user route.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W7-C"
+  },
+  "$defs": {
+    "GetLearningBaselineRequest": {
+      "title": "GetLearningBaselineRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no learner selector other than the keyset, no Preparation key, no client identity.",
+      "properties": {
+        "afterUserId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The keyset cursor: return learners whose user id is strictly greater (PostgreSQL uuid order). Omit for the first page."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Learners per page, 1..20."
+        }
+      },
+      "required": [
+        "limit"
+      ]
+    },
+    "GetLearningBaselineResponse": {
+      "title": "GetLearningBaselineResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One baseline page: learners in strictly ascending user id order (at most `limit`), each with its five legacy datasets and its stream watermark, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page or `null` on the last page.",
+      "properties": {
+        "learners": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LearningBaselineLearner"
+          },
+          "description": "The page's learners, strictly ascending by user id, at most the request `limit` (<= 20). Both are cross-element / cross-message rules JSON Schema does not express here (a `maxItems` <= 20 would also turn the generated TypeScript into a tuple union): the producer guarantees them and a consumer checks them (`hasLearningBaselinePageOrder`)."
+        },
+        "nextAfterUserId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "The keyset cursor for the next page (the last learner's user id), or `null` when this is the last page."
+        }
+      },
+      "required": [
+        "learners",
+        "nextAfterUserId"
+      ]
+    },
+    "LearningBaselineLearner": {
+      "title": "LearningBaselineLearner",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One learner's legacy Learning state: the five progress-api datasets RAW (free text included) and the three per-stream positions read in the same snapshot. No Preparation key anywhere (T8).",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner (`user_id`)."
+        },
+        "watermark": {
+          "$ref": "#/$defs/LearningBaselineWatermark"
+        },
+        "studySessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LearningBaselineStudySession"
+          },
+          "description": "Every `study_sessions` row of the learner."
+        },
+        "wrongAnswers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LearningBaselineWrongAnswer"
+          },
+          "description": "Every `wrong_answers` row of the learner."
+        },
+        "srItems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LearningBaselineSrItem"
+          },
+          "description": "Every `sr_items` row of the learner."
+        },
+        "srReviews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LearningBaselineSrReview"
+          },
+          "description": "Every `sr_reviews` row of the learner."
+        },
+        "topicProgress": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LearningBaselineTopicProgress"
+          },
+          "description": "Every `user_topic_progress` row of the learner."
+        }
+      },
+      "required": [
+        "userId",
+        "watermark",
+        "studySessions",
+        "wrongAnswers",
+        "srItems",
+        "srReviews",
+        "topicProgress"
+      ]
+    },
+    "LearningBaselineWatermark": {
+      "title": "LearningBaselineWatermark",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The learner's three per-stream positions read in the SAME snapshot as the rows (C5): 0 when the learner has no row on that stream yet. The Spring shadow's cursor base is `learningFactStream` (T4); the other two are provenance.",
+      "properties": {
+        "studySessionStream": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`study_session_stream.last_sequence` (0 when absent)."
+        },
+        "reviewItemStream": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`review_item_stream.last_sequence` (0 when absent)."
+        },
+        "learningFactStream": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`learning_fact_stream.last_sequence` (0 when absent)."
+        }
+      },
+      "required": [
+        "studySessionStream",
+        "reviewItemStream",
+        "learningFactStream"
+      ]
+    },
+    "LearningBaselineStudySession": {
+      "title": "LearningBaselineStudySession",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `study_sessions` row: every column in its T22 type, `source` raw.",
+      "properties": {
+        "studySessionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`study_sessions.id`."
+        },
+        "date": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyDate",
+          "description": "`study_sessions.date`."
+        },
+        "subjectId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyKey128",
+          "description": "`study_sessions.subject_id`."
+        },
+        "topicId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyKey128",
+          "description": "`study_sessions.topic_id`."
+        },
+        "taskId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "`study_sessions.task_id`, or `null`."
+        },
+        "questionCount": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`study_sessions.question_count`."
+        },
+        "correct": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`study_sessions.correct`."
+        },
+        "wrong": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`study_sessions.wrong`."
+        },
+        "blank": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`study_sessions.blank`."
+        },
+        "durationMin": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -32768,
+          "maximum": 32767,
+          "description": "`study_sessions.duration_min`. An integer in -32768..32767 (LegacySmallint), or `null` when the column is SQL NULL."
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`study_sessions.source`, RAW (the response is not an outbox envelope), or `null` when SQL NULL."
+        },
+        "createdAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`study_sessions.created_at`."
+        }
+      },
+      "required": [
+        "studySessionId",
+        "date",
+        "subjectId",
+        "topicId",
+        "taskId",
+        "questionCount",
+        "correct",
+        "wrong",
+        "blank",
+        "durationMin",
+        "source",
+        "createdAt"
+      ]
+    },
+    "LearningBaselineWrongAnswer": {
+      "title": "LearningBaselineWrongAnswer",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `wrong_answers` row: every column in its T22 type, free text raw, `photo_path` reduced to `hasPhoto`, `tags` as PostgreSQL `to_jsonb(tags)` renders it.",
+      "properties": {
+        "wrongAnswerId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`wrong_answers.id`."
+        },
+        "subjectId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyKey128",
+          "description": "`wrong_answers.subject_id`."
+        },
+        "topicId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyKey128",
+          "description": "`wrong_answers.topic_id`."
+        },
+        "hasPhoto": {
+          "type": "boolean",
+          "description": "`wrong_answers.photo_path IS NOT NULL`."
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`wrong_answers.source`, RAW (the response is not an outbox envelope), or `null` when SQL NULL."
+        },
+        "difficulty": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyCode24",
+          "description": "`wrong_answers.difficulty`, raw and open."
+        },
+        "mistakeReason": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "`wrong_answers.mistake_reason` (VARCHAR(128)), raw."
+        },
+        "correctReasoning": {
+          "type": "string",
+          "description": "`wrong_answers.correct_reasoning` (TEXT NOT NULL), RAW."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "description": "One `LegacyTagsElement` (a text, a SQL NULL element as JSON `null`, or a sub-array). Spelled as an untyped `anyOf` on purpose: the neutral IR renders an untyped node as the open JSON slot (Java `List<Object>`, Kotlin `List<Any?>`, Go `[]interface{}`), so the generated bindings hold every value the schema accepts, nested and NULL elements included (T22: no importable value may fail a baseline page). A `$ref` to the multi-type `LegacyTagsElement` would collapse to a string list there.",
+            "anyOf": [
+              { "type": "string" },
+              { "type": "null" },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTagsElement"
+                }
+              }
+            ]
+          },
+          "description": "`wrong_answers.tags` (TEXT[] NOT NULL) as `to_jsonb(tags)`: element order, nesting and NULL elements exact."
+        },
+        "status": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyCode24",
+          "description": "`wrong_answers.status`, raw and open."
+        },
+        "consecutiveCorrect": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`wrong_answers.consecutive_correct`."
+        },
+        "examId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "`wrong_answers.exam_id`, or `null`."
+        },
+        "createdAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`wrong_answers.created_at`."
+        },
+        "updatedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`wrong_answers.updated_at`."
+        }
+      },
+      "required": [
+        "wrongAnswerId",
+        "subjectId",
+        "topicId",
+        "hasPhoto",
+        "source",
+        "difficulty",
+        "mistakeReason",
+        "correctReasoning",
+        "tags",
+        "status",
+        "consecutiveCorrect",
+        "examId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearningBaselineSrItem": {
+      "title": "LearningBaselineSrItem",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `sr_items` row: every column in its T22 type.",
+      "properties": {
+        "reviewItemId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`sr_items.id`."
+        },
+        "refType": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyCode24",
+          "description": "`sr_items.ref_type`, raw and open."
+        },
+        "topicId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "description": "`sr_items.topic_id`. A string of 0-128 code points (LegacyKey128), or `null` when the column is SQL NULL."
+        },
+        "wrongAnswerId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "`sr_items.wrong_answer_id`, or `null`."
+        },
+        "currentStep": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`sr_items.current_step`."
+        },
+        "nextReviewDate": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyDate",
+          "description": "`sr_items.next_review_date`."
+        },
+        "status": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyCode24",
+          "description": "`sr_items.status`, raw and open."
+        },
+        "lapseCount": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`sr_items.lapse_count`."
+        },
+        "createdAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`sr_items.created_at`."
+        },
+        "updatedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`sr_items.updated_at`."
+        }
+      },
+      "required": [
+        "reviewItemId",
+        "refType",
+        "topicId",
+        "wrongAnswerId",
+        "currentStep",
+        "nextReviewDate",
+        "status",
+        "lapseCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LearningBaselineSrReview": {
+      "title": "LearningBaselineSrReview",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `sr_reviews` row: every column in its T22 type.",
+      "properties": {
+        "srReviewId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`sr_reviews.id`."
+        },
+        "reviewItemId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`sr_reviews.sr_item_id`."
+        },
+        "result": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyCode24",
+          "description": "`sr_reviews.result`, raw and open."
+        },
+        "stepBefore": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`sr_reviews.step_before`."
+        },
+        "stepAfter": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`sr_reviews.step_after`."
+        },
+        "reviewedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`sr_reviews.reviewed_at`."
+        }
+      },
+      "required": [
+        "srReviewId",
+        "reviewItemId",
+        "result",
+        "stepBefore",
+        "stepAfter",
+        "reviewedAt"
+      ]
+    },
+    "LearningBaselineTopicProgress": {
+      "title": "LearningBaselineTopicProgress",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `user_topic_progress` row: every column in its T22 type, `mastery_components` as its PostgreSQL `::text` rendering (T19: the exact bytes the fact digests), `mastery_input_version` (BIGINT) as decimal text so no value above 2^53 is rounded. `progressId`, `masteryInputVersion` and `updatedAt` are outside the canonical mirror form (T19, D-W7-14) but are returned raw like every other column.",
+      "properties": {
+        "progressId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`user_topic_progress.id`."
+        },
+        "topicKey": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyKey128",
+          "description": "`user_topic_progress.topic_id`."
+        },
+        "isCompleted": {
+          "type": "boolean",
+          "description": "`user_topic_progress.is_completed`."
+        },
+        "masteryScore": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`user_topic_progress.mastery_score`."
+        },
+        "masteryComponentsText": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`user_topic_progress.mastery_components::text` (the deterministic PostgreSQL rendering), or `null` when the JSONB column is SQL NULL."
+        },
+        "masteryCalculatedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?:\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z|UNREPRESENTABLE)$",
+          "description": "`user_topic_progress.mastery_calculated_at`. A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL."
+        },
+        "masteryInputVersion": {
+          "type": "string",
+          "pattern": "^-?\\d{1,19}$",
+          "description": "`user_topic_progress.mastery_input_version` (BIGINT) as decimal text."
+        },
+        "createdAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`user_topic_progress.created_at`."
+        },
+        "updatedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`user_topic_progress.updated_at`."
+        }
+      },
+      "required": [
+        "progressId",
+        "topicKey",
+        "isCompleted",
+        "masteryScore",
+        "masteryComponentsText",
+        "masteryCalculatedAt",
+        "masteryInputVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  }
+}

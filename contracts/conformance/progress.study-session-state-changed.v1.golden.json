@@ -1,0 +1,897 @@
+{
+  "contract": "study.session.state.changed",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W7-C, WAVE7_EXECUTION_BRIEF §4 'W7-C', T19, T22) for the `study.session.state.changed` v1 envelope on the `learner_learning_facts` stream (producer W7-P; relay W7-T; consumer W7-F). `vectors` must validate against the resolved schema AND the hand-written predicate; `rejected` must fail both. T22 vectors (empty / unknown codes, full SMALLINT range, `UNREPRESENTABLE` date tokens) are ACCEPTED; raw free text, raw mastery JSON, 25-code-point codes, out-of-range SMALLINTs, five-digit years and millisecond-only timestamps are REJECTED. Synthetic identifiers only.",
+  "vectors": [
+    {
+      "name": "created-live",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "no-task-no-duration-no-source",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3020",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": null,
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": null,
+            "source": null,
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 22
+      }
+    },
+    {
+      "name": "unrepresentable-date-and-timestamp-empty-keys",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3021",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "UNREPRESENTABLE",
+            "subjectId": "",
+            "topicId": "",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "UNREPRESENTABLE"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 23
+      }
+    },
+    {
+      "name": "deleted",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3022",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": true,
+          "state": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 24
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "wrong-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_review_items",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "missing-aggregate-version",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001"
+      }
+    },
+    {
+      "name": "aggregate-version-zero",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 0
+      }
+    },
+    {
+      "name": "envelope-major-2",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "version-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.000000000.00000",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "producer-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "trace-id-not-lineage",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "has space",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "missing-correlation-id",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "aggregate-id-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "user-1",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "payload-extra-property",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          },
+          "preparationId": "00000000-0000-4000-8000-0000007c9999"
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "deleted-with-state",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": true,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "live-without-state",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "date-five-digit-year",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "10000-01-01",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "date-as-timestamp",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18T00:00:00.000000Z",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "raw-source-text",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": "planner-task",
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "question-count-32768",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 32768,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "null-subject",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": null,
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "subject-129-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "updated-at-smuggled",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            },
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    },
+    {
+      "name": "missing-created-at",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c301f",
+        "type": "study.session.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "studySessionId": "00000000-0000-4000-8000-0000007c8001",
+          "deleted": false,
+          "state": {
+            "date": "2026-11-18",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "00000000-0000-4000-8000-0000007ca001",
+            "questionCount": 40,
+            "correct": 30,
+            "wrong": 8,
+            "blank": 2,
+            "durationMin": 55,
+            "source": {
+              "sha256": "858065d3d494ec20bbc5fd3c94749296c08cdb8b0f5875c731e89f9807db305a",
+              "length": 12
+            }
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 21
+      }
+    }
+  ]
+}

@@ -177,7 +177,14 @@
     "gameCoreFinalizeSessionRequest": { "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeSessionRequest" },
     "gameCoreFinalizeSessionResponse": { "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeSessionResponse" },
     "gameCoreFinalizeSessionFailure": { "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeSessionFailure" },
-    "gameCoreFinalizeSessionFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeSessionFailureCode" }
+    "gameCoreFinalizeSessionFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeSessionFailureCode" },
+    "topicProgressChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/topic-progress-changed.v1.json#/$defs/TopicProgressChangedEvent" },
+    "wrongAnswerChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/wrong-answer-changed.v1.json#/$defs/WrongAnswerChangedEvent" },
+    "srReviewRecordedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/sr-review-recorded.v1.json#/$defs/SrReviewRecordedEvent" },
+    "studySessionStateChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/study-session-state-changed.v1.json#/$defs/StudySessionStateChangedEvent" },
+    "srItemStateChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/sr-item-state-changed.v1.json#/$defs/SrItemStateChangedEvent" },
+    "getLearningBaselineRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-learning-baseline.v1.json#/$defs/GetLearningBaselineRequest" },
+    "getLearningBaselineResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-learning-baseline.v1.json#/$defs/GetLearningBaselineResponse" }
   },
   "required": [
     "eventEnvelope",
@@ -352,6 +359,13 @@
     "gameCoreFinalizeSessionRequest",
     "gameCoreFinalizeSessionResponse",
     "gameCoreFinalizeSessionFailure",
-    "gameCoreFinalizeSessionFailureCode"
+    "gameCoreFinalizeSessionFailureCode",
+    "topicProgressChangedEvent",
+    "wrongAnswerChangedEvent",
+    "srReviewRecordedEvent",
+    "studySessionStateChangedEvent",
+    "srItemStateChangedEvent",
+    "getLearningBaselineRequest",
+    "getLearningBaselineResponse"
   ]
 }

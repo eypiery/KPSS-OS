@@ -53,6 +53,14 @@ export const MODULE_ORDER = [
   // W11-C (WAVE11_EXECUTION_BRIEF §4): the Game Core completion fact and the Notifications request fact (platform_event_backbone).
   "events/game-session-completed.v1.json",
   "events/notification-created.v1.json",
+  // W7-C (WAVE7_EXECUTION_BRIEF §4): the T19/T22 legacy value types and the five Progress Learning facts on the one
+  // per-learner `learner_learning_facts` stream (domain_outbox -> platform_event_backbone, relay off by default).
+  "shared/learning-legacy-values.v1.json",
+  "events/topic-progress-changed.v1.json",
+  "events/wrong-answer-changed.v1.json",
+  "events/sr-review-recorded.v1.json",
+  "events/study-session-state-changed.v1.json",
+  "events/sr-item-state-changed.v1.json",
   "shared/question-delivery.v1.json",
   // W6-C (WAVE6_EXECUTION_BRIEF §4): the KE delivery projection bodies + the content-api generation store.
   "shared/knowledge-engine-delivery.v1.json",
@@ -76,6 +84,8 @@ export const MODULE_ORDER = [
   "queries/planner.get-day-snapshot.v1.json",
   "queries/assessment.get-exam-snapshot.v1.json",
   "queries/progress.get-review-item-snapshot.v1.json",
+  // W7-C: the combined Learning baseline page (internal GET, caller platform-learning only; W7-B).
+  "queries/progress.get-learning-baseline.v1.json",
   "queries/analytics.get-insight-snapshot.v1.json",
   "queries/exam-catalog.get-exam-version.v1.json",
   "queries/curriculum.get-curriculum-version.v1.json",
@@ -111,6 +121,14 @@ const INLINE_DEFS = new Set([
   // session payload — inlined so every runtime renders `subjectId: string` /
   // `topicId: string`, structurally identical to the legacy Node surface.
   "StudySessionCurriculumKeyV2",
+  // W7-C (WAVE7_EXECUTION_BRIEF T22): the lossless legacy value domains of the Wave 7 Learning facts and baseline —
+  // pure bounded string / integer leaves, inlined so every runtime renders the plain primitive (`string` / `number` /
+  // `long`) at each column, exactly like the curriculum key above.
+  "LegacyCode24",
+  "LegacyKey128",
+  "LegacySmallint",
+  "LegacyDate",
+  "LegacyTimestamp",
 ]);
 
 /** Keywords that only annotate (never constrain) — safe to carry as `$ref` siblings. */

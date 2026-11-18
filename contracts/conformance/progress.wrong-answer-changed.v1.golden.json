@@ -1,0 +1,1388 @@
+{
+  "contract": "wrong.answer.changed",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W7-C, WAVE7_EXECUTION_BRIEF §4 'W7-C', T19, T22) for the `wrong.answer.changed` v1 envelope on the `learner_learning_facts` stream (producer W7-P; relay W7-T; consumer W7-F). `vectors` must validate against the resolved schema AND the hand-written predicate; `rejected` must fail both. T22 vectors (empty / unknown codes, full SMALLINT range, `UNREPRESENTABLE` date tokens) are ACCEPTED; raw free text, raw mastery JSON, 25-code-point codes, out-of-range SMALLINTs, five-digit years and millisecond-only timestamps are REJECTED. Synthetic identifiers only.",
+  "vectors": [
+    {
+      "name": "created-live",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "photo-set-exam-linked-resolved",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300c",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "cozuldu",
+            "consecutiveCorrect": 2,
+            "examId": "00000000-0000-4000-8000-0000007c5001",
+            "hasPhoto": true,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 4
+      }
+    },
+    {
+      "name": "null-source-empty-tags-empty-and-unknown-codes",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300d",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": null,
+            "difficulty": "",
+            "mistakeReason": "",
+            "correctReasoning": {
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "length": 0
+            },
+            "tags": {
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "count": 0
+            },
+            "status": "bilinmeyen-durum",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 5
+      }
+    },
+    {
+      "name": "tags-with-null-element-and-negative-counter",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300e",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "f6b5cea63842638096c697d29639ff2e7d0c1ba68c38934eb562e975c82b9e56",
+              "count": 3
+            },
+            "status": "acik",
+            "consecutiveCorrect": -5,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "UNREPRESENTABLE",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 6
+      }
+    },
+    {
+      "name": "deleted",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300f",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": true,
+          "state": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 7
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "wrong-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_review_items",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "missing-aggregate-version",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001"
+      }
+    },
+    {
+      "name": "aggregate-version-zero",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 0
+      }
+    },
+    {
+      "name": "envelope-major-2",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "version-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.000000000.00000",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "producer-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "trace-id-not-lineage",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "has space",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "missing-correlation-id",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "aggregate-id-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "user-1",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "payload-extra-property",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          },
+          "preparationId": "00000000-0000-4000-8000-0000007c9999"
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "deleted-with-state",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": true,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "live-without-state",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "raw-correct-reasoning-text",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": "Paragrafın ana düşüncesi son cümlede verilir.",
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "null-correct-reasoning",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": null,
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "null-difficulty",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": null,
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "null-mistake-reason",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": null,
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "raw-source-text",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": "Deneme sınavı 3",
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "raw-tags-array",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": [
+              "paragraf"
+            ],
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "tags-digest-without-count",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3"
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "photo-path-smuggled",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z",
+            "photoPath": "wrong-answers/u/1.jpg"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "status-25-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "ççççççççççççççççççççççççç",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "difficulty-25-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "aaaaaaaaaaaaaaaaaaaaaaaaa",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "mistake-reason-129-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "exam-id-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": "exam-1",
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "consecutive-correct-32768",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 32768,
+            "examId": null,
+            "hasPhoto": false,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    },
+    {
+      "name": "missing-has-photo",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c300b",
+        "type": "wrong.answer.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+          "deleted": false,
+          "state": {
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "source": {
+              "sha256": "79a5b91c7ebf092cc50e3b1d4046d7f269eee20a849beab23e258e5e4747e416",
+              "length": 30
+            },
+            "difficulty": "orta",
+            "mistakeReason": "dikkatsizlik",
+            "correctReasoning": {
+              "sha256": "03aa0292ce3b3751f9cc1aed69331c214db873fe3aba91051382440468402680",
+              "length": 71
+            },
+            "tags": {
+              "sha256": "98580149e97385b43ac92932b866729e5289c193da0d3a516a43357d38b368c3",
+              "count": 2
+            },
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T09:30:00.123456Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 3
+      }
+    }
+  ]
+}

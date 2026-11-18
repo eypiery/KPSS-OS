@@ -254,6 +254,32 @@ A field added to any of these later is a **deliberate contract change** (a new v
 an additive one. A new notification `kind` or `sourceContext` is likewise a new version (the v1
 vocabulary is closed, D-W11-14).
 
+### Explicit exception — the closed Wave 7 Learning facts and baseline (W7-C)
+
+`docs/architecture/WAVE7_EXECUTION_BRIEF.md` §4 "W7-C" (T4, T19, T22, D-W7-20, D-W7-26, D-W7-27)
+fixes these shapes CLOSED (`additionalProperties: false`), so that no raw free text, no raw
+`mastery_components` JSON and no extra legacy column can ride the Progress outbox (an unbounded
+value would exceed the 8 192-byte `domain_outbox` CHECK and roll back a `LEGACY_AUTHORITY` write),
+and so that the baseline page carries exactly the legacy columns and no Preparation key:
+
+- `TextDigest`, `TextDigestOrNull`, `TagsDigest` (`shared/learning-legacy-values.v1.json`);
+- the five fact payloads and their row states — `TopicProgressChangedPayload` /
+  `TopicProgressFactState`, `WrongAnswerChangedPayload` / `WrongAnswerFactState`,
+  `SrReviewRecordedPayload` / `SrReviewFactReview`, `StudySessionStateChangedPayload` /
+  `StudySessionFactState`, `SrItemStateChangedPayload` / `SrItemFactState`; the row state is `null`
+  exactly when the payload says `deleted: true` (`change: removed` for a review), an if/then/else on
+  the payload. The five envelopes stay open (tolerant reader) on top of `EventEnvelope`;
+- every object `$def` of `queries/progress.get-learning-baseline.v1.json` (request, response,
+  learner, watermark and the five row shapes).
+
+A field added to any of these later is a **deliberate contract change** (a new versioned file), never
+an additive one. The OPPOSITE holds for the legacy VALUE domains (T22): enum-like `VARCHAR(24)`
+columns are OPEN 0-24 code-point strings, SMALLINT columns the full -32768..32767 range and dates
+fixed-width text or `UNREPRESENTABLE`, so a new legacy value is never a contract change and never
+fails a legacy write. Closing one of them (an enum, a CHECK range, a placeholder) would be a breaking
+change and is rejected (D-W7-26). `cause` (`topic.progress.changed`) and `change`
+(`sr.review.recorded`) are producer-defined and closed; a new value is a new version.
+
 ## Breaking change — NEW versioned file
 
 - remove or rename a field, or make an optional field required;

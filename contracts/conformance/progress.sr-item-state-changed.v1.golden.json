@@ -1,0 +1,809 @@
+{
+  "contract": "sr.item.state.changed",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W7-C, WAVE7_EXECUTION_BRIEF §4 'W7-C', T19, T22) for the `sr.item.state.changed` v1 envelope on the `learner_learning_facts` stream (producer W7-P; relay W7-T; consumer W7-F). `vectors` must validate against the resolved schema AND the hand-written predicate; `rejected` must fail both. T22 vectors (empty / unknown codes, full SMALLINT range, `UNREPRESENTABLE` date tokens) are ACCEPTED; raw free text, raw mastery JSON, 25-code-point codes, out-of-range SMALLINTs, five-digit years and millisecond-only timestamps are REJECTED. Synthetic identifiers only.",
+  "vectors": [
+    {
+      "name": "konu-live",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "yanlis-live",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c302a",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "yanlis",
+            "topicId": null,
+            "wrongAnswerId": "00000000-0000-4000-8000-0000007c4001",
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 32
+      }
+    },
+    {
+      "name": "degraded-empty-codes-negative-lapse-off-ladder-unrepresentable-date",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c302b",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 2,
+            "nextReviewDate": "UNREPRESENTABLE",
+            "status": "",
+            "lapseCount": -5,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 33
+      }
+    },
+    {
+      "name": "unknown-status-max-lapse",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c302c",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "ozel",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 30,
+            "nextReviewDate": "2026-11-21",
+            "status": "beklemede",
+            "lapseCount": 32767,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 34
+      }
+    },
+    {
+      "name": "cross-learner-tombstone",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c302d",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0002",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": true,
+          "state": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0002",
+        "aggregateVersion": 1
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "wrong-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "review.item.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_review_items",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "missing-aggregate-version",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001"
+      }
+    },
+    {
+      "name": "aggregate-version-zero",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 0
+      }
+    },
+    {
+      "name": "envelope-major-2",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "version-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.000000000.00000",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "producer-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "trace-id-not-lineage",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "has space",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "missing-correlation-id",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "aggregate-id-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "user-1",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "payload-extra-property",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          },
+          "preparationId": "00000000-0000-4000-8000-0000007c9999"
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "deleted-with-state",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": true,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "live-without-state",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": null
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "ref-type-25-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "yyyyyyyyyyyyyyyyyyyyyyyyy",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "lapse-count-32768",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 32768,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "next-review-date-five-digit-year",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "10000-01-01",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "next-review-date-infinity-literal",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "infinity",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "updated-at-milliseconds-only",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "null-ref-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": null,
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "wrong-answer-id-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c3029",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": false,
+          "state": {
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": "wa-1",
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2026-11-18T09:30:00.123456Z",
+            "updatedAt": "2026-11-18T10:15:42.000001Z"
+          }
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 31
+      }
+    },
+    {
+      "name": "tombstone-old-shape-without-state",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000007c302e",
+        "type": "sr.item.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.123Z",
+        "traceId": "w7c-progress-write-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000007c0001",
+          "reviewItemId": "00000000-0000-4000-8000-0000007c7001",
+          "deleted": true
+        },
+        "correlationId": "w7c-progress-write-0001",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+        "aggregateVersion": 35
+      }
+    }
+  ]
+}

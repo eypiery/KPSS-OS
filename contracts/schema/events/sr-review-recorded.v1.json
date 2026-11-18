@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/sr-review-recorded.v1.json",
+  "title": "SrReviewRecordedEvent contract (v1)",
+  "description": "W7-C (WAVE7_EXECUTION_BRIEF §4 'W7-C', T4, T19, T22, D-W7-2). ONE `sr_reviews` row of a learner was recorded, or it disappeared (cascade or backup import). The fact rides the ONE Wave 7 per-learner stream (`aggregateType` `learner_learning_facts`, `aggregateId` = the learner's user id, `aggregateVersion` = the gapless `learning_fact_stream.last_sequence`), which carries the FULL row state of all five learner datasets, so the Spring Learning shadow consumes only this stream: one cursor per learner and one total order across the learner's sessions, review items, reviews, wrong answers and topic progress. It does NOT use the §R9 self-contained-replacement exception: a consumer whose last applied sequence is N and that receives N+2 MUST treat N+1 as MISSING (hold, then `SEQUENCE_GAP`, then per-user re-baseline). Legacy values are LOSSLESS (T22, shared/learning-legacy-values.v1.json): open 0-24 code-point codes, full SMALLINT range, `UNREPRESENTABLE` date tokens. The payload and every nested object are CLOSED (`additionalProperties: false`, contracts/VERSIONING.md 'closed Wave 7 Learning facts'); the envelope stays open (tolerant reader) on top of `EventEnvelope`. SIZE: every string of the envelope is bounded (`traceId` / `correlationId` / `causationId` LineageId, `producer` <= 64, `version` <= 16, `tracestate` <= 512) and the max-size golden stays <= 6 144 bytes.",
+  "x-contract": {
+    "kind": "event",
+    "name": "sr.review.recorded",
+    "version": 1,
+    "eventType": "sr.review.recorded",
+    "aggregateType": "learner_learning_facts",
+    "producer": "kpss-progress-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "milestone": "W7-C",
+    "source": "CONTRACT ONLY at W7-C (WAVE7_EXECUTION_BRIEF §4 'W7-C'). Producer (W7-P, R2; LOCAL / DEV only): services/progress-api/src/events/materialize-sr-review-recorded.ts builds and validates the envelope inside the legacy write transaction of recordReview / deleteWrongAnswer (cascaded reviews) / importBackup; it is written to the Progress-owned outbox `domain_outbox` in the SAME transaction as the write and the per-learner `learning_fact_stream` sequence allocation (upsert-then-lock `lockLearningFactStream`, T4). Free text crosses only as digests (T19), so the envelope is bounded below the 8 192-byte `domain_outbox` CHECK and no legacy write can be rolled back by fact size. Transport: the second progress-api relay into `platform_event_backbone` (W7-T, `PROGRESS_PLATFORM_RELAY_ENABLED`, off by default). Consumer: the Spring Learning shadow (W7-F), which is never wired in platform-app main. Out-of-band writers (a database restore, `scripts/backfill-curriculum-identity.ts`) bypass the stream and require the per-user re-baseline (C24)."
+  },
+  "$ref": "#/$defs/SrReviewRecordedEvent",
+  "$defs": {
+    "SrReviewRecordedEvent": {
+      "title": "SrReviewRecordedEvent",
+      "type": "object",
+      "description": "The strict enriched-producer shape for `sr.review.recorded` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "allOf": [
+        {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/SrReviewRecordedEventType"
+            },
+            "version": {
+              "$ref": "#/$defs/SrReviewRecordedEnvelopeVersion"
+            },
+            "payload": {
+              "$ref": "#/$defs/SrReviewRecordedPayload"
+            },
+            "traceId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "Legacy correlation seed, bounded for this new producer (progress-api stamps it equal to `correlationId`)."
+            },
+            "producer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "The producing service identity (\"kpss-progress-api\"); bounded so the envelope size is bounded."
+            },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Progress write shares one correlationId."
+            },
+            "causationId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LearnerLearningFactsAggregateType"
+            },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it)."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `learning_fact_stream` sequence, allocated in the same local transaction as the legacy write: a learner's first committed fact is 1, every further fact exactly the previous value + 1 across ALL five fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it."
+            }
+          },
+          "required": [
+            "type",
+            "version",
+            "payload",
+            "traceId",
+            "producer",
+            "correlationId",
+            "causationId",
+            "aggregateType",
+            "aggregateId",
+            "aggregateVersion"
+          ]
+        }
+      ]
+    },
+    "SrReviewRecordedEventType": {
+      "title": "SrReviewRecordedEventType",
+      "type": "string",
+      "const": "sr.review.recorded",
+      "description": "Discriminant literal for this event contract (`sr.review.recorded`)."
+    },
+    "SrReviewRecordedEnvelopeVersion": {
+      "title": "SrReviewRecordedEnvelopeVersion",
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0."
+    },
+    "SrReviewRecordedPayload": {
+      "title": "SrReviewRecordedPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The `sr.review.recorded` payload: the learner, the review row id, its review item and either the recorded review (`change: recorded`) or `review: null` (`change: removed`: a cascade from its review item or wrong answer, or a backup import). `review` is `null` iff `change` is `removed` (if/then/else below).",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (the row's `user_id`). Equals the envelope `aggregateId`."
+        },
+        "srReviewId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `sr_reviews` row id."
+        },
+        "reviewItemId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`sr_reviews.sr_item_id`: the review item the review belongs to."
+        },
+        "change": {
+          "$ref": "#/$defs/SrReviewRecordedChange"
+        },
+        "review": {
+          "$ref": "#/$defs/SrReviewFactReview"
+        }
+      },
+      "required": [
+        "userId",
+        "srReviewId",
+        "reviewItemId",
+        "change",
+        "review"
+      ],
+      "if": {
+        "properties": {
+          "change": {
+            "const": "removed"
+          }
+        },
+        "required": [
+          "change"
+        ]
+      },
+      "then": {
+        "properties": {
+          "review": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "review": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "SrReviewRecordedChange": {
+      "title": "SrReviewRecordedChange",
+      "type": "string",
+      "enum": [
+        "recorded",
+        "removed"
+      ],
+      "description": "The producer-defined change (CLOSED): `recorded` = a review row was inserted (recordReview, importBackup); `removed` = it disappeared (cascade, importBackup)."
+    },
+    "SrReviewFactReview": {
+      "title": "SrReviewFactReview",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "description": "The complete `sr_reviews` row of a recorded review, or `null` for a removed one (`change: removed`). `sr_reviews` has no `updated_at`; a review row is never edited in legacy, only inserted or removed.",
+      "properties": {
+        "result": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyCode24",
+          "description": "`sr_reviews.result` (VARCHAR(24) NOT NULL), raw and OPEN (documented: unuttum / kismen / hatirladim)."
+        },
+        "stepBefore": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`sr_reviews.step_before` (SMALLINT), exact (no ladder CHECK assumed)."
+        },
+        "stepAfter": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`sr_reviews.step_after` (SMALLINT), exact (no ladder CHECK assumed)."
+        },
+        "reviewedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`sr_reviews.reviewed_at`."
+        }
+      },
+      "required": [
+        "result",
+        "stepBefore",
+        "stepAfter",
+        "reviewedAt"
+      ]
+    }
+  }
+}

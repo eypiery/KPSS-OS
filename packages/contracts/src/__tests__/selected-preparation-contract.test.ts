@@ -360,6 +360,32 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
         "events/game-session-completed.v1.json/$defs/GameSessionCompletedPayload=false",
         'events/notification-created.v1.json/$defs/NotificationParams={"type":"string","maxLength":128}',
         "events/notification-created.v1.json/$defs/NotificationCreatedPayload=false",
+        // W7-C (WAVE7_EXECUTION_BRIEF §4 "W7-C", contracts/VERSIONING.md "closed Wave 7 Learning facts and baseline"): the
+        // T19 digests, the five Learning fact payloads and their row states (no raw free text, raw mastery JSON or extra
+        // column can ride the outbox: the 8 192-byte domain_outbox CHECK must never roll back a legacy write), and every
+        // object of the combined baseline page (closed rows, no Preparation key)
+        "shared/learning-legacy-values.v1.json/$defs/TextDigest=false",
+        "shared/learning-legacy-values.v1.json/$defs/TextDigestOrNull=false",
+        "shared/learning-legacy-values.v1.json/$defs/TagsDigest=false",
+        "events/topic-progress-changed.v1.json/$defs/TopicProgressChangedPayload=false",
+        "events/topic-progress-changed.v1.json/$defs/TopicProgressFactState=false",
+        "events/wrong-answer-changed.v1.json/$defs/WrongAnswerChangedPayload=false",
+        "events/wrong-answer-changed.v1.json/$defs/WrongAnswerFactState=false",
+        "events/sr-review-recorded.v1.json/$defs/SrReviewRecordedPayload=false",
+        "events/sr-review-recorded.v1.json/$defs/SrReviewFactReview=false",
+        "events/study-session-state-changed.v1.json/$defs/StudySessionStateChangedPayload=false",
+        "events/study-session-state-changed.v1.json/$defs/StudySessionFactState=false",
+        "events/sr-item-state-changed.v1.json/$defs/SrItemStateChangedPayload=false",
+        "events/sr-item-state-changed.v1.json/$defs/SrItemFactState=false",
+        "queries/progress.get-learning-baseline.v1.json/$defs/GetLearningBaselineRequest=false",
+        "queries/progress.get-learning-baseline.v1.json/$defs/GetLearningBaselineResponse=false",
+        "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineLearner=false",
+        "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineWatermark=false",
+        "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineStudySession=false",
+        "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineWrongAnswer=false",
+        "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineSrItem=false",
+        "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineSrReview=false",
+        "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineTopicProgress=false",
       ].sort(),
     );
   });

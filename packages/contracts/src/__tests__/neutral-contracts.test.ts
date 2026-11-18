@@ -947,7 +947,10 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // knowledgeEngine.getContentVersionDelivery / questionBank.getLearnerQuestionArtifact (queries, internal GET, off by default).
     // W11-C (WAVE11_EXECUTION_BRIEF §4): + gameCore.finalizeSession (command, internal route off by default) +
     // game.session.completed / notification.created (events, platform_event_backbone, relays off by default).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(61);
+    // W7-C (WAVE7_EXECUTION_BRIEF §4): + progress.learningLegacyValues (shared) + topic.progress.changed / wrong.answer.changed /
+    // sr.review.recorded / study.session.state.changed / sr.item.state.changed (events, learner_learning_facts stream) +
+    // progress.getLearningBaseline (query, internal GET, caller platform-learning only).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(68);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -982,6 +985,11 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "event", // question_bank.question_version.published v1 (W5-L) — identity + learner-safe fields, closed, no answer key
       "event", // game.session.completed v1 (W11-C) — after the FinalizeGameSession commit, via the game outbox
       "event", // notification.created v1 (W11-C) — Social outbox → platform_event_backbone → Notifications
+      "event", // topic.progress.changed v1 (W7-C) — learner_learning_facts stream, full user_topic_progress row state
+      "event", // wrong.answer.changed v1 (W7-C) — learner_learning_facts stream, wrong_answers row state, free text by digest
+      "event", // sr.review.recorded v1 (W7-C) — learner_learning_facts stream, one sr_reviews row recorded / removed
+      "event", // study.session.state.changed v1 (W7-C) — learner_learning_facts stream, full study_sessions row state
+      "event", // sr.item.state.changed v1 (W7-C) — learner_learning_facts stream, full sr_items row state
       "event-envelope",
       "query", // progress.getDueReviewsSummary
       "query", // examCatalog.getExamVersion
@@ -1001,6 +1009,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // knowledgeEngine.getConceptUsability (W5-C) — transport NOT BOUND
       "query", // knowledgeEngine.getContentVersionDelivery (W6-C) — owner-fetch internal GET, caller content-api only (W6-S)
       "query", // questionBank.getLearnerQuestionArtifact (W6-C) — owner-fetch internal GET, caller content-api only (W6-T)
+      "query", // progress.getLearningBaseline (W7-C) — combined Learning baseline page, internal GET, caller platform-learning only
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion
@@ -1010,6 +1019,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "shared", // questionBank.questionDelivery (W5-M) — derived learner / attempt / grading artifacts + KE learner projection
       "shared", // knowledgeEngine.deliveryProjection (W6-C) — ke-delivery-v1 learner-safe bodies
       "shared", // contentDelivery.generation (W6-C) — generation manifest, pointer and artifact bodies
+      "shared", // progress.learningLegacyValues (W7-C) — T19 digests + T22 lossless legacy value types
     ]);
   });
 
@@ -1588,8 +1598,12 @@ describe("neutral contract pipeline — study.session.completed v1/v2 coexistenc
 
     expect(v2.xContract.source).toMatch(/services\/progress-api\/src\/adapters\/postgres-progress-repository\.ts/);
     expect(v2.xContract.source).toMatch(/createStudySession/);
-    // v2 must NOT claim an outbox implementation already exists
-    expect(v2.xContract.source).toMatch(/introduced by M9\.3 and does NOT exist yet/);
+    // W7-C (WAVE7_EXECUTION_BRIEF §1 C20): the M9.3 Progress outbox exists, so v2 names it truthfully (it carried the stale
+    // "does NOT exist yet" claim until W7-C); the producer path above is unchanged
+    expect(v2.xContract.source).not.toMatch(/does NOT exist yet/);
+    expect(v2.xContract.source).toMatch(/IMPLEMENTED \(M9\.3; LOCAL \/ DEV only\)/);
+    expect(v2.xContract.source).toMatch(/domain_outbox/);
+    expect(v2.xContract.source).toMatch(/materialize-study-session-completed\.ts/);
   });
 
   it("both majors are discoverable, covered, and reachable from index.json", async () => {

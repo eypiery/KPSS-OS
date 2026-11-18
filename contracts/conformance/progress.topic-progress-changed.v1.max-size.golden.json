@@ -1,0 +1,39 @@
+{
+  "contract": "topic.progress.changed",
+  "contractVersion": 1,
+  "maxSerializedBytes": 6144,
+  "measuredSerializedBytes": 2140,
+  "note": "MAX-SIZE golden (W7-C, WAVE7_EXECUTION_BRIEF §4 'W7-C', Risk 18): every bounded field at its DDL maximum width — each LegacyCode24 / LegacyKey128 / VARCHAR(128) value at 24 / 128 FOUR-byte UTF-8 code points (U+1D54F), every digest present (never null) with the longest integer, every SMALLINT at -32768 (its longest JSON form), every bounded envelope string at its maximum (traceId / correlationId / causationId 64, producer 64, version 16, tracestate 512, traceparent version 00), aggregateVersion 2^53-1. Its serialized UTF-8 size (`JSON.stringify`) must stay <= 6144 bytes, a margin under the 8192-byte `domain_outbox` `pg_column_size` CHECK, so no legacy write is ever rolled back by fact size (C29). `measuredSerializedBytes` records the size at W7-C.",
+  "envelope": {
+    "eventId": "00000000-0000-4000-8000-0000007cf001",
+    "type": "topic.progress.changed",
+    "version": "1.00000000.00000",
+    "occurredAt": "2026-11-18T09:30:00.123Z",
+    "traceId": "txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "producer": "kpss-progress-api-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "payload": {
+      "userId": "00000000-0000-4000-8000-0000007c0001",
+      "topicKey": "𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏",
+      "deleted": false,
+      "cause": "mastery_updated",
+      "state": {
+        "isCompleted": false,
+        "masteryScore": -32768,
+        "masteryComponents": {
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "length": 9007199254740991
+        },
+        "masteryCalculatedAt": "2026-11-18T09:30:00.123456Z",
+        "createdAt": "2026-11-18T09:30:00.123456Z",
+        "updatedAt": "2026-11-18T09:30:00.123456Z"
+      }
+    },
+    "correlationId": "cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "causationId": "zxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "aggregateType": "learner_learning_facts",
+    "aggregateId": "00000000-0000-4000-8000-0000007c0001",
+    "aggregateVersion": 9007199254740991,
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "tracestate": "vendor=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

@@ -653,6 +653,145 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "shared/learning-legacy-values.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json",
+    "kind": "shared",
+    "name": "progress.learningLegacyValues",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W7-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "LearnerLearningFactsAggregateType",
+      "LegacyCode24",
+      "LegacyDate",
+      "LegacyKey128",
+      "LegacySmallint",
+      "LegacyTagsElement",
+      "LegacyTimestamp",
+      "TagsDigest",
+      "TextDigest",
+      "TextDigestOrNull"
+    ]
+  },
+  {
+    "module": "events/topic-progress-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/topic-progress-changed.v1.json",
+    "kind": "event",
+    "name": "topic.progress.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W7-C",
+    "eventType": "topic.progress.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "TopicProgressChangedCause",
+      "TopicProgressChangedEnvelopeVersion",
+      "TopicProgressChangedEvent",
+      "TopicProgressChangedEventType",
+      "TopicProgressChangedPayload",
+      "TopicProgressFactState"
+    ]
+  },
+  {
+    "module": "events/wrong-answer-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/wrong-answer-changed.v1.json",
+    "kind": "event",
+    "name": "wrong.answer.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W7-C",
+    "eventType": "wrong.answer.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "WrongAnswerChangedEnvelopeVersion",
+      "WrongAnswerChangedEvent",
+      "WrongAnswerChangedEventType",
+      "WrongAnswerChangedPayload",
+      "WrongAnswerFactState"
+    ]
+  },
+  {
+    "module": "events/sr-review-recorded.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/sr-review-recorded.v1.json",
+    "kind": "event",
+    "name": "sr.review.recorded",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W7-C",
+    "eventType": "sr.review.recorded",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "SrReviewFactReview",
+      "SrReviewRecordedChange",
+      "SrReviewRecordedEnvelopeVersion",
+      "SrReviewRecordedEvent",
+      "SrReviewRecordedEventType",
+      "SrReviewRecordedPayload"
+    ]
+  },
+  {
+    "module": "events/study-session-state-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/study-session-state-changed.v1.json",
+    "kind": "event",
+    "name": "study.session.state.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W7-C",
+    "eventType": "study.session.state.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "StudySessionFactState",
+      "StudySessionStateChangedEnvelopeVersion",
+      "StudySessionStateChangedEvent",
+      "StudySessionStateChangedEventType",
+      "StudySessionStateChangedPayload"
+    ]
+  },
+  {
+    "module": "events/sr-item-state-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/sr-item-state-changed.v1.json",
+    "kind": "event",
+    "name": "sr.item.state.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W7-C",
+    "eventType": "sr.item.state.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "SrItemFactState",
+      "SrItemStateChangedEnvelopeVersion",
+      "SrItemStateChangedEvent",
+      "SrItemStateChangedEventType",
+      "SrItemStateChangedPayload"
+    ]
+  },
+  {
     "module": "shared/question-delivery.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json",
     "kind": "shared",
@@ -1114,6 +1253,32 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "GetReviewItemSnapshotFailureCode",
       "GetReviewItemSnapshotRequest",
       "GetReviewItemSnapshotResponse"
+    ]
+  },
+  {
+    "module": "queries/progress.get-learning-baseline.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/progress.get-learning-baseline.v1.json",
+    "kind": "query",
+    "name": "progress.getLearningBaseline",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W7-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "GET /v1/internal/progress/learning-baseline?afterUserId=&limit= — internal service-authenticated caller `platform-learning` only (central ceiling LEARNING_BASELINE_ONLY_CALLER_IDS in packages/service-core, authorized on the returned principal before any parsing; every other caller gets the same 403); malformed `afterUserId` / `limit` map to the repository's VALIDATION error. Never a browser, BFF or end-user route.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetLearningBaselineRequest",
+      "GetLearningBaselineResponse",
+      "LearningBaselineLearner",
+      "LearningBaselineSrItem",
+      "LearningBaselineSrReview",
+      "LearningBaselineStudySession",
+      "LearningBaselineTopicProgress",
+      "LearningBaselineWatermark",
+      "LearningBaselineWrongAnswer"
     ]
   },
   {

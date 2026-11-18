@@ -1518,6 +1518,279 @@ type NotificationCreatedPayload struct {
 	OccurredAt      string                    `json:"occurredAt"`      // required
 }
 
+// The digest of ONE legacy free-text value (T19): `sha256` = lowercase hex SHA-256 of the value's UTF-8 bytes, `length` = the UTF-8 byte count. Used for `study_sessions.source`, `wrong_answers.source`, `wrong_answers.correct_reasoning` and the PostgreSQL `mastery_components::text` rendering (C32). The raw text reaches Spring only through the baseline route and the per-user re-baseline.
+type TextDigest struct {
+	Sha256 string `json:"sha256"` // required
+	Length int64  `json:"length"` // required
+}
+
+// A `TextDigest` of a NULLABLE legacy column, or `null` exactly when the column is SQL NULL (the digest of the empty string is a real digest, never `null`). Same fields and rules as `TextDigest`.
+type TextDigestOrNull struct {
+	Sha256 string `json:"sha256"` // required
+	Length int64  `json:"length"` // required
+}
+
+// The digest of `wrong_answers.tags` (TEXT[] NOT NULL, T19): `sha256` = lowercase hex SHA-256 of the UTF-8 bytes of the RFC 8785 (JCS) serialization of the tags as a JSON array exactly as PostgreSQL `to_jsonb(tags)` renders it (array order and nesting kept, a SQL NULL element as JSON `null`; for an array of strings and nulls JCS equals ECMAScript `JSON.stringify`); `count` = the number of leaf elements (PostgreSQL `cardinality(tags)`, NULL elements included).
+type TagsDigest struct {
+	Sha256 string `json:"sha256"` // required
+	Count  int64  `json:"count"`  // required
+}
+
+// Discriminant literal of the ONE Wave 7 per-learner stream (T4): the learner's Learning facts across all five datasets. `aggregateId` = the learner's user id; `aggregateVersion` = `learning_fact_stream.last_sequence`, gapless per learner, allocated in the same local transaction as the legacy write.
+type LearnerLearningFactsAggregateType string
+
+const (
+	LearnerLearningFactsAggregateTypeLearnerLearningFacts LearnerLearningFactsAggregateType = "learner_learning_facts"
+)
+
+// The strict enriched-producer shape for `topic.progress.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type TopicProgressChangedEvent struct {
+	EventID          string                            `json:"eventId"`               // required
+	Type             TopicProgressChangedEventType     `json:"type"`                  // required
+	Version          string                            `json:"version"`               // required
+	OccurredAt       string                            `json:"occurredAt"`            // required
+	TraceID          string                            `json:"traceId"`               // required
+	Producer         string                            `json:"producer"`              // required
+	Payload          TopicProgressChangedPayload       `json:"payload"`               // required
+	CorrelationID    string                            `json:"correlationId"`         // required
+	CausationID      *string                           `json:"causationId"`           // required, nullable
+	AggregateType    LearnerLearningFactsAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                            `json:"aggregateId"`           // required
+	AggregateVersion int64                             `json:"aggregateVersion"`      // required
+	Traceparent      *string                           `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                           `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract (`topic.progress.changed`).
+type TopicProgressChangedEventType string
+
+const (
+	TopicProgressChangedEventTypeTopicProgressChanged TopicProgressChangedEventType = "topic.progress.changed"
+)
+
+// The `topic.progress.changed` payload: the learner, the legacy topic key, the producer-defined `cause` and either the row's complete state (`deleted: false`) or `state: null` (`deleted: true`). `state` is `null` iff `deleted` (if/then/else below).
+type TopicProgressChangedPayload struct {
+	UserID   string                    `json:"userId"`   // required
+	TopicKey string                    `json:"topicKey"` // required
+	Deleted  bool                      `json:"deleted"`  // required
+	Cause    TopicProgressChangedCause `json:"cause"`    // required
+	State    TopicProgressFactState    `json:"state"`    // required
+}
+
+// The producer-defined write path that changed the row (CLOSED; drives the T20 formula check): `topic_completed` = setTopicCompleted; `mastery_updated` = updateMastery (a caller-supplied score); `cron_mastery` = runCronMastery (emitted only on a value change or the first computation, D-W7-14); `import_backup` = importBackup.
+type TopicProgressChangedCause string
+
+const (
+	TopicProgressChangedCauseTopicCompleted TopicProgressChangedCause = "topic_completed"
+	TopicProgressChangedCauseMasteryUpdated TopicProgressChangedCause = "mastery_updated"
+	TopicProgressChangedCauseCronMastery    TopicProgressChangedCause = "cron_mastery"
+	TopicProgressChangedCauseImportBackup   TopicProgressChangedCause = "import_backup"
+)
+
+// The complete state of ONE `user_topic_progress` row after the write, or `null` for a removed row (`deleted: true`). Legacy has no completion timestamp, so none is carried; `masteryComponents` = `TextDigestOrNull` of the PostgreSQL `mastery_components::text` rendering (the bytes the producer reads with `RETURNING mastery_components::text`; `null` iff the JSONB column is SQL NULL): raw JSON never rides the outbox (C32, D-W7-27). `id` and `mastery_input_version` are not carried (the row is keyed by `(userId, topicKey)`; the nightly cron bumps the version with no fact, D-W7-14).
+type TopicProgressFactState struct {
+	IsCompleted         bool             `json:"isCompleted"`         // required
+	MasteryScore        int64            `json:"masteryScore"`        // required
+	MasteryComponents   TextDigestOrNull `json:"masteryComponents"`   // required
+	MasteryCalculatedAt *string          `json:"masteryCalculatedAt"` // required, nullable
+	CreatedAt           string           `json:"createdAt"`           // required
+	UpdatedAt           string           `json:"updatedAt"`           // required
+}
+
+// The strict enriched-producer shape for `wrong.answer.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type WrongAnswerChangedEvent struct {
+	EventID          string                            `json:"eventId"`               // required
+	Type             WrongAnswerChangedEventType       `json:"type"`                  // required
+	Version          string                            `json:"version"`               // required
+	OccurredAt       string                            `json:"occurredAt"`            // required
+	TraceID          string                            `json:"traceId"`               // required
+	Producer         string                            `json:"producer"`              // required
+	Payload          WrongAnswerChangedPayload         `json:"payload"`               // required
+	CorrelationID    string                            `json:"correlationId"`         // required
+	CausationID      *string                           `json:"causationId"`           // required, nullable
+	AggregateType    LearnerLearningFactsAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                            `json:"aggregateId"`           // required
+	AggregateVersion int64                             `json:"aggregateVersion"`      // required
+	Traceparent      *string                           `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                           `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract (`wrong.answer.changed`).
+type WrongAnswerChangedEventType string
+
+const (
+	WrongAnswerChangedEventTypeWrongAnswerChanged WrongAnswerChangedEventType = "wrong.answer.changed"
+)
+
+// The `wrong.answer.changed` payload: the learner, the wrong answer id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`, including a delete whose `ON DELETE CASCADE` also removed its review items and reviews: those removals ride their own `sr.item.state.changed` / `sr.review.recorded` facts). `state` is `null` iff `deleted`.
+type WrongAnswerChangedPayload struct {
+	UserID        string               `json:"userId"`        // required
+	WrongAnswerID string               `json:"wrongAnswerId"` // required
+	Deleted       bool                 `json:"deleted"`       // required
+	State         WrongAnswerFactState `json:"state"`         // required
+}
+
+// The complete state of ONE `wrong_answers` row after the write, or `null` for a removed row. Free text by digest (T19, D-W7-6): `source` = `TextDigestOrNull` of `wrong_answers.source` (TEXT, nullable; `null` iff SQL NULL), `correctReasoning` = `TextDigest` of `wrong_answers.correct_reasoning` (TEXT NOT NULL; a raw string is rejected), `tags` = `TagsDigest` of `wrong_answers.tags` (TEXT[] NOT NULL). `photo_path` (an object-storage pointer) is reduced to `hasPhoto` (data minimisation). Nullability follows the DDL exactly.
+type WrongAnswerFactState struct {
+	SubjectID          string           `json:"subjectId"`          // required
+	TopicID            string           `json:"topicId"`            // required
+	Source             TextDigestOrNull `json:"source"`             // required
+	Difficulty         string           `json:"difficulty"`         // required
+	MistakeReason      string           `json:"mistakeReason"`      // required
+	CorrectReasoning   TextDigest       `json:"correctReasoning"`   // required
+	Tags               TagsDigest       `json:"tags"`               // required
+	Status             string           `json:"status"`             // required
+	ConsecutiveCorrect int64            `json:"consecutiveCorrect"` // required
+	ExamID             *string          `json:"examId"`             // required, nullable
+	HasPhoto           bool             `json:"hasPhoto"`           // required
+	CreatedAt          string           `json:"createdAt"`          // required
+	UpdatedAt          string           `json:"updatedAt"`          // required
+}
+
+// The strict enriched-producer shape for `sr.review.recorded` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type SrReviewRecordedEvent struct {
+	EventID          string                            `json:"eventId"`               // required
+	Type             SrReviewRecordedEventType         `json:"type"`                  // required
+	Version          string                            `json:"version"`               // required
+	OccurredAt       string                            `json:"occurredAt"`            // required
+	TraceID          string                            `json:"traceId"`               // required
+	Producer         string                            `json:"producer"`              // required
+	Payload          SrReviewRecordedPayload           `json:"payload"`               // required
+	CorrelationID    string                            `json:"correlationId"`         // required
+	CausationID      *string                           `json:"causationId"`           // required, nullable
+	AggregateType    LearnerLearningFactsAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                            `json:"aggregateId"`           // required
+	AggregateVersion int64                             `json:"aggregateVersion"`      // required
+	Traceparent      *string                           `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                           `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract (`sr.review.recorded`).
+type SrReviewRecordedEventType string
+
+const (
+	SrReviewRecordedEventTypeSrReviewRecorded SrReviewRecordedEventType = "sr.review.recorded"
+)
+
+// The `sr.review.recorded` payload: the learner, the review row id, its review item and either the recorded review (`change: recorded`) or `review: null` (`change: removed`: a cascade from its review item or wrong answer, or a backup import). `review` is `null` iff `change` is `removed` (if/then/else below).
+type SrReviewRecordedPayload struct {
+	UserID       string                 `json:"userId"`       // required
+	SrReviewID   string                 `json:"srReviewId"`   // required
+	ReviewItemID string                 `json:"reviewItemId"` // required
+	Change       SrReviewRecordedChange `json:"change"`       // required
+	Review       SrReviewFactReview     `json:"review"`       // required
+}
+
+// The producer-defined change (CLOSED): `recorded` = a review row was inserted (recordReview, importBackup); `removed` = it disappeared (cascade, importBackup).
+type SrReviewRecordedChange string
+
+const (
+	SrReviewRecordedChangeRecorded SrReviewRecordedChange = "recorded"
+	SrReviewRecordedChangeRemoved  SrReviewRecordedChange = "removed"
+)
+
+// The complete `sr_reviews` row of a recorded review, or `null` for a removed one (`change: removed`). `sr_reviews` has no `updated_at`; a review row is never edited in legacy, only inserted or removed.
+type SrReviewFactReview struct {
+	Result     string `json:"result"`     // required
+	StepBefore int64  `json:"stepBefore"` // required
+	StepAfter  int64  `json:"stepAfter"`  // required
+	ReviewedAt string `json:"reviewedAt"` // required
+}
+
+// The strict enriched-producer shape for `study.session.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type StudySessionStateChangedEvent struct {
+	EventID          string                            `json:"eventId"`               // required
+	Type             StudySessionStateChangedEventType `json:"type"`                  // required
+	Version          string                            `json:"version"`               // required
+	OccurredAt       string                            `json:"occurredAt"`            // required
+	TraceID          string                            `json:"traceId"`               // required
+	Producer         string                            `json:"producer"`              // required
+	Payload          StudySessionStateChangedPayload   `json:"payload"`               // required
+	CorrelationID    string                            `json:"correlationId"`         // required
+	CausationID      *string                           `json:"causationId"`           // required, nullable
+	AggregateType    LearnerLearningFactsAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                            `json:"aggregateId"`           // required
+	AggregateVersion int64                             `json:"aggregateVersion"`      // required
+	Traceparent      *string                           `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                           `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract (`study.session.state.changed`).
+type StudySessionStateChangedEventType string
+
+const (
+	StudySessionStateChangedEventTypeStudySessionStateChanged StudySessionStateChangedEventType = "study.session.state.changed"
+)
+
+// The `study.session.state.changed` payload: the learner, the session id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`). Emitted on `learning_fact_stream` NEXT TO (never instead of) the existing `study.session.changed` / `study.session.completed` facts on their own stream, which stay untouched for read-api. `state` is `null` iff `deleted`.
+type StudySessionStateChangedPayload struct {
+	UserID         string                `json:"userId"`         // required
+	StudySessionID string                `json:"studySessionId"` // required
+	Deleted        bool                  `json:"deleted"`        // required
+	State          StudySessionFactState `json:"state"`          // required
+}
+
+// The complete state of ONE `study_sessions` row after the write (C4: unlike `study.session.changed` v1 it carries `task_id`, `source` (as `TextDigestOrNull` of the nullable TEXT column, `null` iff SQL NULL) and `created_at`, so the mirror reproduces the legacy row and `LegacyMasteryRecompute` ordering), or `null` for a removed row.
+type StudySessionFactState struct {
+	Date          string           `json:"date"`          // required
+	SubjectID     string           `json:"subjectId"`     // required
+	TopicID       string           `json:"topicId"`       // required
+	TaskID        *string          `json:"taskId"`        // required, nullable
+	QuestionCount int64            `json:"questionCount"` // required
+	Correct       int64            `json:"correct"`       // required
+	Wrong         int64            `json:"wrong"`         // required
+	Blank         int64            `json:"blank"`         // required
+	DurationMin   *int64           `json:"durationMin"`   // required, nullable
+	Source        TextDigestOrNull `json:"source"`        // required
+	CreatedAt     string           `json:"createdAt"`     // required
+}
+
+// The strict enriched-producer shape for `sr.item.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type SrItemStateChangedEvent struct {
+	EventID          string                            `json:"eventId"`               // required
+	Type             SrItemStateChangedEventType       `json:"type"`                  // required
+	Version          string                            `json:"version"`               // required
+	OccurredAt       string                            `json:"occurredAt"`            // required
+	TraceID          string                            `json:"traceId"`               // required
+	Producer         string                            `json:"producer"`              // required
+	Payload          SrItemStateChangedPayload         `json:"payload"`               // required
+	CorrelationID    string                            `json:"correlationId"`         // required
+	CausationID      *string                           `json:"causationId"`           // required, nullable
+	AggregateType    LearnerLearningFactsAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                            `json:"aggregateId"`           // required
+	AggregateVersion int64                             `json:"aggregateVersion"`      // required
+	Traceparent      *string                           `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                           `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract (`sr.item.state.changed`).
+type SrItemStateChangedEventType string
+
+const (
+	SrItemStateChangedEventTypeSrItemStateChanged SrItemStateChangedEventType = "sr.item.state.changed"
+)
+
+// The `sr.item.state.changed` payload: the learner, the review item id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`; a cross-learner tombstone rides the foreign learner's stream). Emitted NEXT TO (never instead of) the existing `review.item.changed` v1 fact. `state` is `null` iff `deleted`.
+type SrItemStateChangedPayload struct {
+	UserID       string          `json:"userId"`       // required
+	ReviewItemID string          `json:"reviewItemId"` // required
+	Deleted      bool            `json:"deleted"`      // required
+	State        SrItemFactState `json:"state"`        // required
+}
+
+// The complete state of ONE `sr_items` row after the write (C4: unlike `review.item.changed` v1 it carries `created_at` / `updated_at` and the raw, undegraded values), or `null` for a removed row.
+type SrItemFactState struct {
+	RefType        string  `json:"refType"`        // required
+	TopicID        *string `json:"topicId"`        // required, nullable
+	WrongAnswerID  *string `json:"wrongAnswerId"`  // required, nullable
+	CurrentStep    int64   `json:"currentStep"`    // required
+	NextReviewDate string  `json:"nextReviewDate"` // required
+	Status         string  `json:"status"`         // required
+	LapseCount     int64   `json:"lapseCount"`     // required
+	CreatedAt      string  `json:"createdAt"`      // required
+	UpdatedAt      string  `json:"updatedAt"`      // required
+}
+
 // The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
 type LearnerQuestionArtifact struct {
 	QuestionVersionID string                        `json:"questionVersionId"` // required
@@ -2336,6 +2609,107 @@ const (
 	GetReviewItemSnapshotFailureCodeSNAPSHOTSTALE GetReviewItemSnapshotFailureCode = "SNAPSHOT_STALE"
 	GetReviewItemSnapshotFailureCodeINVALIDCURSOR GetReviewItemSnapshotFailureCode = "INVALID_CURSOR"
 )
+
+// One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no learner selector other than the keyset, no Preparation key, no client identity.
+type GetLearningBaselineRequest struct {
+	AfterUserID *string `json:"afterUserId,omitempty"` // optional
+	Limit       int64   `json:"limit"`                 // required
+}
+
+// One baseline page: learners in strictly ascending user id order (at most `limit`), each with its five legacy datasets and its stream watermark, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page or `null` on the last page.
+type GetLearningBaselineResponse struct {
+	Learners        []LearningBaselineLearner `json:"learners"`        // required
+	NextAfterUserID *string                   `json:"nextAfterUserId"` // required, nullable
+}
+
+// One learner's legacy Learning state: the five progress-api datasets RAW (free text included) and the three per-stream positions read in the same snapshot. No Preparation key anywhere (T8).
+type LearningBaselineLearner struct {
+	UserID        string                          `json:"userId"`        // required
+	Watermark     LearningBaselineWatermark       `json:"watermark"`     // required
+	StudySessions []LearningBaselineStudySession  `json:"studySessions"` // required
+	WrongAnswers  []LearningBaselineWrongAnswer   `json:"wrongAnswers"`  // required
+	SrItems       []LearningBaselineSrItem        `json:"srItems"`       // required
+	SrReviews     []LearningBaselineSrReview      `json:"srReviews"`     // required
+	TopicProgress []LearningBaselineTopicProgress `json:"topicProgress"` // required
+}
+
+// The learner's three per-stream positions read in the SAME snapshot as the rows (C5): 0 when the learner has no row on that stream yet. The Spring shadow's cursor base is `learningFactStream` (T4); the other two are provenance.
+type LearningBaselineWatermark struct {
+	StudySessionStream int64 `json:"studySessionStream"` // required
+	ReviewItemStream   int64 `json:"reviewItemStream"`   // required
+	LearningFactStream int64 `json:"learningFactStream"` // required
+}
+
+// One `study_sessions` row: every column in its T22 type, `source` raw.
+type LearningBaselineStudySession struct {
+	StudySessionID string  `json:"studySessionId"` // required
+	Date           string  `json:"date"`           // required
+	SubjectID      string  `json:"subjectId"`      // required
+	TopicID        string  `json:"topicId"`        // required
+	TaskID         *string `json:"taskId"`         // required, nullable
+	QuestionCount  int64   `json:"questionCount"`  // required
+	Correct        int64   `json:"correct"`        // required
+	Wrong          int64   `json:"wrong"`          // required
+	Blank          int64   `json:"blank"`          // required
+	DurationMin    *int64  `json:"durationMin"`    // required, nullable
+	Source         *string `json:"source"`         // required, nullable
+	CreatedAt      string  `json:"createdAt"`      // required
+}
+
+// One `wrong_answers` row: every column in its T22 type, free text raw, `photo_path` reduced to `hasPhoto`, `tags` as PostgreSQL `to_jsonb(tags)` renders it.
+type LearningBaselineWrongAnswer struct {
+	WrongAnswerID      string        `json:"wrongAnswerId"`      // required
+	SubjectID          string        `json:"subjectId"`          // required
+	TopicID            string        `json:"topicId"`            // required
+	HasPhoto           bool          `json:"hasPhoto"`           // required
+	Source             *string       `json:"source"`             // required, nullable
+	Difficulty         string        `json:"difficulty"`         // required
+	MistakeReason      string        `json:"mistakeReason"`      // required
+	CorrectReasoning   string        `json:"correctReasoning"`   // required
+	Tags               []interface{} `json:"tags"`               // required
+	Status             string        `json:"status"`             // required
+	ConsecutiveCorrect int64         `json:"consecutiveCorrect"` // required
+	ExamID             *string       `json:"examId"`             // required, nullable
+	CreatedAt          string        `json:"createdAt"`          // required
+	UpdatedAt          string        `json:"updatedAt"`          // required
+}
+
+// One `sr_items` row: every column in its T22 type.
+type LearningBaselineSrItem struct {
+	ReviewItemID   string  `json:"reviewItemId"`   // required
+	RefType        string  `json:"refType"`        // required
+	TopicID        *string `json:"topicId"`        // required, nullable
+	WrongAnswerID  *string `json:"wrongAnswerId"`  // required, nullable
+	CurrentStep    int64   `json:"currentStep"`    // required
+	NextReviewDate string  `json:"nextReviewDate"` // required
+	Status         string  `json:"status"`         // required
+	LapseCount     int64   `json:"lapseCount"`     // required
+	CreatedAt      string  `json:"createdAt"`      // required
+	UpdatedAt      string  `json:"updatedAt"`      // required
+}
+
+// One `sr_reviews` row: every column in its T22 type.
+type LearningBaselineSrReview struct {
+	SrReviewID   string `json:"srReviewId"`   // required
+	ReviewItemID string `json:"reviewItemId"` // required
+	Result       string `json:"result"`       // required
+	StepBefore   int64  `json:"stepBefore"`   // required
+	StepAfter    int64  `json:"stepAfter"`    // required
+	ReviewedAt   string `json:"reviewedAt"`   // required
+}
+
+// One `user_topic_progress` row: every column in its T22 type, `mastery_components` as its PostgreSQL `::text` rendering (T19: the exact bytes the fact digests), `mastery_input_version` (BIGINT) as decimal text so no value above 2^53 is rounded. `progressId`, `masteryInputVersion` and `updatedAt` are outside the canonical mirror form (T19, D-W7-14) but are returned raw like every other column.
+type LearningBaselineTopicProgress struct {
+	ProgressID            string  `json:"progressId"`            // required
+	TopicKey              string  `json:"topicKey"`              // required
+	IsCompleted           bool    `json:"isCompleted"`           // required
+	MasteryScore          int64   `json:"masteryScore"`          // required
+	MasteryComponentsText *string `json:"masteryComponentsText"` // required, nullable
+	MasteryCalculatedAt   *string `json:"masteryCalculatedAt"`   // required, nullable
+	MasteryInputVersion   string  `json:"masteryInputVersion"`   // required
+	CreatedAt             string  `json:"createdAt"`             // required
+	UpdatedAt             string  `json:"updatedAt"`             // required
+}
 
 // The learner whose insight source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
 type GetInsightSnapshotRequest struct {

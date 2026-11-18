@@ -52,9 +52,11 @@ const STATE_FIELDS = ["studySessionId", "date", "subjectId", "topicId", "questio
 const PAYLOAD_FIELDS = ["userId", "studySessionId", "deleted", "date", "subjectId", "topicId", "questionCount", "correct", "wrong", "blank", "durationMin"];
 
 // sha256 of the ACCEPTED published schemas (LF-normalised). Published event contracts are immutable (§C12.1).
+// v2: re-pinned by W7-C (WAVE7_EXECUTION_BRIEF §1 C20) after a description-only change of its `x-contract.source` text
+// (the stale "outbox does NOT exist yet" claim -> the real M9.3 outbox path); no shape, `$defs` or payload byte changed.
 const PINNED_PUBLISHED = {
   "events/study-session-completed.v1.json": "704a2f7c53ac129fa91ddba0f960d33000daf86be9090508206af9f017270e9b",
-  "events/study-session-completed.v2.json": "891648ce7779e444908b3dcc25fce070c9e875f42caa5e8579e07c4b2a3a8342",
+  "events/study-session-completed.v2.json": "ea2f7a3bfb8f48625077229ccc8066d7719d8b3a10d3da615f1b85bf104daa8c",
 } as const;
 
 type Json = Record<string, unknown>;

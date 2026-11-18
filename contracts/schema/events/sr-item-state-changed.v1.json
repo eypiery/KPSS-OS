@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/sr-item-state-changed.v1.json",
+  "title": "SrItemStateChangedEvent contract (v1)",
+  "description": "W7-C (WAVE7_EXECUTION_BRIEF §4 'W7-C', T4, T19, T22, D-W7-2). The authoritative full-row state of ONE `sr_items` row of a learner changed (created, reviewed) or the row disappeared (direct, cascade, cross-learner tombstone, backup import). The fact rides the ONE Wave 7 per-learner stream (`aggregateType` `learner_learning_facts`, `aggregateId` = the learner's user id, `aggregateVersion` = the gapless `learning_fact_stream.last_sequence`), which carries the FULL row state of all five learner datasets, so the Spring Learning shadow consumes only this stream: one cursor per learner and one total order across the learner's sessions, review items, reviews, wrong answers and topic progress. It does NOT use the §R9 self-contained-replacement exception: a consumer whose last applied sequence is N and that receives N+2 MUST treat N+1 as MISSING (hold, then `SEQUENCE_GAP`, then per-user re-baseline). Legacy values are LOSSLESS (T22, shared/learning-legacy-values.v1.json): open 0-24 code-point codes, full SMALLINT range, `UNREPRESENTABLE` date tokens. The payload and every nested object are CLOSED (`additionalProperties: false`, contracts/VERSIONING.md 'closed Wave 7 Learning facts'); the envelope stays open (tolerant reader) on top of `EventEnvelope`. SIZE: every string of the envelope is bounded (`traceId` / `correlationId` / `causationId` LineageId, `producer` <= 64, `version` <= 16, `tracestate` <= 512) and the max-size golden stays <= 6 144 bytes.",
+  "x-contract": {
+    "kind": "event",
+    "name": "sr.item.state.changed",
+    "version": 1,
+    "eventType": "sr.item.state.changed",
+    "aggregateType": "learner_learning_facts",
+    "producer": "kpss-progress-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "milestone": "W7-C",
+    "source": "CONTRACT ONLY at W7-C (WAVE7_EXECUTION_BRIEF §4 'W7-C'). Producer (W7-P, R2; LOCAL / DEV only): services/progress-api/src/events/materialize-sr-item-state-changed.ts builds and validates the envelope inside the legacy write transaction of createSrItem (and setTopicCompleted / createWrongAnswer) / recordReview / deleteWrongAnswer (cascaded items) / cross-learner tombstones / importBackup; it is written to the Progress-owned outbox `domain_outbox` in the SAME transaction as the write and the per-learner `learning_fact_stream` sequence allocation (upsert-then-lock `lockLearningFactStream`, T4). Free text crosses only as digests (T19), so the envelope is bounded below the 8 192-byte `domain_outbox` CHECK and no legacy write can be rolled back by fact size. Transport: the second progress-api relay into `platform_event_backbone` (W7-T, `PROGRESS_PLATFORM_RELAY_ENABLED`, off by default). Consumer: the Spring Learning shadow (W7-F), which is never wired in platform-app main. Out-of-band writers (a database restore, `scripts/backfill-curriculum-identity.ts`) bypass the stream and require the per-user re-baseline (C24)."
+  },
+  "$ref": "#/$defs/SrItemStateChangedEvent",
+  "$defs": {
+    "SrItemStateChangedEvent": {
+      "title": "SrItemStateChangedEvent",
+      "type": "object",
+      "description": "The strict enriched-producer shape for `sr.item.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "allOf": [
+        {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/SrItemStateChangedEventType"
+            },
+            "version": {
+              "$ref": "#/$defs/SrItemStateChangedEnvelopeVersion"
+            },
+            "payload": {
+              "$ref": "#/$defs/SrItemStateChangedPayload"
+            },
+            "traceId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "Legacy correlation seed, bounded for this new producer (progress-api stamps it equal to `correlationId`)."
+            },
+            "producer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "The producing service identity (\"kpss-progress-api\"); bounded so the envelope size is bounded."
+            },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Progress write shares one correlationId."
+            },
+            "causationId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LearnerLearningFactsAggregateType"
+            },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it)."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `learning_fact_stream` sequence, allocated in the same local transaction as the legacy write: a learner's first committed fact is 1, every further fact exactly the previous value + 1 across ALL five fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it."
+            }
+          },
+          "required": [
+            "type",
+            "version",
+            "payload",
+            "traceId",
+            "producer",
+            "correlationId",
+            "causationId",
+            "aggregateType",
+            "aggregateId",
+            "aggregateVersion"
+          ]
+        }
+      ]
+    },
+    "SrItemStateChangedEventType": {
+      "title": "SrItemStateChangedEventType",
+      "type": "string",
+      "const": "sr.item.state.changed",
+      "description": "Discriminant literal for this event contract (`sr.item.state.changed`)."
+    },
+    "SrItemStateChangedEnvelopeVersion": {
+      "title": "SrItemStateChangedEnvelopeVersion",
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0."
+    },
+    "SrItemStateChangedPayload": {
+      "title": "SrItemStateChangedPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The `sr.item.state.changed` payload: the learner, the review item id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`; a cross-learner tombstone rides the foreign learner's stream). Emitted NEXT TO (never instead of) the existing `review.item.changed` v1 fact. `state` is `null` iff `deleted`.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (the row's `user_id`). Equals the envelope `aggregateId`."
+        },
+        "reviewItemId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `sr_items` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "`false` = `state` is the `sr_items` row's complete state after the write; `true` = the row disappeared (a delete, a cascade or a backup import that replaced the learner's rows) and `state` is `null`."
+        },
+        "state": {
+          "$ref": "#/$defs/SrItemFactState"
+        }
+      },
+      "required": [
+        "userId",
+        "reviewItemId",
+        "deleted",
+        "state"
+      ],
+      "if": {
+        "properties": {
+          "deleted": {
+            "const": true
+          }
+        },
+        "required": [
+          "deleted"
+        ]
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "state": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "SrItemFactState": {
+      "title": "SrItemFactState",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "description": "The complete state of ONE `sr_items` row after the write (C4: unlike `review.item.changed` v1 it carries `created_at` / `updated_at` and the raw, undegraded values), or `null` for a removed row.",
+      "properties": {
+        "refType": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyCode24",
+          "description": "`sr_items.ref_type` (VARCHAR(24) NOT NULL), raw and OPEN (documented: konu / yanlis)."
+        },
+        "topicId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "description": "`sr_items.topic_id` (VARCHAR(128), nullable; `null` for a yanlis item). A string of 0-128 code points (LegacyKey128), or `null` when the column is SQL NULL."
+        },
+        "wrongAnswerId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "`sr_items.wrong_answer_id` (UUID, nullable), or `null`."
+        },
+        "currentStep": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`sr_items.current_step` (SMALLINT), exact; the documented ladder is 1 / 3 / 7 / 14 / 30, but an off-ladder step in a pre-CHECK table is carried as is (T22 b)."
+        },
+        "nextReviewDate": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyDate",
+          "description": "`sr_items.next_review_date` (DATE NOT NULL; a UTC calendar date, C17), as LegacyDate."
+        },
+        "status": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyCode24",
+          "description": "`sr_items.status` (VARCHAR(24) NOT NULL), raw and OPEN (documented: aktif / kalici / donduruldu)."
+        },
+        "lapseCount": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`sr_items.lapse_count` (SMALLINT), exact (negative values included)."
+        },
+        "createdAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`sr_items.created_at`."
+        },
+        "updatedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`sr_items.updated_at`."
+        }
+      },
+      "required": [
+        "refType",
+        "topicId",
+        "wrongAnswerId",
+        "currentStep",
+        "nextReviewDate",
+        "status",
+        "lapseCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  }
+}

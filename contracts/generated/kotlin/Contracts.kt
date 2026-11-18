@@ -1784,6 +1784,311 @@ data class NotificationCreatedPayload(
     val occurredAt: String // required
 )
 
+// The digest of ONE legacy free-text value (T19): `sha256` = lowercase hex SHA-256 of the value's UTF-8 bytes, `length` = the UTF-8 byte count. Used for `study_sessions.source`, `wrong_answers.source`, `wrong_answers.correct_reasoning` and the PostgreSQL `mastery_components::text` rendering (C32). The raw text reaches Spring only through the baseline route and the per-user re-baseline.
+data class TextDigest(
+    val sha256: String, // required
+    val length: Long // required
+)
+
+// A `TextDigest` of a NULLABLE legacy column, or `null` exactly when the column is SQL NULL (the digest of the empty string is a real digest, never `null`). Same fields and rules as `TextDigest`.
+data class TextDigestOrNull(
+    val sha256: String, // required
+    val length: Long // required
+)
+
+// The digest of `wrong_answers.tags` (TEXT[] NOT NULL, T19): `sha256` = lowercase hex SHA-256 of the UTF-8 bytes of the RFC 8785 (JCS) serialization of the tags as a JSON array exactly as PostgreSQL `to_jsonb(tags)` renders it (array order and nesting kept, a SQL NULL element as JSON `null`; for an array of strings and nulls JCS equals ECMAScript `JSON.stringify`); `count` = the number of leaf elements (PostgreSQL `cardinality(tags)`, NULL elements included).
+data class TagsDigest(
+    val sha256: String, // required
+    val count: Long // required
+)
+
+// Discriminant literal of the ONE Wave 7 per-learner stream (T4): the learner's Learning facts across all five datasets. `aggregateId` = the learner's user id; `aggregateVersion` = `learning_fact_stream.last_sequence`, gapless per learner, allocated in the same local transaction as the legacy write.
+enum class LearnerLearningFactsAggregateType(val wireValue: String) {
+    LearnerLearningFacts("learner_learning_facts");
+
+    companion object {
+        fun fromWire(value: String): LearnerLearningFactsAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown LearnerLearningFactsAggregateType wire value: $value")
+    }
+}
+
+// The strict enriched-producer shape for `topic.progress.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class TopicProgressChangedEvent(
+    val eventId: String, // required
+    val type: TopicProgressChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: TopicProgressChangedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: LearnerLearningFactsAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract (`topic.progress.changed`).
+enum class TopicProgressChangedEventType(val wireValue: String) {
+    TopicProgressChanged("topic.progress.changed");
+
+    companion object {
+        fun fromWire(value: String): TopicProgressChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown TopicProgressChangedEventType wire value: $value")
+    }
+}
+
+// The `topic.progress.changed` payload: the learner, the legacy topic key, the producer-defined `cause` and either the row's complete state (`deleted: false`) or `state: null` (`deleted: true`). `state` is `null` iff `deleted` (if/then/else below).
+data class TopicProgressChangedPayload(
+    val userId: String, // required
+    val topicKey: String, // required
+    val deleted: Boolean, // required
+    val cause: TopicProgressChangedCause, // required
+    val state: TopicProgressFactState // required
+)
+
+// The producer-defined write path that changed the row (CLOSED; drives the T20 formula check): `topic_completed` = setTopicCompleted; `mastery_updated` = updateMastery (a caller-supplied score); `cron_mastery` = runCronMastery (emitted only on a value change or the first computation, D-W7-14); `import_backup` = importBackup.
+enum class TopicProgressChangedCause(val wireValue: String) {
+    TopicCompleted("topic_completed"),
+    MasteryUpdated("mastery_updated"),
+    CronMastery("cron_mastery"),
+    ImportBackup("import_backup");
+
+    companion object {
+        fun fromWire(value: String): TopicProgressChangedCause =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown TopicProgressChangedCause wire value: $value")
+    }
+}
+
+// The complete state of ONE `user_topic_progress` row after the write, or `null` for a removed row (`deleted: true`). Legacy has no completion timestamp, so none is carried; `masteryComponents` = `TextDigestOrNull` of the PostgreSQL `mastery_components::text` rendering (the bytes the producer reads with `RETURNING mastery_components::text`; `null` iff the JSONB column is SQL NULL): raw JSON never rides the outbox (C32, D-W7-27). `id` and `mastery_input_version` are not carried (the row is keyed by `(userId, topicKey)`; the nightly cron bumps the version with no fact, D-W7-14).
+data class TopicProgressFactState(
+    val isCompleted: Boolean, // required
+    val masteryScore: Long, // required
+    val masteryComponents: TextDigestOrNull, // required
+    val masteryCalculatedAt: String?, // required, nullable
+    val createdAt: String, // required
+    val updatedAt: String // required
+)
+
+// The strict enriched-producer shape for `wrong.answer.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class WrongAnswerChangedEvent(
+    val eventId: String, // required
+    val type: WrongAnswerChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: WrongAnswerChangedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: LearnerLearningFactsAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract (`wrong.answer.changed`).
+enum class WrongAnswerChangedEventType(val wireValue: String) {
+    WrongAnswerChanged("wrong.answer.changed");
+
+    companion object {
+        fun fromWire(value: String): WrongAnswerChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown WrongAnswerChangedEventType wire value: $value")
+    }
+}
+
+// The `wrong.answer.changed` payload: the learner, the wrong answer id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`, including a delete whose `ON DELETE CASCADE` also removed its review items and reviews: those removals ride their own `sr.item.state.changed` / `sr.review.recorded` facts). `state` is `null` iff `deleted`.
+data class WrongAnswerChangedPayload(
+    val userId: String, // required
+    val wrongAnswerId: String, // required
+    val deleted: Boolean, // required
+    val state: WrongAnswerFactState // required
+)
+
+// The complete state of ONE `wrong_answers` row after the write, or `null` for a removed row. Free text by digest (T19, D-W7-6): `source` = `TextDigestOrNull` of `wrong_answers.source` (TEXT, nullable; `null` iff SQL NULL), `correctReasoning` = `TextDigest` of `wrong_answers.correct_reasoning` (TEXT NOT NULL; a raw string is rejected), `tags` = `TagsDigest` of `wrong_answers.tags` (TEXT[] NOT NULL). `photo_path` (an object-storage pointer) is reduced to `hasPhoto` (data minimisation). Nullability follows the DDL exactly.
+data class WrongAnswerFactState(
+    val subjectId: String, // required
+    val topicId: String, // required
+    val source: TextDigestOrNull, // required
+    val difficulty: String, // required
+    val mistakeReason: String, // required
+    val correctReasoning: TextDigest, // required
+    val tags: TagsDigest, // required
+    val status: String, // required
+    val consecutiveCorrect: Long, // required
+    val examId: String?, // required, nullable
+    val hasPhoto: Boolean, // required
+    val createdAt: String, // required
+    val updatedAt: String // required
+)
+
+// The strict enriched-producer shape for `sr.review.recorded` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class SrReviewRecordedEvent(
+    val eventId: String, // required
+    val type: SrReviewRecordedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: SrReviewRecordedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: LearnerLearningFactsAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract (`sr.review.recorded`).
+enum class SrReviewRecordedEventType(val wireValue: String) {
+    SrReviewRecorded("sr.review.recorded");
+
+    companion object {
+        fun fromWire(value: String): SrReviewRecordedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown SrReviewRecordedEventType wire value: $value")
+    }
+}
+
+// The `sr.review.recorded` payload: the learner, the review row id, its review item and either the recorded review (`change: recorded`) or `review: null` (`change: removed`: a cascade from its review item or wrong answer, or a backup import). `review` is `null` iff `change` is `removed` (if/then/else below).
+data class SrReviewRecordedPayload(
+    val userId: String, // required
+    val srReviewId: String, // required
+    val reviewItemId: String, // required
+    val change: SrReviewRecordedChange, // required
+    val review: SrReviewFactReview // required
+)
+
+// The producer-defined change (CLOSED): `recorded` = a review row was inserted (recordReview, importBackup); `removed` = it disappeared (cascade, importBackup).
+enum class SrReviewRecordedChange(val wireValue: String) {
+    Recorded("recorded"),
+    Removed("removed");
+
+    companion object {
+        fun fromWire(value: String): SrReviewRecordedChange =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown SrReviewRecordedChange wire value: $value")
+    }
+}
+
+// The complete `sr_reviews` row of a recorded review, or `null` for a removed one (`change: removed`). `sr_reviews` has no `updated_at`; a review row is never edited in legacy, only inserted or removed.
+data class SrReviewFactReview(
+    val result: String, // required
+    val stepBefore: Long, // required
+    val stepAfter: Long, // required
+    val reviewedAt: String // required
+)
+
+// The strict enriched-producer shape for `study.session.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class StudySessionStateChangedEvent(
+    val eventId: String, // required
+    val type: StudySessionStateChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: StudySessionStateChangedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: LearnerLearningFactsAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract (`study.session.state.changed`).
+enum class StudySessionStateChangedEventType(val wireValue: String) {
+    StudySessionStateChanged("study.session.state.changed");
+
+    companion object {
+        fun fromWire(value: String): StudySessionStateChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown StudySessionStateChangedEventType wire value: $value")
+    }
+}
+
+// The `study.session.state.changed` payload: the learner, the session id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`). Emitted on `learning_fact_stream` NEXT TO (never instead of) the existing `study.session.changed` / `study.session.completed` facts on their own stream, which stay untouched for read-api. `state` is `null` iff `deleted`.
+data class StudySessionStateChangedPayload(
+    val userId: String, // required
+    val studySessionId: String, // required
+    val deleted: Boolean, // required
+    val state: StudySessionFactState // required
+)
+
+// The complete state of ONE `study_sessions` row after the write (C4: unlike `study.session.changed` v1 it carries `task_id`, `source` (as `TextDigestOrNull` of the nullable TEXT column, `null` iff SQL NULL) and `created_at`, so the mirror reproduces the legacy row and `LegacyMasteryRecompute` ordering), or `null` for a removed row.
+data class StudySessionFactState(
+    val date: String, // required
+    val subjectId: String, // required
+    val topicId: String, // required
+    val taskId: String?, // required, nullable
+    val questionCount: Long, // required
+    val correct: Long, // required
+    val wrong: Long, // required
+    val blank: Long, // required
+    val durationMin: Long?, // required, nullable
+    val source: TextDigestOrNull, // required
+    val createdAt: String // required
+)
+
+// The strict enriched-producer shape for `sr.item.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `learning_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class SrItemStateChangedEvent(
+    val eventId: String, // required
+    val type: SrItemStateChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: SrItemStateChangedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: LearnerLearningFactsAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract (`sr.item.state.changed`).
+enum class SrItemStateChangedEventType(val wireValue: String) {
+    SrItemStateChanged("sr.item.state.changed");
+
+    companion object {
+        fun fromWire(value: String): SrItemStateChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown SrItemStateChangedEventType wire value: $value")
+    }
+}
+
+// The `sr.item.state.changed` payload: the learner, the review item id and either its complete state (`deleted: false`) or `state: null` (`deleted: true`; a cross-learner tombstone rides the foreign learner's stream). Emitted NEXT TO (never instead of) the existing `review.item.changed` v1 fact. `state` is `null` iff `deleted`.
+data class SrItemStateChangedPayload(
+    val userId: String, // required
+    val reviewItemId: String, // required
+    val deleted: Boolean, // required
+    val state: SrItemFactState // required
+)
+
+// The complete state of ONE `sr_items` row after the write (C4: unlike `review.item.changed` v1 it carries `created_at` / `updated_at` and the raw, undegraded values), or `null` for a removed row.
+data class SrItemFactState(
+    val refType: String, // required
+    val topicId: String?, // required, nullable
+    val wrongAnswerId: String?, // required, nullable
+    val currentStep: Long, // required
+    val nextReviewDate: String, // required
+    val status: String, // required
+    val lapseCount: Long, // required
+    val createdAt: String, // required
+    val updatedAt: String // required
+)
+
 // The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
 data class LearnerQuestionArtifact(
     val questionVersionId: String, // required
@@ -2709,6 +3014,107 @@ enum class GetReviewItemSnapshotFailureCode(val wireValue: String) {
                 ?: throw IllegalArgumentException("unknown GetReviewItemSnapshotFailureCode wire value: $value")
     }
 }
+
+// One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no learner selector other than the keyset, no Preparation key, no client identity.
+data class GetLearningBaselineRequest(
+    val afterUserId: String? = null, // optional
+    val limit: Long // required
+)
+
+// One baseline page: learners in strictly ascending user id order (at most `limit`), each with its five legacy datasets and its stream watermark, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page or `null` on the last page.
+data class GetLearningBaselineResponse(
+    val learners: List<LearningBaselineLearner>, // required
+    val nextAfterUserId: String? // required, nullable
+)
+
+// One learner's legacy Learning state: the five progress-api datasets RAW (free text included) and the three per-stream positions read in the same snapshot. No Preparation key anywhere (T8).
+data class LearningBaselineLearner(
+    val userId: String, // required
+    val watermark: LearningBaselineWatermark, // required
+    val studySessions: List<LearningBaselineStudySession>, // required
+    val wrongAnswers: List<LearningBaselineWrongAnswer>, // required
+    val srItems: List<LearningBaselineSrItem>, // required
+    val srReviews: List<LearningBaselineSrReview>, // required
+    val topicProgress: List<LearningBaselineTopicProgress> // required
+)
+
+// The learner's three per-stream positions read in the SAME snapshot as the rows (C5): 0 when the learner has no row on that stream yet. The Spring shadow's cursor base is `learningFactStream` (T4); the other two are provenance.
+data class LearningBaselineWatermark(
+    val studySessionStream: Long, // required
+    val reviewItemStream: Long, // required
+    val learningFactStream: Long // required
+)
+
+// One `study_sessions` row: every column in its T22 type, `source` raw.
+data class LearningBaselineStudySession(
+    val studySessionId: String, // required
+    val date: String, // required
+    val subjectId: String, // required
+    val topicId: String, // required
+    val taskId: String?, // required, nullable
+    val questionCount: Long, // required
+    val correct: Long, // required
+    val wrong: Long, // required
+    val blank: Long, // required
+    val durationMin: Long?, // required, nullable
+    val source: String?, // required, nullable
+    val createdAt: String // required
+)
+
+// One `wrong_answers` row: every column in its T22 type, free text raw, `photo_path` reduced to `hasPhoto`, `tags` as PostgreSQL `to_jsonb(tags)` renders it.
+data class LearningBaselineWrongAnswer(
+    val wrongAnswerId: String, // required
+    val subjectId: String, // required
+    val topicId: String, // required
+    val hasPhoto: Boolean, // required
+    val source: String?, // required, nullable
+    val difficulty: String, // required
+    val mistakeReason: String, // required
+    val correctReasoning: String, // required
+    val tags: List<Any?>, // required
+    val status: String, // required
+    val consecutiveCorrect: Long, // required
+    val examId: String?, // required, nullable
+    val createdAt: String, // required
+    val updatedAt: String // required
+)
+
+// One `sr_items` row: every column in its T22 type.
+data class LearningBaselineSrItem(
+    val reviewItemId: String, // required
+    val refType: String, // required
+    val topicId: String?, // required, nullable
+    val wrongAnswerId: String?, // required, nullable
+    val currentStep: Long, // required
+    val nextReviewDate: String, // required
+    val status: String, // required
+    val lapseCount: Long, // required
+    val createdAt: String, // required
+    val updatedAt: String // required
+)
+
+// One `sr_reviews` row: every column in its T22 type.
+data class LearningBaselineSrReview(
+    val srReviewId: String, // required
+    val reviewItemId: String, // required
+    val result: String, // required
+    val stepBefore: Long, // required
+    val stepAfter: Long, // required
+    val reviewedAt: String // required
+)
+
+// One `user_topic_progress` row: every column in its T22 type, `mastery_components` as its PostgreSQL `::text` rendering (T19: the exact bytes the fact digests), `mastery_input_version` (BIGINT) as decimal text so no value above 2^53 is rounded. `progressId`, `masteryInputVersion` and `updatedAt` are outside the canonical mirror form (T19, D-W7-14) but are returned raw like every other column.
+data class LearningBaselineTopicProgress(
+    val progressId: String, // required
+    val topicKey: String, // required
+    val isCompleted: Boolean, // required
+    val masteryScore: Long, // required
+    val masteryComponentsText: String?, // required, nullable
+    val masteryCalculatedAt: String?, // required, nullable
+    val masteryInputVersion: String, // required
+    val createdAt: String, // required
+    val updatedAt: String // required
+)
 
 // The learner whose insight source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
 data class GetInsightSnapshotRequest(

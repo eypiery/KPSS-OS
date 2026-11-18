@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json",
+  "title": "Wave 7 Learning legacy value types (v1)",
+  "description": "W7-C (WAVE7_EXECUTION_BRIEF §4 'W7-C', T19, T22, C29, C31, C32, D-W7-20, D-W7-26, D-W7-27). The value types shared by the five Wave 7 Progress producer facts on the `learner_learning_facts` stream (`topic.progress.changed`, `wrong.answer.changed`, `sr.review.recorded`, `study.session.state.changed`, `sr.item.state.changed`, all v1) and by the `progress.getLearningBaseline` v1 response. LOSSLESS legacy values (T22; the W4-N rule: any row the owner table can hold yields a contract-valid fact, and the owner write never fails): enum-like `VARCHAR(24)` columns are OPEN strings of 0-24 code points carrying the raw value (empty included, no placeholder); `VARCHAR(128)` keys are 0-128 code points; every SMALLINT column is an integer in -32768..32767 (no CHECK range assumed: every Progress table is `CREATE TABLE IF NOT EXISTS`, so a table created before a CHECK can violate it); DATE / TIMESTAMPTZ columns are fixed-width text computed in SQL, with the literal token `UNREPRESENTABLE` for a value that has no ISO-8601 form (BC, a year above 9999, +/-infinity). Free text crosses the outbox only as a digest (T19): unbounded legacy text would exceed the 8 192-byte `domain_outbox` CHECK and roll back the legacy write (C29, C32). The digests are computed over UTF-8 bytes, so Node, Spring and the TS recomputation hash identical input. Every object here is CLOSED (`additionalProperties: false`); a field added later is a new versioned file (contracts/VERSIONING.md, 'closed Wave 7 Learning facts').",
+  "x-contract": {
+    "kind": "shared",
+    "name": "progress.learningLegacyValues",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W7-C",
+    "source": "The one T22 projection lives in services/progress-api/src/domain/learning-legacy-values.ts (W7-B): the baseline route (W7-B) and the five fact materializers (W7-P) both use it, so `snapshot@W == replay(1..W)` holds in canonical mirror form. The digest reference implementation for TS consumers is packages/contracts/src/learning-text-digest.ts."
+  },
+  "$defs": {
+    "LegacyCode24": {
+      "title": "LegacyCode24",
+      "type": "string",
+      "maxLength": 24,
+      "description": "The RAW value of an enum-like legacy `VARCHAR(24)` column (`sr_items.ref_type` / `status`, `wrong_answers.difficulty` / `status`, `sr_reviews.result`): a string of 0-24 Unicode code points, the empty string included. OPEN by design (T22 a): the documented values are listed in each field's description only, never enforced, because the legacy DDL has no CHECK and `importBackup` inserts client-supplied values; a closed enum would roll back a legacy write."
+    },
+    "LegacyKey128": {
+      "title": "LegacyKey128",
+      "type": "string",
+      "maxLength": 128,
+      "description": "The RAW value of a legacy `VARCHAR(128)` key column (`topic_id`, `subject_id`; canonical `@kpss/curriculum` keys today, but not validated by progress-api, C22): a string of 0-128 Unicode code points."
+    },
+    "LegacySmallint": {
+      "title": "LegacySmallint",
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "description": "The exact value of a legacy SMALLINT column: an integer in -32768..32767 (T22 b). No CHECK range is assumed (an off-ladder step, a negative count or a mastery score above 100 in a pre-CHECK table is carried exactly); the domain handles such values, the contract never clamps them."
+    },
+    "LegacyDate": {
+      "title": "LegacyDate",
+      "type": "string",
+      "pattern": "^(?:\\d{4}-\\d{2}-\\d{2}|UNREPRESENTABLE)$",
+      "description": "A legacy DATE column as fixed-width `YYYY-MM-DD` text computed in SQL (`to_char`, independent of `DateStyle`), or the literal token `UNREPRESENTABLE` for a value outside 0001-01-01..9999-12-31 (BC, a five-digit year, +/-infinity). The row stays live; the token is never a tombstone (T22 c)."
+    },
+    "LegacyTimestamp": {
+      "title": "LegacyTimestamp",
+      "type": "string",
+      "pattern": "^(?:\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z|UNREPRESENTABLE)$",
+      "description": "A legacy TIMESTAMPTZ column as fixed-width UTC ISO-8601 text with MICROSECONDS, the column's full precision (`to_char(col AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')`), so a mirror orders exactly as legacy `ORDER BY created_at` / `updated_at`; or the literal token `UNREPRESENTABLE` for a value with no ISO form (T22 c). Millisecond-only text is rejected."
+    },
+    "TextDigest": {
+      "title": "TextDigest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The digest of ONE legacy free-text value (T19): `sha256` = lowercase hex SHA-256 of the value's UTF-8 bytes, `length` = the UTF-8 byte count. Used for `study_sessions.source`, `wrong_answers.source`, `wrong_answers.correct_reasoning` and the PostgreSQL `mastery_components::text` rendering (C32). The raw text reaches Spring only through the baseline route and the per-user re-baseline.",
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex SHA-256 of the UTF-8 bytes of the value."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The UTF-8 byte count of the value."
+        }
+      },
+      "required": ["sha256", "length"]
+    },
+    "TextDigestOrNull": {
+      "title": "TextDigestOrNull",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "A `TextDigest` of a NULLABLE legacy column, or `null` exactly when the column is SQL NULL (the digest of the empty string is a real digest, never `null`). Same fields and rules as `TextDigest`.",
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex SHA-256 of the UTF-8 bytes of the value."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The UTF-8 byte count of the value."
+        }
+      },
+      "required": ["sha256", "length"]
+    },
+    "TagsDigest": {
+      "title": "TagsDigest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The digest of `wrong_answers.tags` (TEXT[] NOT NULL, T19): `sha256` = lowercase hex SHA-256 of the UTF-8 bytes of the RFC 8785 (JCS) serialization of the tags as a JSON array exactly as PostgreSQL `to_jsonb(tags)` renders it (array order and nesting kept, a SQL NULL element as JSON `null`; for an array of strings and nulls JCS equals ECMAScript `JSON.stringify`); `count` = the number of leaf elements (PostgreSQL `cardinality(tags)`, NULL elements included).",
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex SHA-256 of the UTF-8 bytes of the canonical JSON array."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "PostgreSQL `cardinality(tags)`: the number of leaf elements, NULL elements included."
+        }
+      },
+      "required": ["sha256", "count"]
+    },
+    "LegacyTagsElement": {
+      "title": "LegacyTagsElement",
+      "type": ["string", "null", "array"],
+      "items": { "$ref": "#/$defs/LegacyTagsElement" },
+      "description": "One element of a raw `wrong_answers.tags` value in the baseline response, exactly as PostgreSQL `to_jsonb(tags)` renders it: a text, a SQL NULL element (JSON `null`, distinct from the text 'NULL'), or a sub-array (a TEXT[] value may be multi-dimensional: rectangular, at most 6 dimensions, which PostgreSQL enforces). The common case is a flat array of strings."
+    },
+    "LearnerLearningFactsAggregateType": {
+      "title": "LearnerLearningFactsAggregateType",
+      "type": "string",
+      "const": "learner_learning_facts",
+      "description": "Discriminant literal of the ONE Wave 7 per-learner stream (T4): the learner's Learning facts across all five datasets. `aggregateId` = the learner's user id; `aggregateVersion` = `learning_fact_stream.last_sequence`, gapless per learner, allocated in the same local transaction as the legacy write."
+    }
+  }
+}
