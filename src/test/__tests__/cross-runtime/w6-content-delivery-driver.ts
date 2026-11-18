@@ -37,6 +37,14 @@
  *                 `CONTENT_API_PLATFORM_SERVICE_SECRET`, `CONTENT_GENERATIONS_DIR`) plus the OS variables a process needs
  *                 to start. Result `{exitCode, generationId}` — `generationId` parsed from M's `MATERIALIZED {...}` line
  *                 (null otherwise).
+ *  `parity`       one-shot (W6-X, R3; additive — the four steps above are X0's, unchanged). `{ backboneUrl,
+ *                 generationsRoot, out?: <file>, generation?: <seq>, timeoutMs? }`. Runs W6-P's
+ *                 `scripts/content-delivery/run-delivery-parity.ts --backbone-url <backboneUrl> --generations-root <root>
+ *                 --out <out> [--generation <seq>]` as a child (env = the OS variables only; the CLI reads no env).
+ *                 `out` defaults to {@link DEFAULT_PARITY_OUT} (`SP/platform-app/target/w6-evidence/delivery-parity.json`,
+ *                 git-ignored; W6-G's `collect-evidence.ts` indexes it). Result `{exitCode, status, findings, out}` —
+ *                 `exitCode` is P's (0 CLEAN · 1 findings · 2 P's own refusal), `status` / `findings` parsed from P's
+ *                 `DELIVERY_PARITY {...}` line (null when P printed none).
  *
  * Exit protocol (`CrossRuntimeNode.runOnce` fails the test on any non-zero exit): a one-shot step prints exactly one
  * `XRT-RESULT <json>` line and exits 0 whenever the step itself ran — INCLUDING when the program it ran ended non-zero
@@ -90,6 +98,11 @@ const MATERIALIZER_INDEX = path.join(REPO_ROOT, "services", "content-api", "src"
 const OS_ENV_KEYS = ["PATH", "Path", "PATHEXT", "SystemRoot", "SYSTEMROOT", "windir", "ComSpec", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
 const DEFAULT_MATERIALIZE_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_ROLLBACK_TIMEOUT_MS = 2 * 60_000;
+/** W6-P's delivery-ready reconciliation CLI (driver step `parity`, W6-X). */
+const PARITY_CLI = path.join(REPO_ROOT, "scripts", "content-delivery", "run-delivery-parity.ts");
+/** Where the `parity` step writes P's report unless told otherwise (brief §4 W6-X; git-ignored `**\/target/`). */
+export const DEFAULT_PARITY_OUT = path.join(REPO_ROOT, "services", "spring-platform", "platform-app", "target", "w6-evidence", "delivery-parity.json");
+const DEFAULT_PARITY_TIMEOUT_MS = 5 * 60_000;
 
 class Refusal extends Error {
   override name = "Refusal";
@@ -450,8 +463,41 @@ async function materialize(config: Record<string, unknown>): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// parity (W6-X, R3 — additive)
+// ---------------------------------------------------------------------------------------------------------------------
 
-const STEPS: Record<string, (config: Record<string, unknown>) => Promise<void>> = { serve, capture, rollback, materialize };
+const DELIVERY_PARITY_LINE = /^DELIVERY_PARITY (\{.*\})\s*$/;
+
+async function parity(config: Record<string, unknown>): Promise<void> {
+  requireTsx();
+  const backboneUrl = requireString(config, "backboneUrl");
+  if (!/^postgres(ql)?:\/\//.test(backboneUrl)) refuse("backboneUrl must be a postgres:// or postgresql:// URL");
+  const root = requireGenerationsRoot(config);
+  const out = config.out === undefined ? DEFAULT_PARITY_OUT : path.resolve(requireString(config, "out"));
+  const timeoutMs = positiveInt(config.timeoutMs, "timeoutMs", DEFAULT_PARITY_TIMEOUT_MS);
+  if (!existsSync(PARITY_CLI)) refuse("scripts/content-delivery/run-delivery-parity.ts is missing");
+  const args = ["--backbone-url", backboneUrl, "--generations-root", root, "--out", out];
+  if (config.generation !== undefined) {
+    const seq = config.generation;
+    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0 || seq > 999_999) refuse("generation must be a generation sequence (0..999999)");
+    args.push("--generation", String(seq));
+  }
+  const run = await runTsx(PARITY_CLI, args, osEnv(), timeoutMs);
+  let status: string | null = null;
+  let findings: number | null = null;
+  for (const line of run.stdout) {
+    const match = DELIVERY_PARITY_LINE.exec(line.trim());
+    if (!match) continue;
+    const parsed = JSON.parse(match[1]!) as { status?: unknown; findings?: unknown };
+    status = typeof parsed.status === "string" ? parsed.status : null;
+    findings = typeof parsed.findings === "number" ? parsed.findings : null;
+  }
+  emitResult({ exitCode: run.exitCode, status, findings, out });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+const STEPS: Record<string, (config: Record<string, unknown>) => Promise<void>> = { serve, capture, rollback, materialize, parity };
 
 async function main(): Promise<void> {
   const step = process.argv[2] ?? "";
