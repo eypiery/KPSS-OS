@@ -167,6 +167,75 @@ export async function runSocialMigrations(sql: postgres.Sql): Promise<void> {
     await tx`
       CREATE INDEX IF NOT EXISTS idx_social_reports_target ON social_reports(target_type, target_id);
     `;
+
+    // --- W11-S moderation + social outbox (WAVE11_EXECUTION_BRIEF §4 "W11-S"; D-W11-2, D-W11-4) BEGIN ---
+    // 10. Report dedup: at most one PENDING report per (reporter, target). Before W11-S `reportContent` persisted
+    //     nothing, so no pre-existing duplicate can block this partial unique index.
+    await tx`
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_social_reports_pending
+        ON social_reports(reporter_user_id, target_type, target_id)
+        WHERE status = 'pending';
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_social_reports_status_created ON social_reports(status, created_at ASC);
+    `;
+
+    // 11. Social-owned moderator role (D-W11-4): granted / revoked only by the local operator CLI
+    //     (`src/cli/moderator.ts`). No central authz table, no Core profile flag, no Account role.
+    await tx`
+      CREATE TABLE IF NOT EXISTS social_moderators (
+          user_id UUID PRIMARY KEY,
+          granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          granted_by_operator VARCHAR(64) NOT NULL
+      );
+    `;
+
+    // 12. Moderation audit: every grant / revoke (operator) and every dismiss / hide (moderator).
+    await tx`
+      CREATE TABLE IF NOT EXISTS social_moderation_actions (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          moderator_user_id UUID,
+          operator VARCHAR(64),
+          action VARCHAR(24) NOT NULL,
+          target_type VARCHAR(32) NOT NULL,
+          target_id VARCHAR(64) NOT NULL,
+          report_id UUID REFERENCES social_reports(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          CONSTRAINT chk_social_moderation_actions_actor CHECK (moderator_user_id IS NOT NULL OR operator IS NOT NULL)
+      );
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_social_moderation_actions_target
+        ON social_moderation_actions(target_type, target_id, created_at);
+    `;
+
+    // 13. Hidden content (moderation `hide`): excluded from feed, profile, post and comment reads.
+    await tx`
+      ALTER TABLE social_posts ADD COLUMN IF NOT EXISTS hidden_at TIMESTAMPTZ;
+    `;
+    await tx`
+      ALTER TABLE social_post_comments ADD COLUMN IF NOT EXISTS hidden_at TIMESTAMPTZ;
+    `;
+
+    // 14. Social outbox (same shape as `game_outbox`, incl. the 8 192-byte envelope CHECK, the `domain_outbox`
+    //     precedent). Written in the same transaction as follow / like / comment; inert until the W11-R relay
+    //     (off by default) publishes it to `platform_event_backbone`.
+    await tx`
+      CREATE TABLE IF NOT EXISTS social_outbox (
+          id UUID PRIMARY KEY,
+          event_id UUID NOT NULL UNIQUE,
+          event_type VARCHAR(128) NOT NULL,
+          aggregate_id VARCHAR(128) NOT NULL,
+          envelope JSONB NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          published_at TIMESTAMPTZ,
+          CONSTRAINT chk_social_outbox_envelope_size CHECK (pg_column_size(envelope) <= 8192)
+      );
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_social_outbox_unpublished ON social_outbox(created_at, id) WHERE published_at IS NULL;
+    `;
+    // --- W11-S END ---
   });
 }
 

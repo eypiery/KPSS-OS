@@ -1,6 +1,11 @@
 /**
  * @fileoverview In-Memory Social Repository implementation for testing and isolated dev mode.
+ *
+ * W11-S: the unit of work mirrors the Postgres adapter: `runInTransaction` serializes in-memory transactions and
+ * snapshots every store first; any throw restores the snapshot, so the steps are all-or-nothing.
  */
+
+import { randomUUID } from "node:crypto";
 
 import type {
   SocialProfileDto,
@@ -18,10 +23,43 @@ import type {
   SocialReactionRepository,
   SocialFeedRepository,
   SocialNotificationRepository,
+  SocialReportRepository,
+  SocialReportRecord,
+  SocialReportStatus,
+  NewSocialReport,
+  SocialModerationRepository,
+  SocialModerationActionRecord,
+  SocialHideableTargetType,
+  SocialOutboxRepository,
 } from "../domain/ports.js";
+import type { SocialOutboxRow } from "../events/social-outbox.js";
 
-export class InMemorySocialProfileRepository implements SocialProfileRepository {
+/** A store that can be snapshotted and restored by the in-memory unit of work. */
+interface SnapshotStore {
+  snapshotState(): unknown;
+  restoreState(state: unknown): void;
+}
+
+function restoreMap<K, V>(target: Map<K, V>, state: unknown): void {
+  target.clear();
+  for (const [k, v] of state as Map<K, V>) target.set(k, v);
+}
+
+function restoreSet<V>(target: Set<V>, state: unknown): void {
+  target.clear();
+  for (const v of state as Set<V>) target.add(v);
+}
+
+export class InMemorySocialProfileRepository implements SocialProfileRepository, SnapshotStore {
   private readonly profiles = new Map<string, SocialProfileDto>();
+
+  snapshotState(): unknown {
+    return structuredClone(this.profiles);
+  }
+
+  restoreState(state: unknown): void {
+    restoreMap(this.profiles, state);
+  }
 
   async findByUserId(userId: string): Promise<SocialProfileDto | null> {
     return this.profiles.get(userId) ?? null;
@@ -51,9 +89,19 @@ export class InMemorySocialProfileRepository implements SocialProfileRepository 
   }
 }
 
-export class InMemorySocialRelationshipRepository implements SocialRelationshipRepository {
+export class InMemorySocialRelationshipRepository implements SocialRelationshipRepository, SnapshotStore {
   private readonly follows = new Set<string>(); // "followerId:followingId"
   private readonly blocks = new Set<string>(); // "sourceId:targetId"
+
+  snapshotState(): unknown {
+    return { follows: new Set(this.follows), blocks: new Set(this.blocks) };
+  }
+
+  restoreState(state: unknown): void {
+    const s = state as { follows: Set<string>; blocks: Set<string> };
+    restoreSet(this.follows, s.follows);
+    restoreSet(this.blocks, s.blocks);
+  }
 
   private followKey(follower: string, following: string) {
     return `${follower}:${following}`;
@@ -113,8 +161,27 @@ export class InMemorySocialRelationshipRepository implements SocialRelationshipR
   }
 }
 
-export class InMemorySocialPostRepository implements SocialPostRepository {
+export class InMemorySocialPostRepository implements SocialPostRepository, SnapshotStore {
   private readonly posts = new Map<string, SocialPostDto>();
+  /** W11-S: post ids hidden by moderation (excluded from every read). */
+  private readonly hidden = new Set<string>();
+
+  snapshotState(): unknown {
+    return { posts: structuredClone(this.posts), hidden: new Set(this.hidden) };
+  }
+
+  restoreState(state: unknown): void {
+    const s = state as { posts: Map<string, SocialPostDto>; hidden: Set<string> };
+    restoreMap(this.posts, s.posts);
+    restoreSet(this.hidden, s.hidden);
+  }
+
+  /** W11-S moderation `hide`; false when the post does not exist. */
+  hide(postId: string): boolean {
+    if (!this.posts.has(postId)) return false;
+    this.hidden.add(postId);
+    return true;
+  }
 
   async create(post: SocialPostDto): Promise<SocialPostDto> {
     this.posts.set(post.id, post);
@@ -122,6 +189,7 @@ export class InMemorySocialPostRepository implements SocialPostRepository {
   }
 
   async findById(postId: string): Promise<SocialPostDto | null> {
+    if (this.hidden.has(postId)) return null;
     return this.posts.get(postId) ?? null;
   }
 
@@ -146,13 +214,33 @@ export class InMemorySocialPostRepository implements SocialPostRepository {
     if (p) p.bookmarksCount = Math.max(0, p.bookmarksCount + delta);
   }
 
+  /** Visible (not hidden) posts only. */
   getAll(): SocialPostDto[] {
-    return Array.from(this.posts.values());
+    return Array.from(this.posts.values()).filter((p) => !this.hidden.has(p.id));
   }
 }
 
-export class InMemorySocialCommentRepository implements SocialCommentRepository {
+export class InMemorySocialCommentRepository implements SocialCommentRepository, SnapshotStore {
   private readonly comments = new Map<string, SocialCommentDto>();
+  /** W11-S: comment ids hidden by moderation (excluded from every read). */
+  private readonly hidden = new Set<string>();
+
+  snapshotState(): unknown {
+    return { comments: structuredClone(this.comments), hidden: new Set(this.hidden) };
+  }
+
+  restoreState(state: unknown): void {
+    const s = state as { comments: Map<string, SocialCommentDto>; hidden: Set<string> };
+    restoreMap(this.comments, s.comments);
+    restoreSet(this.hidden, s.hidden);
+  }
+
+  /** W11-S moderation `hide`; false when the comment does not exist. */
+  hide(commentId: string): boolean {
+    if (!this.comments.has(commentId)) return false;
+    this.hidden.add(commentId);
+    return true;
+  }
 
   async create(comment: SocialCommentDto): Promise<SocialCommentDto> {
     this.comments.set(comment.id, comment);
@@ -165,7 +253,7 @@ export class InMemorySocialCommentRepository implements SocialCommentRepository 
   ): Promise<{ items: SocialCommentDto[]; nextCursor?: string }> {
     const limit = options?.limit ?? 20;
     const postComments = Array.from(this.comments.values())
-      .filter((c) => c.postId === postId)
+      .filter((c) => c.postId === postId && !this.hidden.has(c.id))
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
     const items = postComments.slice(0, limit);
@@ -179,9 +267,19 @@ export class InMemorySocialCommentRepository implements SocialCommentRepository 
   }
 }
 
-export class InMemorySocialReactionRepository implements SocialReactionRepository {
+export class InMemorySocialReactionRepository implements SocialReactionRepository, SnapshotStore {
   private readonly likes = new Set<string>(); // "userId:postId"
   private readonly bookmarks = new Set<string>(); // "userId:postId"
+
+  snapshotState(): unknown {
+    return { likes: new Set(this.likes), bookmarks: new Set(this.bookmarks) };
+  }
+
+  restoreState(state: unknown): void {
+    const s = state as { likes: Set<string>; bookmarks: Set<string> };
+    restoreSet(this.likes, s.likes);
+    restoreSet(this.bookmarks, s.bookmarks);
+  }
 
   private key(userId: string, postId: string) {
     return `${userId}:${postId}`;
@@ -304,8 +402,16 @@ export class InMemorySocialFeedRepository implements SocialFeedRepository {
   }
 }
 
-export class InMemorySocialNotificationRepository implements SocialNotificationRepository {
+export class InMemorySocialNotificationRepository implements SocialNotificationRepository, SnapshotStore {
   private readonly notifications = new Map<string, SocialNotificationDto>();
+
+  snapshotState(): unknown {
+    return structuredClone(this.notifications);
+  }
+
+  restoreState(state: unknown): void {
+    restoreMap(this.notifications, state);
+  }
 
   async create(notification: SocialNotificationDto): Promise<SocialNotificationDto> {
     this.notifications.set(notification.id, notification);
@@ -334,6 +440,157 @@ export class InMemorySocialNotificationRepository implements SocialNotificationR
   }
 }
 
+// ----------------------------------------------------
+// W11-S — reports, moderation, outbox, unit of work
+// ----------------------------------------------------
+
+export class InMemorySocialReportRepository implements SocialReportRepository, SnapshotStore {
+  private readonly reports = new Map<string, SocialReportRecord>();
+
+  snapshotState(): unknown {
+    return structuredClone(this.reports);
+  }
+
+  restoreState(state: unknown): void {
+    restoreMap(this.reports, state);
+  }
+
+  async createOrGetPending(report: NewSocialReport): Promise<{ id: string; created: boolean }> {
+    for (const existing of this.reports.values()) {
+      if (
+        existing.status === "pending" &&
+        existing.reporterUserId === report.reporterUserId &&
+        existing.targetType === report.targetType &&
+        existing.targetId === report.targetId
+      ) {
+        return { id: existing.id, created: false };
+      }
+    }
+    this.reports.set(report.id, { ...report, status: "pending" });
+    return { id: report.id, created: true };
+  }
+
+  async findById(reportId: string): Promise<SocialReportRecord | null> {
+    const r = this.reports.get(reportId);
+    return r ? { ...r } : null;
+  }
+
+  async lockById(reportId: string): Promise<SocialReportRecord | null> {
+    // In-memory transactions are serialized by the unit of work, so a read is a lock.
+    return this.findById(reportId);
+  }
+
+  async listByStatus(status: SocialReportStatus, options?: { limit?: number }): Promise<SocialReportRecord[]> {
+    const limit = Math.max(1, Math.min(options?.limit ?? 50, 100));
+    return Array.from(this.reports.values())
+      .filter((r) => r.status === status)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .slice(0, limit)
+      .map((r) => ({ ...r }));
+  }
+
+  async markResolved(reportId: string, status: Exclude<SocialReportStatus, "pending">): Promise<boolean> {
+    const r = this.reports.get(reportId);
+    if (!r || r.status !== "pending") return false;
+    r.status = status;
+    return true;
+  }
+}
+
+export class InMemorySocialModerationRepository implements SocialModerationRepository, SnapshotStore {
+  private readonly moderators = new Map<string, { grantedAt: string; grantedByOperator: string }>();
+  private readonly actions: SocialModerationActionRecord[] = [];
+
+  constructor(
+    private readonly postRepo: InMemorySocialPostRepository,
+    private readonly commentRepo: InMemorySocialCommentRepository
+  ) {}
+
+  snapshotState(): unknown {
+    return { moderators: structuredClone(this.moderators), actions: structuredClone(this.actions) };
+  }
+
+  restoreState(state: unknown): void {
+    const s = state as {
+      moderators: Map<string, { grantedAt: string; grantedByOperator: string }>;
+      actions: SocialModerationActionRecord[];
+    };
+    restoreMap(this.moderators, s.moderators);
+    this.actions.splice(0, this.actions.length, ...s.actions);
+  }
+
+  async isModerator(userId: string): Promise<boolean> {
+    return this.moderators.has(userId);
+  }
+
+  async grantModerator(userId: string, operator: string): Promise<boolean> {
+    if (this.moderators.has(userId)) return false;
+    this.moderators.set(userId, { grantedAt: new Date().toISOString(), grantedByOperator: operator });
+    this.push({ operator, action: "grant", targetType: "moderator", targetId: userId });
+    return true;
+  }
+
+  async revokeModerator(userId: string, operator: string): Promise<boolean> {
+    if (!this.moderators.delete(userId)) return false;
+    this.push({ operator, action: "revoke", targetType: "moderator", targetId: userId });
+    return true;
+  }
+
+  async hideTarget(targetType: SocialHideableTargetType, targetId: string): Promise<boolean> {
+    return targetType === "post" ? this.postRepo.hide(targetId) : this.commentRepo.hide(targetId);
+  }
+
+  async recordAction(
+    action: Omit<SocialModerationActionRecord, "id" | "createdAt">
+  ): Promise<SocialModerationActionRecord> {
+    return this.push(action);
+  }
+
+  async listActions(options?: { targetType?: string; targetId?: string; limit?: number }): Promise<SocialModerationActionRecord[]> {
+    const limit = Math.max(1, Math.min(options?.limit ?? 100, 500));
+    return this.actions
+      .filter((a) => (options?.targetType === undefined || a.targetType === options.targetType))
+      .filter((a) => (options?.targetId === undefined || a.targetId === options.targetId))
+      .slice(0, limit)
+      .map((a) => ({ ...a }));
+  }
+
+  private push(action: Omit<SocialModerationActionRecord, "id" | "createdAt">): SocialModerationActionRecord {
+    const record: SocialModerationActionRecord = { ...action, id: randomUUID(), createdAt: new Date().toISOString() };
+    this.actions.push(record);
+    return { ...record };
+  }
+}
+
+export class InMemorySocialOutboxRepository implements SocialOutboxRepository, SnapshotStore {
+  private readonly rows: SocialOutboxRow[] = [];
+
+  /** Test seam (failure injection): when set, `append` throws this error and writes nothing. */
+  failNextAppendWith?: Error;
+
+  snapshotState(): unknown {
+    return [...this.rows];
+  }
+
+  restoreState(state: unknown): void {
+    this.rows.splice(0, this.rows.length, ...(state as SocialOutboxRow[]));
+  }
+
+  async append(row: SocialOutboxRow): Promise<void> {
+    if (this.failNextAppendWith) {
+      const err = this.failNextAppendWith;
+      this.failNextAppendWith = undefined;
+      throw err;
+    }
+    this.rows.push(row);
+  }
+
+  /** The rows written so far (in-memory mode only; never relayed). */
+  all(): SocialOutboxRow[] {
+    return [...this.rows];
+  }
+}
+
 export function createInMemorySocialRepositories(): SocialRepositories {
   const profiles = new InMemorySocialProfileRepository();
   const relationships = new InMemorySocialRelationshipRepository();
@@ -342,8 +599,14 @@ export function createInMemorySocialRepositories(): SocialRepositories {
   const reactions = new InMemorySocialReactionRepository();
   const feed = new InMemorySocialFeedRepository(posts, relationships, reactions);
   const notifications = new InMemorySocialNotificationRepository();
+  const reports = new InMemorySocialReportRepository();
+  const moderation = new InMemorySocialModerationRepository(posts, comments);
+  const outbox = new InMemorySocialOutboxRepository();
 
-  return {
+  const stores: SnapshotStore[] = [profiles, relationships, posts, comments, reactions, notifications, reports, moderation, outbox];
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const repos: SocialRepositories = {
     profiles,
     relationships,
     posts,
@@ -351,5 +614,25 @@ export function createInMemorySocialRepositories(): SocialRepositories {
     reactions,
     feed,
     notifications,
+    reports,
+    moderation,
+    outbox,
+    runInTransaction: <T>(work: (tx: SocialRepositories) => Promise<T>): Promise<T> => {
+      const run = async (): Promise<T> => {
+        const snapshot = stores.map((store) => store.snapshotState());
+        // Inside the unit of work a nested runInTransaction joins it (no second lock, no deadlock).
+        const txRepos: SocialRepositories = { ...repos, runInTransaction: (inner) => inner(txRepos) };
+        try {
+          return await work(txRepos);
+        } catch (err) {
+          stores.forEach((store, i) => store.restoreState(snapshot[i]));
+          throw err;
+        }
+      };
+      const result = queue.then(run, run);
+      queue = result.catch(() => undefined);
+      return result;
+    },
   };
+  return repos;
 }

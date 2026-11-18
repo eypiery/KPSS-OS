@@ -8,6 +8,7 @@ import {
   createBadRequestError,
   createForbiddenError,
   createNotFoundError,
+  createConflictError,
   type SocialProfileDto,
   type SocialPostDto,
   type SocialCommentDto,
@@ -18,7 +19,33 @@ import {
   type UpdateSocialProfileRequest,
   type ReportSocialContentRequest,
 } from "@kpss/contracts";
-import type { SocialRepositories } from "./ports.js";
+import {
+  SOCIAL_MODERATION_RESOLUTIONS,
+  SOCIAL_REPORT_STATUSES,
+  SOCIAL_REPORT_TARGET_TYPES,
+  type SocialModerationActionRecord,
+  type SocialModerationResolution,
+  type SocialReportRecord,
+  type SocialReportStatus,
+  type SocialReportTargetType,
+  type SocialRepositories,
+} from "./ports.js";
+import {
+  buildNotificationCreatedEnvelope,
+  buildSocialOutboxRow,
+  isUuid,
+  type SocialNotificationFact,
+} from "../events/social-outbox.js";
+
+/** Report field bounds (the `social_reports` column widths). */
+export const SOCIAL_REPORT_TARGET_ID_MAX_LENGTH = 64;
+export const SOCIAL_REPORT_REASON_MAX_LENGTH = 128;
+export const SOCIAL_REPORT_DESCRIPTION_MAX_LENGTH = 2000;
+
+export interface SocialModerationResolveResult {
+  report: SocialReportRecord;
+  action: SocialModerationActionRecord;
+}
 
 export class StandaloneSocialService {
   constructor(private readonly repos: SocialRepositories) {}
@@ -197,25 +224,40 @@ export class StandaloneSocialService {
       createdAt: new Date().toISOString(),
     };
 
-    const created = await this.repos.comments.create(comment);
-    await this.repos.posts.incrementComments(postId, 1);
+    // W11-S: the comment, its counter, the inbox row and the `notification.created` outbox row commit together.
+    return await this.repos.runInTransaction(async (tx) => {
+      const created = await tx.comments.create(comment);
+      await tx.posts.incrementComments(postId, 1);
 
-    // Notify post author if commenter is not author
-    if (post.authorId !== userId) {
-      await this.repos.notifications.create({
-        id: randomUUID(),
-        userId: post.authorId,
-        actorId: userId,
-        actorUsername: comment.authorUsername,
-        type: "comment",
-        postId,
-        commentId: created.id,
-        isRead: false,
-        createdAt: new Date().toISOString(),
-      });
-    }
+      // Notify post author if commenter is not author
+      if (post.authorId !== userId) {
+        await tx.notifications.create({
+          id: randomUUID(),
+          userId: post.authorId,
+          actorId: userId,
+          actorUsername: comment.authorUsername,
+          type: "comment",
+          postId,
+          commentId: created.id,
+          isRead: false,
+          createdAt: comment.createdAt,
+        });
+        await this.appendNotificationCreated(tx, {
+          kind: "social.comment",
+          sourceKey: created.id,
+          recipientUserId: post.authorId,
+          params: {
+            actorUserId: userId,
+            actorUsername: comment.authorUsername,
+            postId,
+            commentId: created.id,
+          },
+          occurredAt: comment.createdAt,
+        });
+      }
 
-    return created;
+      return created;
+    });
   }
 
   async getComments(
@@ -250,25 +292,37 @@ export class StandaloneSocialService {
     const post = await this.repos.posts.findById(postId);
     if (!post) throw createNotFoundError("Post not found");
 
-    const liked = await this.repos.reactions.likePost(userId, postId);
-    if (liked) {
-      await this.repos.posts.incrementLikes(postId, 1);
+    // W11-S: the like, its counter, the inbox row and the `notification.created` outbox row commit together.
+    return await this.repos.runInTransaction(async (tx) => {
+      const liked = await tx.reactions.likePost(userId, postId);
+      if (liked) {
+        await tx.posts.incrementLikes(postId, 1);
 
-      if (post.authorId !== userId) {
-        const profile = await this.repos.profiles.findByUserId(userId);
-        await this.repos.notifications.create({
-          id: randomUUID(),
-          userId: post.authorId,
-          actorId: userId,
-          actorUsername: profile?.username ?? `user_${userId.slice(0, 8)}`,
-          type: "like",
-          postId,
-          isRead: false,
-          createdAt: new Date().toISOString(),
-        });
+        if (post.authorId !== userId) {
+          const profile = await tx.profiles.findByUserId(userId);
+          const actorUsername = profile?.username ?? `user_${userId.slice(0, 8)}`;
+          const occurredAt = new Date().toISOString();
+          const notification = await tx.notifications.create({
+            id: randomUUID(),
+            userId: post.authorId,
+            actorId: userId,
+            actorUsername,
+            type: "like",
+            postId,
+            isRead: false,
+            createdAt: occurredAt,
+          });
+          await this.appendNotificationCreated(tx, {
+            kind: "social.like",
+            sourceKey: notification.id,
+            recipientUserId: post.authorId,
+            params: { actorUserId: userId, actorUsername, postId },
+            occurredAt,
+          });
+        }
       }
-    }
-    return liked;
+      return liked;
+    });
   }
 
   async unlikePost(userId: string, postId: string): Promise<boolean> {
@@ -311,23 +365,43 @@ export class StandaloneSocialService {
       throw createForbiddenError("Cannot follow a blocked user");
     }
 
-    const followed = await this.repos.relationships.follow(followerId, targetUserId);
-    if (followed) {
-      await this.repos.profiles.updateStats(followerId, { followingCount: 1 });
-      await this.repos.profiles.updateStats(targetUserId, { followersCount: 1 });
+    // W11-S: the follow, both counters, the inbox row and the `notification.created` outbox row commit together.
+    return await this.repos.runInTransaction(async (tx) => {
+      const followed = await tx.relationships.follow(followerId, targetUserId);
+      if (followed) {
+        // Lock the two profile rows in a fixed (sorted user id) order: follow(A→B) and follow(B→A) running at the
+        // same time would otherwise lock A,B vs B,A and deadlock (40P01).
+        const counterUpdates: Array<[string, { followingCount?: number; followersCount?: number }]> = [
+          [followerId, { followingCount: 1 }],
+          [targetUserId, { followersCount: 1 }],
+        ];
+        counterUpdates.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+        for (const [userId, delta] of counterUpdates) {
+          await tx.profiles.updateStats(userId, delta);
+        }
 
-      const profile = await this.repos.profiles.findByUserId(followerId);
-      await this.repos.notifications.create({
-        id: randomUUID(),
-        userId: targetUserId,
-        actorId: followerId,
-        actorUsername: profile?.username ?? `user_${followerId.slice(0, 8)}`,
-        type: "follow",
-        isRead: false,
-        createdAt: new Date().toISOString(),
-      });
-    }
-    return followed;
+        const profile = await tx.profiles.findByUserId(followerId);
+        const actorUsername = profile?.username ?? `user_${followerId.slice(0, 8)}`;
+        const occurredAt = new Date().toISOString();
+        const notification = await tx.notifications.create({
+          id: randomUUID(),
+          userId: targetUserId,
+          actorId: followerId,
+          actorUsername,
+          type: "follow",
+          isRead: false,
+          createdAt: occurredAt,
+        });
+        await this.appendNotificationCreated(tx, {
+          kind: "social.follow",
+          sourceKey: notification.id,
+          recipientUserId: targetUserId,
+          params: { actorUserId: followerId, actorUsername },
+          occurredAt,
+        });
+      }
+      return followed;
+    });
   }
 
   async unfollowUser(followerId: string, targetUserId: string): Promise<boolean> {
@@ -369,12 +443,124 @@ export class StandaloneSocialService {
   // MODERATION & REPORTS
   // ----------------------------------------------------
 
+  /**
+   * W11-S: the report is persisted in `social_reports`; the returned id is the DB id. A duplicate report by the same
+   * reporter on the same target while the first is still `pending` returns the existing id (nothing new written).
+   */
   async reportContent(userId: string, request: ReportSocialContentRequest): Promise<{ success: boolean; reportId: string }> {
     if (!request.targetId || !request.reason) {
       throw createBadRequestError("Missing required report fields");
     }
+    const targetType: unknown = request.targetType;
+    if (typeof targetType !== "string" || !(SOCIAL_REPORT_TARGET_TYPES as readonly string[]).includes(targetType)) {
+      throw createBadRequestError("Unsupported report target type");
+    }
+    if (typeof request.targetId !== "string" || request.targetId.length > SOCIAL_REPORT_TARGET_ID_MAX_LENGTH) {
+      throw createBadRequestError("Invalid report target id");
+    }
+    if (typeof request.reason !== "string" || request.reason.length > SOCIAL_REPORT_REASON_MAX_LENGTH) {
+      throw createBadRequestError("Invalid report reason");
+    }
+    const description: unknown = request.description;
+    if (
+      description !== undefined &&
+      description !== null &&
+      (typeof description !== "string" || description.length > SOCIAL_REPORT_DESCRIPTION_MAX_LENGTH)
+    ) {
+      throw createBadRequestError("Invalid report description");
+    }
 
-    const reportId = randomUUID();
-    return { success: true, reportId };
+    const { id } = await this.repos.reports.createOrGetPending({
+      id: randomUUID(),
+      reporterUserId: userId,
+      targetType: targetType as SocialReportTargetType,
+      targetId: request.targetId,
+      reason: request.reason,
+      description: typeof description === "string" ? description : undefined,
+      createdAt: new Date().toISOString(),
+    });
+    return { success: true, reportId: id };
+  }
+
+  // ----------------------------------------------------
+  // W11-S MODERATION (Social-owned moderator role, D-W11-4)
+  // ----------------------------------------------------
+
+  /** Authz = a `social_moderators` row only (no central authz, no Core profile flag, no Account role). */
+  async assertModerator(userId: string): Promise<void> {
+    if (!userId || !(await this.repos.moderation.isModerator(userId))) {
+      throw createForbiddenError("Moderator role required");
+    }
+  }
+
+  async listReports(moderatorId: string, status: string | undefined, limit?: number): Promise<{ items: SocialReportRecord[] }> {
+    await this.assertModerator(moderatorId);
+    const effective = status ?? "pending";
+    if (!(SOCIAL_REPORT_STATUSES as readonly string[]).includes(effective)) {
+      throw createBadRequestError("Unsupported report status filter");
+    }
+    const items = await this.repos.reports.listByStatus(effective as SocialReportStatus, { limit });
+    return { items };
+  }
+
+  async resolveReport(moderatorId: string, reportId: string, action: unknown): Promise<SocialModerationResolveResult> {
+    await this.assertModerator(moderatorId);
+    if (typeof action !== "string" || !(SOCIAL_MODERATION_RESOLUTIONS as readonly string[]).includes(action)) {
+      throw createBadRequestError("Resolve action must be 'dismiss' or 'hide'");
+    }
+    const resolution = action as SocialModerationResolution;
+
+    // Lock the report, apply the effect, close the report and audit it in ONE transaction.
+    return await this.repos.runInTransaction(async (tx) => {
+      const report = await tx.reports.lockById(reportId);
+      if (!report) {
+        throw createNotFoundError("Report not found");
+      }
+      if (report.status !== "pending") {
+        throw createConflictError("Report is already resolved");
+      }
+
+      if (resolution === "hide") {
+        if (report.targetType !== "post" && report.targetType !== "comment") {
+          throw createBadRequestError("Only posts and comments can be hidden");
+        }
+        const hidden = await tx.moderation.hideTarget(report.targetType, report.targetId);
+        if (!hidden) {
+          throw createNotFoundError("Reported content not found");
+        }
+      }
+
+      const status = resolution === "hide" ? "hidden" : "dismissed";
+      const closed = await tx.reports.markResolved(report.id, status);
+      if (!closed) {
+        throw createConflictError("Report is already resolved");
+      }
+      const audit = await tx.moderation.recordAction({
+        moderatorUserId: moderatorId,
+        action: resolution,
+        targetType: report.targetType,
+        targetId: report.targetId,
+        reportId: report.id,
+      });
+      return { report: { ...report, status }, action: audit };
+    });
+  }
+
+  // ----------------------------------------------------
+  // W11-S OUTBOX
+  // ----------------------------------------------------
+
+  /**
+   * Appends one `notification.created` v1 envelope to the social outbox on the caller's transaction. An envelope
+   * that does not validate throws, so the business action rolls back. DECISION (W11-S): a recipient id that is not a
+   * UUID cannot be a Supabase Auth user; it is only possible in the in-memory dev/test mode (the Postgres columns are
+   * `UUID`), and no outbox row is written for it.
+   */
+  private async appendNotificationCreated(tx: SocialRepositories, fact: SocialNotificationFact): Promise<void> {
+    if (!isUuid(fact.recipientUserId)) {
+      return;
+    }
+    const envelope = buildNotificationCreatedEnvelope(fact);
+    await tx.outbox.append(buildSocialOutboxRow(envelope, new Date(fact.occurredAt)));
   }
 }

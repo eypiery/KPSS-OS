@@ -14,6 +14,8 @@ import { registerReactionRoutes } from "./reactions.js";
 import { registerBookmarkRoutes } from "./bookmarks.js";
 import { registerNotificationRoutes } from "./notifications.js";
 import { registerReportRoutes } from "./reports.js";
+import { registerModerationRoutes } from "./moderation.js";
+import type { SocialFallbackReport } from "./health.js";
 import type { SocialApiConfig } from "../config.js";
 import type { StandaloneSocialService } from "../domain/social-service.js";
 
@@ -22,9 +24,10 @@ export function registerRoutes(
   config: SocialApiConfig,
   startTime: number,
   healthManager: HealthCheckManager,
-  socialService: StandaloneSocialService
+  socialService: StandaloneSocialService,
+  fallbacks: SocialFallbackReport = { inMemoryPersistence: false }
 ): void {
-  registerHealthRoutes(server, healthManager, config.serviceName, startTime);
+  registerHealthRoutes(server, healthManager, config.serviceName, startTime, fallbacks);
   registerMetaRoutes(server, config, startTime);
   registerProfileRoutes(server, socialService);
   registerFeedRoutes(server, socialService);
@@ -35,4 +38,5 @@ export function registerRoutes(
   registerBookmarkRoutes(server, socialService);
   registerNotificationRoutes(server, socialService);
   registerReportRoutes(server, socialService);
+  registerModerationRoutes(server, socialService);
 }

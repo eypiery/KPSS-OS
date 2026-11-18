@@ -82,6 +82,14 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
     ...customConfig,
   };
 
+  // W11-S (D-W11-6) — fail closed in production: never fall back silently to in-memory persistence. Injected
+  // repositories or an injected DB client are an explicit choice, not a silent fallback.
+  if (config.environment === "production" && !config.databaseUrl && !customDbClient && !customRepos) {
+    throw new Error(
+      "createSocialApp: SOCIAL_DATABASE_URL is required in production; the in-memory fallback is disabled."
+    );
+  }
+
   const startTime = Date.now();
   const logger = customLogger ?? createLogger(config.serviceName, { env: config.environment });
   const server = new HttpServer({ serviceName: config.serviceName, logger });
@@ -103,13 +111,15 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
   }
 
   let repositories: SocialRepositories;
+  let usesInMemoryFallback = false;
   if (customRepos) {
     repositories = customRepos;
   } else if (dbClient) {
     repositories = createPostgresSocialRepositories(dbClient);
   } else {
-    // In-memory fallback for test/dev when no DB configured
+    // In-memory fallback for test/dev when no DB configured (reported on /health/ready, refused in production)
     repositories = createInMemorySocialRepositories();
+    usesInMemoryFallback = true;
   }
 
   const socialService = customService ?? new StandaloneSocialService(repositories);
@@ -139,7 +149,9 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
   // Attach optional auth middleware: parses Authorization Bearer header if present
   server.use(createAuthMiddleware(verifier, { optional: true }));
 
-  registerRoutes(server, config, startTime, healthManager, socialService);
+  registerRoutes(server, config, startTime, healthManager, socialService, {
+    inMemoryPersistence: usesInMemoryFallback,
+  });
 
   const close = async (): Promise<void> => {
     await server.close();

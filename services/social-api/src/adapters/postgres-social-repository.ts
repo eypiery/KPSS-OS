@@ -20,7 +20,18 @@ import type {
   SocialReactionRepository,
   SocialFeedRepository,
   SocialNotificationRepository,
+  SocialReportRepository,
+  SocialReportRecord,
+  SocialReportStatus,
+  SocialReportTargetType,
+  NewSocialReport,
+  SocialModerationRepository,
+  SocialModerationActionRecord,
+  SocialModerationActionKind,
+  SocialHideableTargetType,
+  SocialOutboxRepository,
 } from "../domain/ports.js";
+import { insertSocialOutboxRow, isUuid, type SocialOutboxRow, type SocialOutboxWriter } from "../events/social-outbox.js";
 
 // Helper for mapping DB profile row
 function mapProfileRow(row: Record<string, unknown>): SocialProfileDto {
@@ -251,6 +262,7 @@ export class PostgresSocialPostRepository implements SocialPostRepository {
       FROM social_posts p
       LEFT JOIN social_profiles prof ON p.user_id = prof.user_id
       WHERE p.id = ${postId}::uuid
+        AND p.hidden_at IS NULL
     `;
     if (rows.length === 0) return null;
     return mapPostRow(rows[0]);
@@ -326,6 +338,7 @@ export class PostgresSocialCommentRepository implements SocialCommentRepository 
       FROM social_post_comments c
       LEFT JOIN social_profiles prof ON c.user_id = prof.user_id
       WHERE c.post_id = ${postId}::uuid
+        AND c.hidden_at IS NULL
       ORDER BY c.created_at ASC
       LIMIT ${limit}
     `;
@@ -417,7 +430,8 @@ export class PostgresSocialFeedRepository implements SocialFeedRepository {
         EXISTS(SELECT 1 FROM social_post_bookmarks b WHERE b.post_id = p.id AND b.user_id = ${viewerId}::uuid) as is_bookmarked
       FROM social_posts p
       LEFT JOIN social_profiles prof ON p.user_id = prof.user_id
-      WHERE (
+      WHERE p.hidden_at IS NULL
+      AND (
         p.user_id = ${viewerId}::uuid
         OR p.visibility = 'public'
         OR (p.visibility = 'followers' AND EXISTS (
@@ -453,6 +467,7 @@ export class PostgresSocialFeedRepository implements SocialFeedRepository {
           FROM social_posts p
           LEFT JOIN social_profiles prof ON p.user_id = prof.user_id
           WHERE p.visibility = 'public'
+            AND p.hidden_at IS NULL
             AND NOT EXISTS (
               SELECT 1 FROM social_blocks bl
               WHERE (bl.blocker_user_id = ${viewerId}::uuid AND bl.blocked_user_id = p.user_id)
@@ -468,6 +483,7 @@ export class PostgresSocialFeedRepository implements SocialFeedRepository {
           FROM social_posts p
           LEFT JOIN social_profiles prof ON p.user_id = prof.user_id
           WHERE p.visibility = 'public'
+            AND p.hidden_at IS NULL
           ORDER BY p.created_at DESC
           LIMIT ${limit + 1}
         `;
@@ -492,6 +508,7 @@ export class PostgresSocialFeedRepository implements SocialFeedRepository {
       FROM social_posts p
       LEFT JOIN social_profiles prof ON p.user_id = prof.user_id
       WHERE p.user_id = ${authorId}::uuid
+        AND p.hidden_at IS NULL
         AND (
           ${isSelf} = TRUE
           OR p.visibility = 'public'
@@ -589,8 +606,231 @@ export class PostgresSocialNotificationRepository implements SocialNotificationR
   }
 }
 
-export function createPostgresSocialRepositories(sql: postgres.Sql): SocialRepositories {
+// ----------------------------------------------------
+// W11-S — reports, moderation, outbox, unit of work
+// ----------------------------------------------------
+
+function iso(value: unknown): string {
+  return value instanceof Date ? value.toISOString() : String(value);
+}
+
+function mapReportRow(row: Record<string, unknown>): SocialReportRecord {
   return {
+    id: String(row.id),
+    reporterUserId: String(row.reporter_user_id),
+    targetType: String(row.target_type) as SocialReportTargetType,
+    targetId: String(row.target_id),
+    reason: String(row.reason),
+    description: row.description !== null && row.description !== undefined ? String(row.description) : undefined,
+    status: String(row.status) as SocialReportStatus,
+    createdAt: iso(row.created_at),
+  };
+}
+
+function mapModerationActionRow(row: Record<string, unknown>): SocialModerationActionRecord {
+  return {
+    id: String(row.id),
+    moderatorUserId: row.moderator_user_id ? String(row.moderator_user_id) : undefined,
+    operator: row.operator ? String(row.operator) : undefined,
+    action: String(row.action) as SocialModerationActionKind,
+    targetType: String(row.target_type),
+    targetId: String(row.target_id),
+    reportId: row.report_id ? String(row.report_id) : undefined,
+    createdAt: iso(row.created_at),
+  };
+}
+
+/** Runs `work` on the bound transaction, or opens one when the repository is bound to the pool. */
+type TxRunner = <T>(work: (tx: postgres.Sql) => Promise<T>) => Promise<T>;
+
+function txRunnerFor(sql: postgres.Sql, inTransaction: boolean): TxRunner {
+  if (inTransaction) {
+    return (work) => work(sql);
+  }
+  return <T>(work: (tx: postgres.Sql) => Promise<T>) =>
+    sql.begin((tx) => work(tx as unknown as postgres.Sql)) as Promise<T>;
+}
+
+export class PostgresSocialReportRepository implements SocialReportRepository {
+  constructor(private readonly sql: postgres.Sql) {}
+
+  async createOrGetPending(report: NewSocialReport): Promise<{ id: string; created: boolean }> {
+    // Dedup on (reporter, target_type, target_id) while PENDING (partial unique index uq_social_reports_pending).
+    // A lost race against a concurrent resolve of the existing pending report retries once.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const inserted = await this.sql`
+        INSERT INTO social_reports (id, reporter_user_id, target_type, target_id, reason, description, status, created_at)
+        VALUES (
+          ${report.id}::uuid, ${report.reporterUserId}::uuid, ${report.targetType}, ${report.targetId},
+          ${report.reason}, ${report.description ?? null}, 'pending', ${report.createdAt}::timestamptz
+        )
+        ON CONFLICT (reporter_user_id, target_type, target_id) WHERE status = 'pending' DO NOTHING
+        RETURNING id
+      `;
+      if (inserted.length > 0) {
+        return { id: String(inserted[0].id), created: true };
+      }
+      const existing = await this.sql`
+        SELECT id FROM social_reports
+        WHERE reporter_user_id = ${report.reporterUserId}::uuid
+          AND target_type = ${report.targetType}
+          AND target_id = ${report.targetId}
+          AND status = 'pending'
+      `;
+      if (existing.length > 0) {
+        return { id: String(existing[0].id), created: false };
+      }
+    }
+    throw new Error("social_reports: pending-report dedup did not converge");
+  }
+
+  async findById(reportId: string): Promise<SocialReportRecord | null> {
+    if (!isUuid(reportId)) return null;
+    const rows = await this.sql`SELECT * FROM social_reports WHERE id = ${reportId}::uuid`;
+    return rows.length > 0 ? mapReportRow(rows[0]) : null;
+  }
+
+  async lockById(reportId: string): Promise<SocialReportRecord | null> {
+    if (!isUuid(reportId)) return null;
+    const rows = await this.sql`SELECT * FROM social_reports WHERE id = ${reportId}::uuid FOR UPDATE`;
+    return rows.length > 0 ? mapReportRow(rows[0]) : null;
+  }
+
+  async listByStatus(status: SocialReportStatus, options?: { limit?: number }): Promise<SocialReportRecord[]> {
+    const limit = Math.max(1, Math.min(options?.limit ?? 50, 100));
+    const rows = await this.sql`
+      SELECT * FROM social_reports
+      WHERE status = ${status}
+      ORDER BY created_at ASC, id ASC
+      LIMIT ${limit}
+    `;
+    return rows.map((r) => mapReportRow(r));
+  }
+
+  async markResolved(reportId: string, status: Exclude<SocialReportStatus, "pending">): Promise<boolean> {
+    if (!isUuid(reportId)) return false;
+    const rows = await this.sql`
+      UPDATE social_reports SET status = ${status}
+      WHERE id = ${reportId}::uuid AND status = 'pending'
+      RETURNING 1
+    `;
+    return rows.length > 0;
+  }
+}
+
+export class PostgresSocialModerationRepository implements SocialModerationRepository {
+  private readonly runTx: TxRunner;
+
+  constructor(
+    private readonly sql: postgres.Sql,
+    inTransaction = false
+  ) {
+    this.runTx = txRunnerFor(sql, inTransaction);
+  }
+
+  async isModerator(userId: string): Promise<boolean> {
+    if (!isUuid(userId)) return false;
+    const rows = await this.sql`SELECT 1 FROM social_moderators WHERE user_id = ${userId}::uuid`;
+    return rows.length > 0;
+  }
+
+  async grantModerator(userId: string, operator: string): Promise<boolean> {
+    return this.runTx(async (tx) => {
+      const rows = await tx`
+        INSERT INTO social_moderators (user_id, granted_by_operator)
+        VALUES (${userId}::uuid, ${operator})
+        ON CONFLICT (user_id) DO NOTHING
+        RETURNING 1
+      `;
+      if (rows.length === 0) return false;
+      await tx`
+        INSERT INTO social_moderation_actions (operator, action, target_type, target_id)
+        VALUES (${operator}, 'grant', 'moderator', ${userId})
+      `;
+      return true;
+    });
+  }
+
+  async revokeModerator(userId: string, operator: string): Promise<boolean> {
+    return this.runTx(async (tx) => {
+      const rows = await tx`
+        DELETE FROM social_moderators WHERE user_id = ${userId}::uuid RETURNING 1
+      `;
+      if (rows.length === 0) return false;
+      await tx`
+        INSERT INTO social_moderation_actions (operator, action, target_type, target_id)
+        VALUES (${operator}, 'revoke', 'moderator', ${userId})
+      `;
+      return true;
+    });
+  }
+
+  async hideTarget(targetType: SocialHideableTargetType, targetId: string): Promise<boolean> {
+    if (!isUuid(targetId)) return false;
+    const rows =
+      targetType === "post"
+        ? await this.sql`
+            UPDATE social_posts SET hidden_at = COALESCE(hidden_at, NOW())
+            WHERE id = ${targetId}::uuid
+            RETURNING 1
+          `
+        : await this.sql`
+            UPDATE social_post_comments SET hidden_at = COALESCE(hidden_at, NOW())
+            WHERE id = ${targetId}::uuid
+            RETURNING 1
+          `;
+    return rows.length > 0;
+  }
+
+  async recordAction(
+    action: Omit<SocialModerationActionRecord, "id" | "createdAt">
+  ): Promise<SocialModerationActionRecord> {
+    const rows = await this.sql`
+      INSERT INTO social_moderation_actions (moderator_user_id, operator, action, target_type, target_id, report_id)
+      VALUES (
+        ${action.moderatorUserId ?? null}::uuid, ${action.operator ?? null}, ${action.action},
+        ${action.targetType}, ${action.targetId}, ${action.reportId ?? null}::uuid
+      )
+      RETURNING *
+    `;
+    return mapModerationActionRow(rows[0]);
+  }
+
+  async listActions(options?: { targetType?: string; targetId?: string; limit?: number }): Promise<SocialModerationActionRecord[]> {
+    const limit = Math.max(1, Math.min(options?.limit ?? 100, 500));
+    const rows = await this.sql`
+      SELECT * FROM social_moderation_actions
+      WHERE (${options?.targetType ?? null}::text IS NULL OR target_type = ${options?.targetType ?? null}::text)
+        AND (${options?.targetId ?? null}::text IS NULL OR target_id = ${options?.targetId ?? null}::text)
+      ORDER BY created_at ASC, id ASC
+      LIMIT ${limit}
+    `;
+    return rows.map((r) => mapModerationActionRow(r));
+  }
+}
+
+export class PostgresSocialOutboxRepository implements SocialOutboxRepository {
+  constructor(
+    private readonly sql: postgres.Sql,
+    private readonly writer: SocialOutboxWriter = insertSocialOutboxRow
+  ) {}
+
+  async append(row: SocialOutboxRow): Promise<void> {
+    await this.writer(this.sql, row);
+  }
+}
+
+export interface PostgresSocialRepositoryOptions {
+  /** Test seam (failure injection): replaces the outbox insert. Production uses {@link insertSocialOutboxRow}. */
+  outboxWriter?: SocialOutboxWriter;
+}
+
+function buildPostgresSocialRepositories(
+  sql: postgres.Sql,
+  options: PostgresSocialRepositoryOptions,
+  inTransaction: boolean
+): SocialRepositories {
+  const repos: SocialRepositories = {
     profiles: new PostgresSocialProfileRepository(sql),
     relationships: new PostgresSocialRelationshipRepository(sql),
     posts: new PostgresSocialPostRepository(sql),
@@ -598,5 +838,25 @@ export function createPostgresSocialRepositories(sql: postgres.Sql): SocialRepos
     reactions: new PostgresSocialReactionRepository(sql),
     feed: new PostgresSocialFeedRepository(sql),
     notifications: new PostgresSocialNotificationRepository(sql),
+    reports: new PostgresSocialReportRepository(sql),
+    moderation: new PostgresSocialModerationRepository(sql, inTransaction),
+    outbox: new PostgresSocialOutboxRepository(sql, options.outboxWriter),
+    runInTransaction: async <T>(work: (tx: SocialRepositories) => Promise<T>): Promise<T> => {
+      if (inTransaction) {
+        // Already inside the unit of work: join it (one transaction, no nested BEGIN).
+        return work(repos);
+      }
+      return (await sql.begin((tx) =>
+        work(buildPostgresSocialRepositories(tx as unknown as postgres.Sql, options, true))
+      )) as T;
+    },
   };
+  return repos;
+}
+
+export function createPostgresSocialRepositories(
+  sql: postgres.Sql,
+  options: PostgresSocialRepositoryOptions = {}
+): SocialRepositories {
+  return buildPostgresSocialRepositories(sql, options, false);
 }
