@@ -203,6 +203,8 @@ export interface ProgressRepositories {
   reviewItemSource?: IReviewItemSourceRepository;
   /** W3-N1 — learner-state evidence for the Preparation baseline migration (PostgreSQL adapter only). */
   learnerStateEvidence?: LearnerStateEvidenceSource;
+  /** W7-B — the Learning baseline capability `progress.get-learning-baseline` v1 (PostgreSQL only; read-only adapter). */
+  learningBaseline?: import("./learning-legacy-values.js").LearningBaselineSource;
   backup: IProgressBackupRepository;
   system: IProgressBackupRepository;
 }

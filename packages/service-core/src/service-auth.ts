@@ -270,6 +270,22 @@ export function isLearnerStateEvidenceOnlyCaller(callerId: string): boolean {
   return LEARNER_STATE_EVIDENCE_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
 }
 
+/**
+ * W7-B - workloads whose ONLY legitimate access to the Progress owner is the
+ * LEARNING BASELINE route (`progress.get-learning-baseline` v1): the Spring
+ * Learning backfill and parity (`platform-learning`). They hold a Progress pair
+ * credential solely for that route; the same credential must not unlock any
+ * other internal route of the owner (SEC10 permission ceiling, SEC12 confused
+ * deputy). Exact caller ids, owner-controlled code, same rules as the two
+ * ceilings above.
+ */
+export const LEARNING_BASELINE_ONLY_CALLER_IDS: readonly string[] = Object.freeze(["platform-learning"]);
+
+/** True when `callerId` is a learning-baseline-only workload (exact match). */
+export function isLearningBaselineOnlyCaller(callerId: string): boolean {
+  return LEARNING_BASELINE_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
+}
+
 export interface ServiceAuthOptions {
   /**
    * Explicit, per-call-site opt-in that lets a projection-read-only caller
@@ -284,6 +300,12 @@ export interface ServiceAuthOptions {
    * pass it. Only the literal `true` opts in.
    */
   readonly allowLearnerStateEvidenceCaller?: boolean;
+  /**
+   * W7-B - explicit, per-call-site opt-in that lets a learning-baseline-only
+   * caller authenticate. Only the Progress learning-baseline caller policy may
+   * pass it. Only the literal `true` opts in.
+   */
+  readonly allowLearningBaselineCaller?: boolean;
 }
 
 function authenticateWorkload(
@@ -315,6 +337,9 @@ export function authenticateServiceCaller(
     return false;
   }
   if (isLearnerStateEvidenceOnlyCaller(principal.callerId) && options.allowLearnerStateEvidenceCaller !== true) {
+    return false;
+  }
+  if (isLearningBaselineOnlyCaller(principal.callerId) && options.allowLearningBaselineCaller !== true) {
     return false;
   }
   return principal;

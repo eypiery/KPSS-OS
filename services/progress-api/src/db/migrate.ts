@@ -243,6 +243,19 @@ export async function runProgressMigrations(sql: postgres.Sql): Promise<void> {
       );
     `;
 
+    // 6d. Learner LEARNING-FACT stream position (W7-B DDL; WAVE7_EXECUTION_BRIEF T4). The THIRD per-learner
+    // stream of this database: ONE row per learner, `last_sequence` is the producer-owned ordering signal of the
+    // learner's `learner_learning_facts` stream (the five full-row-state facts W7-P emits) and the third component of
+    // the learning-baseline watermark. Every writer upserts-then-locks it (W7-P `lockLearningFactStream`). A learner
+    // with no row is at 0. NO cross-domain FK, no other column.
+    await tx`
+      CREATE TABLE IF NOT EXISTS learning_fact_stream (
+          user_id UUID PRIMARY KEY,
+          last_sequence BIGINT NOT NULL,
+          CONSTRAINT chk_learning_fact_stream_last_sequence CHECK (last_sequence >= 0)
+      );
+    `;
+
     // 7. Progress durable work-queue + durable-workflow capability
     // (MIGRATION_ROADMAP §M9.4 — the reusable per-logical-DB pattern; this is the
     // pilot INSTANCE, Progress-owned). `work_queue` / `workflow_instance` /

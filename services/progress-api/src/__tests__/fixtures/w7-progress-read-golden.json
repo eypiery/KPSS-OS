@@ -1,0 +1,1173 @@
+{
+  "formatVersion": 1,
+  "today": "2025-03-20",
+  "normalization": [
+    "generated ids: a UUID string that is not a seeded id becomes <generated-id:N>, numbered by first appearance across the whole capture",
+    "timestamps: an ISO-8601 date-time string whose instant is not a seeded instant becomes <timestamp> (server clock: NOW(), new Date())",
+    "clock dates: a YYYY-MM-DD string that is not a seeded date and lies within 60 days of the capture clock becomes <clock-date> (server 'today', UTC or Istanbul)",
+    "causal tokens: in value mode, the value of a top-level `causal` field becomes <causal> (shape mode keeps its shape)",
+    "error.timestamp and error.requestId become <error-timestamp> / <error-request-id>",
+    "cross-learner lists (cron/candidates, learner-state-evidence) are restricted to the two seeded learners, order kept",
+    "mutating routes: only the response SHAPE is kept (object key sets, array element shapes, JSON value kinds)"
+  ],
+  "exchanges": [
+    {
+      "name": "seed.import.A",
+      "method": "PUT",
+      "path": "/v1/progress/import",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "success": true,
+        "counts": {
+          "userTopicProgress": 2,
+          "wrongAnswers": 2,
+          "srItems": 3,
+          "srReviews": 2,
+          "studySessions": 4
+        }
+      }
+    },
+    {
+      "name": "seed.import.B",
+      "method": "PUT",
+      "path": "/v1/progress/import",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "success": true,
+        "counts": {
+          "userTopicProgress": 0,
+          "wrongAnswers": 0,
+          "srItems": 0,
+          "srReviews": 0,
+          "studySessions": 1
+        }
+      }
+    },
+    {
+      "name": "progress.overview",
+      "method": "GET",
+      "path": "/v1/progress/overview",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "userId": "7a000000-0000-4000-8000-00000000000a",
+        "subjects": [],
+        "totalCompletedTopics": 1,
+        "overallMasteryScore": 31,
+        "totalActiveSrItems": 2,
+        "totalOpenWrongAnswers": 1
+      }
+    },
+    {
+      "name": "progress.topics",
+      "method": "GET",
+      "path": "/v1/progress/topics",
+      "mode": "value",
+      "status": 200,
+      "body": [
+        {
+          "id": "<generated-id:1>",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "topicId": "temel-kavramlar",
+          "isCompleted": true,
+          "masteryScore": 62,
+          "masteryComponents": {
+            "accuracy": 0.7,
+            "consistency": 0.5,
+            "recency": 0.6,
+            "sessionCount": 3
+          },
+          "masteryCalculatedAt": "2025-03-01T06:00:00.000Z",
+          "masteryInputVersion": 3,
+          "updatedAt": "<timestamp>"
+        },
+        {
+          "id": "<generated-id:2>",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "topicId": "paragraf",
+          "isCompleted": false,
+          "masteryScore": 0,
+          "masteryComponents": null,
+          "masteryCalculatedAt": null,
+          "masteryInputVersion": 1,
+          "updatedAt": "<timestamp>"
+        }
+      ]
+    },
+    {
+      "name": "progress.topics.byId",
+      "method": "GET",
+      "path": "/v1/progress/topics/temel-kavramlar",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "id": "<generated-id:1>",
+        "userId": "7a000000-0000-4000-8000-00000000000a",
+        "topicId": "temel-kavramlar",
+        "isCompleted": true,
+        "masteryScore": 62,
+        "masteryComponents": {
+          "accuracy": 0.7,
+          "consistency": 0.5,
+          "recency": 0.6,
+          "sessionCount": 3
+        },
+        "masteryCalculatedAt": "2025-03-01T06:00:00.000Z",
+        "masteryInputVersion": 3,
+        "updatedAt": "<timestamp>"
+      }
+    },
+    {
+      "name": "progress.topics.byId.notFound",
+      "method": "GET",
+      "path": "/v1/progress/topics/olmayan-konu",
+      "mode": "value",
+      "status": 404,
+      "body": {
+        "success": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Konu ilerlemesi bulunamadı: olmayan-konu",
+          "statusCode": 404,
+          "timestamp": "<error-timestamp>"
+        }
+      }
+    },
+    {
+      "name": "progress.export",
+      "method": "GET",
+      "path": "/v1/progress/export",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "userId": "7a000000-0000-4000-8000-00000000000a",
+        "exportedAt": "<timestamp>",
+        "userTopicProgress": [
+          {
+            "id": "<generated-id:2>",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "topicId": "paragraf",
+            "isCompleted": false,
+            "masteryScore": 0,
+            "masteryComponents": null,
+            "masteryCalculatedAt": null,
+            "masteryInputVersion": 1,
+            "updatedAt": "<timestamp>"
+          },
+          {
+            "id": "<generated-id:1>",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "topicId": "temel-kavramlar",
+            "isCompleted": true,
+            "masteryScore": 62,
+            "masteryComponents": {
+              "accuracy": 0.7,
+              "consistency": 0.5,
+              "recency": 0.6,
+              "sessionCount": 3
+            },
+            "masteryCalculatedAt": "2025-03-01T06:00:00.000Z",
+            "masteryInputVersion": 3,
+            "updatedAt": "<timestamp>"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "id": "7e000000-0000-4000-8000-000000000001",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "photoPath": "wrong-answers/a/one.jpg",
+            "source": "Deneme 3",
+            "difficulty": "zor",
+            "mistakeReason": "islem_hatasi",
+            "correctReasoning": "Önce parantez içi çözülür.",
+            "tags": [
+              "sayilar",
+              "dikkat"
+            ],
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "createdAt": "2025-02-12T10:00:00.000Z",
+            "updatedAt": "2025-02-12T10:00:00.000Z"
+          },
+          {
+            "id": "7e000000-0000-4000-8000-000000000002",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "photoPath": null,
+            "source": null,
+            "difficulty": "orta",
+            "mistakeReason": "konu_eksigi",
+            "correctReasoning": "Ana fikir son cümlededir.",
+            "tags": [],
+            "status": "cozuldu",
+            "consecutiveCorrect": 2,
+            "examId": null,
+            "createdAt": "2025-02-13T10:00:00.000Z",
+            "updatedAt": "2025-03-01T10:00:00.000Z"
+          }
+        ],
+        "srItems": [
+          {
+            "id": "7f000000-0000-4000-8000-000000000001",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "refType": "konu",
+            "topicId": "temel-kavramlar",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2025-03-15",
+            "status": "aktif",
+            "lapseCount": 1,
+            "createdAt": "2025-02-10T08:05:00.000Z"
+          },
+          {
+            "id": "7f000000-0000-4000-8000-000000000003",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 30,
+            "nextReviewDate": "2025-03-01",
+            "status": "kalici",
+            "lapseCount": 0,
+            "createdAt": "2025-02-11T09:05:00.000Z"
+          },
+          {
+            "id": "7f000000-0000-4000-8000-000000000002",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "refType": "yanlis",
+            "topicId": null,
+            "wrongAnswerId": "7e000000-0000-4000-8000-000000000001",
+            "currentStep": 1,
+            "nextReviewDate": "2025-03-25",
+            "status": "aktif",
+            "lapseCount": 0,
+            "createdAt": "2025-02-12T10:01:00.000Z"
+          }
+        ],
+        "srReviews": [
+          {
+            "id": "70000000-0000-4000-8000-000000000001",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "srItemId": "7f000000-0000-4000-8000-000000000001",
+            "reviewedAt": "2025-02-11T07:00:00.000Z",
+            "result": "hatirladim",
+            "stepBefore": 1,
+            "stepAfter": 3
+          },
+          {
+            "id": "70000000-0000-4000-8000-000000000002",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "srItemId": "7f000000-0000-4000-8000-000000000001",
+            "reviewedAt": "2025-02-14T07:00:00.000Z",
+            "result": "unuttum",
+            "stepBefore": 3,
+            "stepAfter": 1
+          }
+        ],
+        "studySessions": [
+          {
+            "id": "7c000000-0000-4000-8000-000000000001",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "date": "2025-02-10",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "7d000000-0000-4000-8000-000000000001",
+            "questionCount": 20,
+            "correct": 14,
+            "wrong": 4,
+            "blank": 2,
+            "durationMin": 30,
+            "source": "Deneme kitabı 1",
+            "createdAt": "2025-02-10T08:00:00.000Z"
+          },
+          {
+            "id": "7c000000-0000-4000-8000-000000000002",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "date": "2025-02-11",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "taskId": "7d000000-0000-4000-8000-000000000001",
+            "questionCount": 10,
+            "correct": 8,
+            "wrong": 1,
+            "blank": 1,
+            "durationMin": null,
+            "source": null,
+            "createdAt": "2025-02-11T08:00:00.000Z"
+          },
+          {
+            "id": "7c000000-0000-4000-8000-000000000003",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "date": "2025-02-11",
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "taskId": "7d000000-0000-4000-8000-000000000002",
+            "questionCount": 15,
+            "correct": 10,
+            "wrong": 5,
+            "blank": 0,
+            "durationMin": 20,
+            "source": "Paragraf testi",
+            "createdAt": "2025-02-11T09:00:00.000Z"
+          },
+          {
+            "id": "7c000000-0000-4000-8000-000000000004",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "date": "2025-03-19",
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "taskId": null,
+            "questionCount": 12,
+            "correct": 9,
+            "wrong": 2,
+            "blank": 1,
+            "durationMin": 18,
+            "source": null,
+            "createdAt": "2025-03-19T07:30:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reviews.active-topic-ids",
+      "method": "GET",
+      "path": "/v1/reviews/active-topic-ids",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "topicIds": [
+          "temel-kavramlar"
+        ]
+      }
+    },
+    {
+      "name": "reviews.due",
+      "method": "GET",
+      "path": "/v1/reviews/due?today=2025-03-20",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "dueTodayCount": 1,
+        "overdueCount": 1,
+        "totalActiveCount": 1,
+        "items": [
+          {
+            "id": "7f000000-0000-4000-8000-000000000001",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "refType": "konu",
+            "topicId": "temel-kavramlar",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2025-03-15",
+            "status": "aktif",
+            "lapseCount": 1,
+            "createdAt": "2025-02-10T08:05:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "study-sessions.list",
+      "method": "GET",
+      "path": "/v1/study-sessions",
+      "mode": "value",
+      "status": 200,
+      "body": [
+        {
+          "id": "7c000000-0000-4000-8000-000000000004",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "date": "2025-03-19",
+          "subjectId": "turkce",
+          "topicId": "paragraf",
+          "taskId": null,
+          "questionCount": 12,
+          "correct": 9,
+          "wrong": 2,
+          "blank": 1,
+          "durationMin": 18,
+          "source": null,
+          "createdAt": "2025-03-19T07:30:00.000Z"
+        },
+        {
+          "id": "7c000000-0000-4000-8000-000000000003",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "date": "2025-02-11",
+          "subjectId": "turkce",
+          "topicId": "paragraf",
+          "taskId": "7d000000-0000-4000-8000-000000000002",
+          "questionCount": 15,
+          "correct": 10,
+          "wrong": 5,
+          "blank": 0,
+          "durationMin": 20,
+          "source": "Paragraf testi",
+          "createdAt": "2025-02-11T09:00:00.000Z"
+        },
+        {
+          "id": "7c000000-0000-4000-8000-000000000002",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "date": "2025-02-11",
+          "subjectId": "matematik",
+          "topicId": "temel-kavramlar",
+          "taskId": "7d000000-0000-4000-8000-000000000001",
+          "questionCount": 10,
+          "correct": 8,
+          "wrong": 1,
+          "blank": 1,
+          "durationMin": null,
+          "source": null,
+          "createdAt": "2025-02-11T08:00:00.000Z"
+        },
+        {
+          "id": "7c000000-0000-4000-8000-000000000001",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "date": "2025-02-10",
+          "subjectId": "matematik",
+          "topicId": "temel-kavramlar",
+          "taskId": "7d000000-0000-4000-8000-000000000001",
+          "questionCount": 20,
+          "correct": 14,
+          "wrong": 4,
+          "blank": 2,
+          "durationMin": 30,
+          "source": "Deneme kitabı 1",
+          "createdAt": "2025-02-10T08:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "study-sessions.list.byDate",
+      "method": "GET",
+      "path": "/v1/study-sessions?date=2025-02-11",
+      "mode": "value",
+      "status": 200,
+      "body": [
+        {
+          "id": "7c000000-0000-4000-8000-000000000003",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "date": "2025-02-11",
+          "subjectId": "turkce",
+          "topicId": "paragraf",
+          "taskId": "7d000000-0000-4000-8000-000000000002",
+          "questionCount": 15,
+          "correct": 10,
+          "wrong": 5,
+          "blank": 0,
+          "durationMin": 20,
+          "source": "Paragraf testi",
+          "createdAt": "2025-02-11T09:00:00.000Z"
+        },
+        {
+          "id": "7c000000-0000-4000-8000-000000000002",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "date": "2025-02-11",
+          "subjectId": "matematik",
+          "topicId": "temel-kavramlar",
+          "taskId": "7d000000-0000-4000-8000-000000000001",
+          "questionCount": 10,
+          "correct": 8,
+          "wrong": 1,
+          "blank": 1,
+          "durationMin": null,
+          "source": null,
+          "createdAt": "2025-02-11T08:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "study-sessions.list.byTask",
+      "method": "GET",
+      "path": "/v1/study-sessions?taskId=7d000000-0000-4000-8000-000000000001&limit=5",
+      "mode": "value",
+      "status": 200,
+      "body": [
+        {
+          "id": "7c000000-0000-4000-8000-000000000002",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "date": "2025-02-11",
+          "subjectId": "matematik",
+          "topicId": "temel-kavramlar",
+          "taskId": "7d000000-0000-4000-8000-000000000001",
+          "questionCount": 10,
+          "correct": 8,
+          "wrong": 1,
+          "blank": 1,
+          "durationMin": null,
+          "source": null,
+          "createdAt": "2025-02-11T08:00:00.000Z"
+        },
+        {
+          "id": "7c000000-0000-4000-8000-000000000001",
+          "userId": "7a000000-0000-4000-8000-00000000000a",
+          "date": "2025-02-10",
+          "subjectId": "matematik",
+          "topicId": "temel-kavramlar",
+          "taskId": "7d000000-0000-4000-8000-000000000001",
+          "questionCount": 20,
+          "correct": 14,
+          "wrong": 4,
+          "blank": 2,
+          "durationMin": 30,
+          "source": "Deneme kitabı 1",
+          "createdAt": "2025-02-10T08:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "study-sessions.task-total",
+      "method": "GET",
+      "path": "/v1/study-sessions/tasks/7d000000-0000-4000-8000-000000000001/total-questions",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "taskId": "7d000000-0000-4000-8000-000000000001",
+        "totalQuestions": 30
+      }
+    },
+    {
+      "name": "study-sessions.batch-task-totals",
+      "method": "POST",
+      "path": "/v1/study-sessions/tasks/batch-total-questions",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "counts": {
+          "7d000000-0000-4000-8000-000000000001": 30,
+          "7d000000-0000-4000-8000-000000000002": 15
+        }
+      }
+    },
+    {
+      "name": "wrong-answers.list",
+      "method": "GET",
+      "path": "/v1/wrong-answers",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "7e000000-0000-4000-8000-000000000002",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "photoPath": null,
+            "source": null,
+            "difficulty": "orta",
+            "mistakeReason": "konu_eksigi",
+            "correctReasoning": "Ana fikir son cümlededir.",
+            "tags": [],
+            "status": "cozuldu",
+            "consecutiveCorrect": 2,
+            "examId": null,
+            "createdAt": "2025-02-13T10:00:00.000Z",
+            "updatedAt": "2025-03-01T10:00:00.000Z"
+          },
+          {
+            "id": "7e000000-0000-4000-8000-000000000001",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "photoPath": "wrong-answers/a/one.jpg",
+            "source": "Deneme 3",
+            "difficulty": "zor",
+            "mistakeReason": "islem_hatasi",
+            "correctReasoning": "Önce parantez içi çözülür.",
+            "tags": [
+              "sayilar",
+              "dikkat"
+            ],
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "createdAt": "2025-02-12T10:00:00.000Z",
+            "updatedAt": "2025-02-12T10:00:00.000Z"
+          }
+        ],
+        "total": 2
+      }
+    },
+    {
+      "name": "wrong-answers.list.byStatus",
+      "method": "GET",
+      "path": "/v1/wrong-answers?status=acik",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "7e000000-0000-4000-8000-000000000001",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "photoPath": "wrong-answers/a/one.jpg",
+            "source": "Deneme 3",
+            "difficulty": "zor",
+            "mistakeReason": "islem_hatasi",
+            "correctReasoning": "Önce parantez içi çözülür.",
+            "tags": [
+              "sayilar",
+              "dikkat"
+            ],
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "createdAt": "2025-02-12T10:00:00.000Z",
+            "updatedAt": "2025-02-12T10:00:00.000Z"
+          }
+        ],
+        "total": 1
+      }
+    },
+    {
+      "name": "wrong-answers.list.byIds",
+      "method": "GET",
+      "path": "/v1/wrong-answers?ids=7e000000-0000-4000-8000-000000000002,7e000000-0000-4000-8000-000000000001",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "7e000000-0000-4000-8000-000000000002",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "subjectId": "turkce",
+            "topicId": "paragraf",
+            "photoPath": null,
+            "source": null,
+            "difficulty": "orta",
+            "mistakeReason": "konu_eksigi",
+            "correctReasoning": "Ana fikir son cümlededir.",
+            "tags": [],
+            "status": "cozuldu",
+            "consecutiveCorrect": 2,
+            "examId": null,
+            "createdAt": "2025-02-13T10:00:00.000Z",
+            "updatedAt": "2025-03-01T10:00:00.000Z"
+          },
+          {
+            "id": "7e000000-0000-4000-8000-000000000001",
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "photoPath": "wrong-answers/a/one.jpg",
+            "source": "Deneme 3",
+            "difficulty": "zor",
+            "mistakeReason": "islem_hatasi",
+            "correctReasoning": "Önce parantez içi çözülür.",
+            "tags": [
+              "sayilar",
+              "dikkat"
+            ],
+            "status": "acik",
+            "consecutiveCorrect": 0,
+            "examId": null,
+            "createdAt": "2025-02-12T10:00:00.000Z",
+            "updatedAt": "2025-02-12T10:00:00.000Z"
+          }
+        ],
+        "total": 2
+      }
+    },
+    {
+      "name": "wrong-answers.byId",
+      "method": "GET",
+      "path": "/v1/wrong-answers/7e000000-0000-4000-8000-000000000001",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "id": "7e000000-0000-4000-8000-000000000001",
+        "userId": "7a000000-0000-4000-8000-00000000000a",
+        "subjectId": "matematik",
+        "topicId": "temel-kavramlar",
+        "photoPath": "wrong-answers/a/one.jpg",
+        "source": "Deneme 3",
+        "difficulty": "zor",
+        "mistakeReason": "islem_hatasi",
+        "correctReasoning": "Önce parantez içi çözülür.",
+        "tags": [
+          "sayilar",
+          "dikkat"
+        ],
+        "status": "acik",
+        "consecutiveCorrect": 0,
+        "examId": null,
+        "createdAt": "2025-02-12T10:00:00.000Z",
+        "updatedAt": "2025-02-12T10:00:00.000Z"
+      }
+    },
+    {
+      "name": "wrong-answers.byId.notFound",
+      "method": "GET",
+      "path": "/v1/wrong-answers/7e000000-0000-4000-8000-0000000000ff",
+      "mode": "value",
+      "status": 404,
+      "body": {
+        "success": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Yanlış kaydı bulunamadı.",
+          "statusCode": 404,
+          "timestamp": "<error-timestamp>"
+        }
+      }
+    },
+    {
+      "name": "internal.study-daily-activity",
+      "method": "GET",
+      "path": "/v1/internal/progress/study-daily-activity?userId=7a000000-0000-4000-8000-00000000000a&through=2025-03-20",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "activity": [
+          {
+            "date": "2025-02-10",
+            "totalQuestions": 20
+          },
+          {
+            "date": "2025-02-11",
+            "totalQuestions": 25
+          },
+          {
+            "date": "2025-03-19",
+            "totalQuestions": 12
+          }
+        ]
+      }
+    },
+    {
+      "name": "internal.day-session-totals",
+      "method": "GET",
+      "path": "/v1/internal/progress/day-session-totals?userId=7a000000-0000-4000-8000-00000000000a&date=2025-02-11",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "totalQuestions": 25,
+        "totalCorrect": 18,
+        "totalWrong": 6,
+        "totalBlank": 1,
+        "studyMinutes": 20,
+        "perSubject": {
+          "matematik": {
+            "questionCount": 10,
+            "correct": 8,
+            "wrong": 1,
+            "blank": 1
+          },
+          "turkce": {
+            "questionCount": 15,
+            "correct": 10,
+            "wrong": 5,
+            "blank": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "internal.ai-context",
+      "method": "GET",
+      "path": "/v1/internal/progress/ai-context?userId=7a000000-0000-4000-8000-00000000000a&today=2025-03-20",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "todayQuestions": 0,
+        "todayStudyMinutes": 0,
+        "dueReviewsCount": 1,
+        "priorityTopics": [
+          {
+            "topicId": "temel-kavramlar",
+            "wrongCount": 1
+          }
+        ],
+        "weakTopics": [
+          {
+            "topicId": "temel-kavramlar",
+            "wrongCount": 1
+          }
+        ],
+        "srBacklogCount": 1,
+        "waBacklogCount": 1,
+        "studySummary": {
+          "totalQuestions": 57,
+          "correctCount": 41,
+          "wrongCount": 12,
+          "blankCount": 4,
+          "totalStudyMinutes": 68
+        }
+      }
+    },
+    {
+      "name": "internal.cron.sr-debt",
+      "method": "GET",
+      "path": "/v1/internal/progress/cron/sr-debt?userId=7a000000-0000-4000-8000-00000000000a&today=2025-03-20",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "overdueSrCount": 1,
+        "dueTodaySrCount": 0
+      }
+    },
+    {
+      "name": "internal.cron.insight-inputs",
+      "method": "GET",
+      "path": "/v1/internal/progress/cron/insight-inputs?userId=7a000000-0000-4000-8000-00000000000a&today=2025-03-20",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "behavioralBySubject": [],
+        "subjectQuestionTotals": [
+          {
+            "subjectId": "matematik",
+            "totalQuestions": 30
+          },
+          {
+            "subjectId": "turkce",
+            "totalQuestions": 27
+          }
+        ]
+      }
+    },
+    {
+      "name": "internal.cron.candidates",
+      "method": "GET",
+      "path": "/v1/internal/progress/cron/candidates?today=2025-03-20",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "priorityUserIds": [
+          "7a000000-0000-4000-8000-00000000000a"
+        ]
+      }
+    },
+    {
+      "name": "internal.tasks.batch-total-questions",
+      "method": "POST",
+      "path": "/v1/internal/progress/tasks/batch-total-questions",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "counts": {
+          "7d000000-0000-4000-8000-000000000001": 30,
+          "7d000000-0000-4000-8000-000000000002": 15
+        }
+      }
+    },
+    {
+      "name": "internal.study-sessions.snapshot",
+      "method": "GET",
+      "path": "/v1/internal/progress/study-sessions/snapshot?userId=7a000000-0000-4000-8000-00000000000a&limit=2",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "userId": "7a000000-0000-4000-8000-00000000000a",
+        "streamSequence": 4,
+        "items": [
+          {
+            "studySessionId": "7c000000-0000-4000-8000-000000000001",
+            "date": "2025-02-10",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "questionCount": 20,
+            "correct": 14,
+            "wrong": 4,
+            "blank": 2,
+            "durationMin": 30
+          },
+          {
+            "studySessionId": "7c000000-0000-4000-8000-000000000002",
+            "date": "2025-02-11",
+            "subjectId": "matematik",
+            "topicId": "temel-kavramlar",
+            "questionCount": 10,
+            "correct": 8,
+            "wrong": 1,
+            "blank": 1,
+            "durationMin": null
+          }
+        ],
+        "nextCursor": "eyJ2IjoxLCJ1IjoiN2EwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDBhIiwiYSI6IjdjMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMiIsInciOjR9"
+      }
+    },
+    {
+      "name": "internal.study-sessions.snapshot.denied",
+      "method": "GET",
+      "path": "/v1/internal/progress/study-sessions/snapshot?userId=7a000000-0000-4000-8000-00000000000a",
+      "mode": "value",
+      "status": 403,
+      "body": {
+        "success": false,
+        "error": {
+          "code": "FORBIDDEN",
+          "message": "Invalid service authentication credential.",
+          "statusCode": 403,
+          "requestId": "<error-request-id>",
+          "timestamp": "<error-timestamp>"
+        }
+      }
+    },
+    {
+      "name": "internal.review-items.snapshot",
+      "method": "GET",
+      "path": "/v1/internal/progress/review-items/snapshot?userId=7a000000-0000-4000-8000-00000000000a",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "userId": "7a000000-0000-4000-8000-00000000000a",
+        "streamSequence": 3,
+        "reviewItems": [
+          {
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "reviewItemId": "7f000000-0000-4000-8000-000000000003",
+            "deleted": false,
+            "refType": "konu",
+            "topicId": "paragraf",
+            "wrongAnswerId": null,
+            "currentStep": 30,
+            "nextReviewDate": "2025-03-01",
+            "status": "kalici",
+            "lapseCount": 0
+          },
+          {
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "reviewItemId": "7f000000-0000-4000-8000-000000000001",
+            "deleted": false,
+            "refType": "konu",
+            "topicId": "temel-kavramlar",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2025-03-15",
+            "status": "aktif",
+            "lapseCount": 1
+          },
+          {
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "reviewItemId": "7f000000-0000-4000-8000-000000000002",
+            "deleted": false,
+            "refType": "yanlis",
+            "topicId": null,
+            "wrongAnswerId": "7e000000-0000-4000-8000-000000000001",
+            "currentStep": 1,
+            "nextReviewDate": "2025-03-25",
+            "status": "aktif",
+            "lapseCount": 0
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "internal.learner-state-evidence",
+      "method": "GET",
+      "path": "/v1/internal/progress/learner-state-evidence?limit=500",
+      "mode": "value",
+      "status": 200,
+      "body": {
+        "owner": "progress",
+        "learners": [
+          {
+            "userId": "7a000000-0000-4000-8000-00000000000a",
+            "datasets": [
+              "USER_TOPIC_PROGRESS",
+              "STUDY_SESSIONS",
+              "WRONG_ANSWERS",
+              "SR_ITEMS",
+              "SR_REVIEWS"
+            ]
+          },
+          {
+            "userId": "7b000000-0000-4000-8000-00000000000b",
+            "datasets": [
+              "STUDY_SESSIONS"
+            ]
+          }
+        ],
+        "nextAfterUserId": null
+      }
+    },
+    {
+      "name": "mutate.topics.complete",
+      "method": "POST",
+      "path": "/v1/progress/topics/paragraf/complete",
+      "mode": "shape",
+      "status": 200,
+      "body": {
+        "causal": {
+          "stream": "string",
+          "streamSequence": "number"
+        },
+        "isCompleted": "boolean",
+        "srItemCreated": "boolean",
+        "topicId": "string"
+      }
+    },
+    {
+      "name": "mutate.reviews.submit",
+      "method": "POST",
+      "path": "/v1/reviews/submit",
+      "mode": "shape",
+      "status": 200,
+      "body": {
+        "causal": {
+          "stream": "string",
+          "streamSequence": "number"
+        },
+        "nextReviewDate": "string",
+        "srItemId": "string",
+        "statusAfter": "string",
+        "stepAfter": "number",
+        "stepBefore": "number"
+      }
+    },
+    {
+      "name": "mutate.study-sessions.create",
+      "method": "POST",
+      "path": "/v1/study-sessions",
+      "mode": "shape",
+      "status": 200,
+      "body": {
+        "causal": {
+          "stream": "string",
+          "streamSequence": "number"
+        },
+        "impact": {
+          "affectedDates": {
+            "array": [
+              "string"
+            ]
+          },
+          "affectedTaskIds": {
+            "array": [
+              "string"
+            ]
+          }
+        },
+        "summary": {
+          "blank": "number",
+          "correct": "number",
+          "id": "string",
+          "questionCount": "number",
+          "subjectId": "string",
+          "taskId": "string",
+          "topicId": "string",
+          "wrong": "number"
+        }
+      }
+    },
+    {
+      "name": "mutate.study-sessions.update",
+      "method": "PUT",
+      "path": "/v1/study-sessions/7c000000-0000-4000-8000-000000000002",
+      "mode": "shape",
+      "status": 200,
+      "body": {
+        "causal": {
+          "stream": "string",
+          "streamSequence": "number"
+        },
+        "impact": {
+          "affectedDates": {
+            "array": [
+              "string"
+            ]
+          },
+          "affectedTaskIds": {
+            "array": [
+              "string"
+            ]
+          }
+        },
+        "success": "boolean"
+      }
+    },
+    {
+      "name": "mutate.study-sessions.delete",
+      "method": "DELETE",
+      "path": "/v1/study-sessions/7c000000-0000-4000-8000-000000000004",
+      "mode": "shape",
+      "status": 200,
+      "body": {
+        "causal": {
+          "stream": "string",
+          "streamSequence": "number"
+        },
+        "impact": {
+          "affectedDates": {
+            "array": [
+              "string"
+            ]
+          },
+          "affectedTaskIds": {
+            "array": []
+          }
+        },
+        "success": "boolean"
+      }
+    },
+    {
+      "name": "mutate.wrong-answers.create",
+      "method": "POST",
+      "path": "/v1/wrong-answers",
+      "mode": "shape",
+      "status": 200,
+      "body": {
+        "causal": {
+          "stream": "string",
+          "streamSequence": "number"
+        },
+        "id": "string"
+      }
+    },
+    {
+      "name": "mutate.wrong-answers.update",
+      "method": "PUT",
+      "path": "/v1/wrong-answers/7e000000-0000-4000-8000-000000000002",
+      "mode": "shape",
+      "status": 200,
+      "body": {
+        "ok": "boolean"
+      }
+    },
+    {
+      "name": "mutate.wrong-answers.delete",
+      "method": "DELETE",
+      "path": "/v1/wrong-answers/7e000000-0000-4000-8000-000000000001",
+      "mode": "shape",
+      "status": 200,
+      "body": {
+        "causal": {
+          "stream": "string",
+          "streamSequence": "number"
+        },
+        "ok": "boolean"
+      }
+    },
+    {
+      "name": "mutate.cron.mastery",
+      "method": "POST",
+      "path": "/v1/internal/progress/cron/mastery",
+      "mode": "shape",
+      "status": 200,
+      "body": {
+        "evaluatedTopicIds": {
+          "array": [
+            "string"
+          ]
+        },
+        "results": {
+          "array": [
+            {
+              "accumulatedQuestions": "number",
+              "last50AccuracyPct": "number",
+              "masteryScore": "number",
+              "topicId": "string"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

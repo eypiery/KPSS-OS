@@ -18,6 +18,7 @@ import { type ProgressApiConfig, loadConfig } from "./config.js";
 import { registerRoutes } from "./routes/index.js";
 import { createInMemoryProgressRepositories } from "./adapters/in-memory-progress-repository.js";
 import { createPostgresProgressRepositories } from "./adapters/postgres-progress-repository.js";
+import { createLearningBaselineSource } from "./adapters/learning-baseline-source.js";
 import { createProgressDbClient, checkProgressDbHealth } from "./db/client.js";
 import type { ProgressRepositories } from "./domain/types.js";
 
@@ -102,7 +103,7 @@ export function createProgressApp(
   if (customRepos) {
     repositories = customRepos;
   } else if (dbClient) {
-    repositories = createPostgresProgressRepositories(dbClient);
+    repositories = { ...createPostgresProgressRepositories(dbClient), learningBaseline: createLearningBaselineSource(dbClient) };
   } else {
     repositories = createInMemoryProgressRepositories();
   }

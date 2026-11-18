@@ -12,6 +12,7 @@ import { registerWrongAnswerRoutes } from "./wrong-answers.js";
 import { registerReviewRoutes } from "./reviews.js";
 import { registerStudySessionRoutes } from "./study-sessions.js";
 import { registerInternalProgressRoutes } from "./internal.js";
+import { registerLearningBaselineRoute } from "./learning-baseline.js";
 
 export function registerRoutes(
   server: HttpServer,
@@ -36,4 +37,6 @@ export function registerRoutes(
   if (repositories.learnerStateEvidence) {
     registerLearnerStateEvidenceRoute(server, "progress", repositories.learnerStateEvidence, serviceAuthPolicy);
   }
+  // W7-B — `progress.get-learning-baseline` v1 (caller `platform-learning` only); only where the PostgreSQL source exists.
+  if (repositories.learningBaseline) registerLearningBaselineRoute(server, repositories.learningBaseline, serviceAuthPolicy);
 }
