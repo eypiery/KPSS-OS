@@ -12,7 +12,7 @@
  * Each `migrate<Svc>Db()` reads ONLY its own `<SVC>_DATABASE_URL ??
  * TEST_<SVC>_DATABASE_URL` and throws with zero fallback to the Core database.
  *
- *   npx tsx scripts/migrate-service-db.ts <planner|progress|analytics|exams|settings|social|ai|game>
+ *   npx tsx scripts/migrate-service-db.ts <planner|progress|analytics|exams|settings|social|ai|game|notifications>
  */
 
 type MigrateModule = Record<string, unknown>;
@@ -26,6 +26,7 @@ const RUNNERS: Record<string, () => Promise<MigrateModule>> = {
   social: () => import("../services/social-api/src/db/migrate"),
   ai: () => import("../services/ai-api/src/db/migrate"),
   game: () => import("../services/game-api/src/db/migrate"),
+  notifications: () => import("../services/notifications-api/src/db/migrate"),
 };
 
 const FN: Record<string, string> = {
@@ -37,6 +38,7 @@ const FN: Record<string, string> = {
   social: "migrateSocialDb",
   ai: "migrateAiDb",
   game: "migrateGameDb",
+  notifications: "migrateNotificationsDb",
 };
 
 async function main(): Promise<void> {

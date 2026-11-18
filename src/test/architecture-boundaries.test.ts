@@ -337,6 +337,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         "DATABASE_URL",
         "EXAMS_DATABASE_URL",
         "GAME_DATABASE_URL",
+        "NOTIFICATIONS_DATABASE_URL",
         "PLANNER_DATABASE_URL",
         "PLATFORM_EVENT_BACKBONE_DATABASE_URL",
         "PROGRESS_DATABASE_URL",
@@ -348,6 +349,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         "TEST_DATABASE_URL",
         "TEST_EXAMS_DATABASE_URL",
         "TEST_GAME_DATABASE_URL",
+        "TEST_NOTIFICATIONS_DATABASE_URL",
         "TEST_PLANNER_DATABASE_URL",
         "TEST_PROGRESS_DATABASE_URL",
         "TEST_READ_API_DATABASE_URL",
@@ -363,6 +365,25 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       );
 
       expect(violations).toEqual([]);
+    });
+
+    it("W11-N: only services/notifications-api/ may name the Notifications DB identifiers", () => {
+      const owner = dbConnectionOwnership.find((entry) => entry.ownerKey === "notifications");
+      expect(owner?.allowedPathPrefixes).toEqual(["services/notifications-api/"]);
+      expect(owner?.envVars).toEqual(["NOTIFICATIONS_DATABASE_URL", "TEST_NOTIFICATIONS_DATABASE_URL"]);
+
+      const read = "const url = process.env.NOTIFICATIONS_DATABASE_URL ?? process.env.TEST_NOTIFICATIONS_DATABASE_URL;";
+      expect(auditDbConnectionAccess("services/notifications-api/src/config.ts", read)).toEqual([]);
+      expect(auditDbConnectionAccess("services/social-api/src/config.ts", read)).toEqual([
+        expect.objectContaining({ category: "CROSS_CONTEXT_DB_ENV", owner: "notifications", identifier: "NOTIFICATIONS_DATABASE_URL" }),
+        expect.objectContaining({ category: "CROSS_CONTEXT_DB_ENV", owner: "notifications", identifier: "TEST_NOTIFICATIONS_DATABASE_URL" }),
+      ]);
+      expect(auditDbConnectionAccess("src/lib/notifications.ts", "const url = process.env.NOTIFICATIONS_DATABASE_URL;")).toEqual([
+        expect.objectContaining({ category: "CROSS_CONTEXT_DB_ENV", owner: "notifications" }),
+      ]);
+      expect(
+        auditDbConnectionAccess("services/notifications-api/src/config.ts", "const url = process.env.SOCIAL_DATABASE_URL;"),
+      ).toEqual([expect.objectContaining({ category: "CROSS_CONTEXT_DB_ENV", owner: "social" })]);
     });
 
     it("rejects synthetic cross-context DB access from service runtime code", () => {
@@ -428,13 +449,13 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     it("rejects unknown new service-specific DB identifiers instead of silently bypassing audit", () => {
       const violations = auditDbConnectionAccess(
         "services/planner-api/src/config.ts",
-        "const databaseUrl = process.env.NOTIFICATIONS_DATABASE_URL;",
+        "const databaseUrl = process.env.UNREGISTERED_DATABASE_URL;",
       );
 
       expect(violations).toEqual([
         expect.objectContaining({
           category: "UNKNOWN_DB_ENV",
-          identifier: "NOTIFICATIONS_DATABASE_URL",
+          identifier: "UNREGISTERED_DATABASE_URL",
         }),
       ]);
     });

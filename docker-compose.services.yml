@@ -505,6 +505,49 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  # W11-N — Notifications (services/notifications-api): its OWN database and the HTTP service (health + /v1/meta
+  # only; no user route, D-W11-3). The delivery worker (`npm run worker -w @kpss/notifications-api`) is NOT started by
+  # this file and is off by default (NOTIFICATIONS_DELIVERY_WORKER_ENABLED unset); channels are mocks only (D-W11-14).
+  # Apply the schema with `npx tsx scripts/migrate-service-db.ts notifications` (the service never migrates itself).
+  notifications-db:
+    image: postgres:17-alpine
+    container_name: kpss-notifications-db
+    environment:
+      POSTGRES_DB: kpss_notifications_db
+      POSTGRES_USER: kpss_notifications_user
+      POSTGRES_PASSWORD: kpss_notifications_password
+    ports:
+      - "5441:5432"
+    volumes:
+      - notifications-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss_notifications_user -d kpss_notifications_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  notifications-api:
+    build:
+      context: .
+      dockerfile: services/notifications-api/Dockerfile
+    container_name: kpss-notifications-api
+    ports:
+      - "3011:3011"
+    environment:
+      - NODE_ENV=development
+      - NOTIFICATIONS_API_PORT=3011
+      - NOTIFICATIONS_DATABASE_URL=postgresql://kpss_notifications_user:kpss_notifications_password@notifications-db:5432/kpss_notifications_db
+    depends_on:
+      notifications-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3011/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
 volumes:
   game-db-data:
   social-db-data:
@@ -515,4 +558,5 @@ volumes:
   analytics-db-data:
   ai-db-data:
   read-api-db-data:
+  notifications-db-data:
 

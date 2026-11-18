@@ -301,7 +301,11 @@ export const domainDefinitions: Record<string, DomainDefinition> = {
   settings: {
     label: "Settings",
     status: "SEALED",
-    tables: [{ drizzle: "settings", sql: "settings" }],
+    tables: [
+      { drizzle: "settings", sql: "settings" },
+      // W11-P (row entered by W11-N, WAVE11 §3.2): scheduler state split out of the Preferences aggregate (D-W11-1).
+      { drizzle: "settingsRefreshSchedule", sql: "settings_refresh_schedule" },
+    ],
     serviceDir: "services/settings-api/src",
     serviceDbPrefix: "SETTINGS",
     clientPath: "src/lib/api-edge/settings-client.ts",
@@ -334,6 +338,10 @@ export const domainDefinitions: Record<string, DomainDefinition> = {
       { drizzle: "socialNotifications", sql: "social_notifications" },
       { drizzle: "socialReports", sql: "social_reports" },
       { drizzle: "socialMentions", sql: "social_mentions" },
+      // W11-S (row entered by W11-N, WAVE11 §3.2): Social-owned moderation and the social outbox.
+      { drizzle: "socialModerators", sql: "social_moderators" },
+      { drizzle: "socialModerationActions", sql: "social_moderation_actions" },
+      { drizzle: "socialOutbox", sql: "social_outbox" },
     ],
     serviceDir: "services/social-api/src",
     serviceDbPrefix: "SOCIAL",
@@ -388,6 +396,22 @@ export const domainDefinitions: Record<string, DomainDefinition> = {
     clientPath: "src/lib/api-edge/ai-client.ts",
     serviceSecretEnvVars: ["AI_SERVICE_SECRET"],
     servicePort: "3002",
+    knownActiveCoreFiles: [],
+  },
+  // W11-N — the Notifications context's own service and database (WAVE11 §3.2). Core never calls it (the in-app
+  // inbox stays in Social, D-W11-3), so there is no clientPath and no service secret.
+  notifications: {
+    label: "Notifications",
+    status: "SEALED",
+    tables: [
+      { drizzle: "notificationRecords", sql: "notification_records" },
+      { drizzle: "notificationDeliveries", sql: "notification_deliveries" },
+      { drizzle: "notificationDeadLetters", sql: "notification_dead_letters" },
+    ],
+    serviceDir: "services/notifications-api/src",
+    serviceDbPrefix: "NOTIFICATIONS",
+    serviceSecretEnvVars: [],
+    servicePort: "3011",
     knownActiveCoreFiles: [],
   },
 };
@@ -452,6 +476,9 @@ export const allServiceDbUrls = [
   "TEST_ANALYTICS_DATABASE_URL",
   "AI_DATABASE_URL",
   "TEST_AI_DATABASE_URL",
+  // W11-N — the Notifications context's OWN database (services/notifications-api).
+  "NOTIFICATIONS_DATABASE_URL",
+  "TEST_NOTIFICATIONS_DATABASE_URL",
   // W5-E — the platform event backbone the KE authoring-fact relay publishes into.
   "PLATFORM_EVENT_BACKBONE_DATABASE_URL",
   // W4-B — the Read API & Operational Projections capability's OWN L4 operational read store.
@@ -528,6 +555,14 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
     allowedPathPrefixes: ["services/game-api/"],
   },
   {
+    // W11-N — the Notifications context's own database (WAVE11 §3.2). Only services/notifications-api/ may name it;
+    // inside the service only src/config.ts reads it (D-W11-15).
+    ownerKey: "notifications",
+    label: "Notifications service database",
+    envVars: ["NOTIFICATIONS_DATABASE_URL", "TEST_NOTIFICATIONS_DATABASE_URL"],
+    allowedPathPrefixes: ["services/notifications-api/"],
+  },
+  {
     // W4-B — "Read API & Operational Projections" (PLATFORM_ARCHITECTURE §R4): its own durable L4
     // operational read store, a DISTINCT logical database from every domain and from the event
     // backbone. Only `services/read-api/` may name these variables.
@@ -563,7 +598,7 @@ export const dbConnectionAccessExceptions: DbConnectionAccessException[] = [
   },
   {
     path: "scripts/migrate-service-db.ts",
-    owners: ["planner", "progress", "analytics", "exams", "settings", "social", "ai", "game"],
+    owners: ["planner", "progress", "analytics", "exams", "settings", "social", "ai", "game", "notifications"],
     reason:
       "E1 SERVICE TEST TOPOLOGY — platform-deterministic wrapper that imports each extracted service's own exported migrate<Svc>Db() and runs it against that service's isolated TEST database. It never opens a Core connection and never crosses a service boundary at runtime; it only invokes each owner's own repo-native migration runner for the critical-journey CI gate + the local topology proof.",
   },
@@ -1442,6 +1477,8 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
       ["services/exams-api/src/config.ts", "EXAMS_SERVICE_AUTH_CALLERS_JSON"],
       ["services/ai-api/src/config.ts", "AI_SERVICE_AUTH_CALLERS_JSON"],
       ["services/content-api/src/config.ts", "CONTENT_SERVICE_AUTH_CALLERS_JSON"],
+      // W11-G's internal finalize route (row entered by W11-N, WAVE11 §3.2; D-W11-13): read in that exact file.
+      ["services/game-api/src/config.ts", "GAME_SERVICE_AUTH_CALLERS_JSON"],
     ] as const;
     for (const [relPath, registryEnv] of calleeRegistrySlots) {
       const filePath = path.join(root, relPath);
