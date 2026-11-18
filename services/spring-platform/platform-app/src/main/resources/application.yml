@@ -193,3 +193,41 @@ kpss:
     # already-imported revision writes nothing. Optional KPSS_PLATFORM_QUESTIONBANK_BASELINE_IMPORT_RESOURCE names one
     # classpath file baseline/study-content-pool.<revision>.json (default: the revision baseline/study-content-pool.current
     # names).
+    # Learning bounded context (Wave 7 W7-A, §M17-§M20 / §M28) — dev.kpssos.platform.learning.LearningModule is
+    # @ConditionalOnProperty(kpss.platform.learning.datasource.jdbc-url) and OFF by default. That key is deliberately NOT
+    # declared below (same discipline as every context above: an empty-string yaml default would wrongly activate the
+    # module). The context is wired ONLY when KPSS_PLATFORM_LEARNING_DATASOURCE_JDBC_URL is set, alongside:
+    #   KPSS_PLATFORM_LEARNING_DATASOURCE_USERNAME / _PASSWORD — the context's OWN non-privileged runtime role
+    #       kpss_learning_app (V019 matrix: SELECT+INSERT on the append-only evidence / audit / contributor / quarantine
+    #       tables, SELECT+INSERT+UPDATE+DELETE on the five legacy mirrors and the knowledge / SR / progress state, SELECT
+    #       only on the backfill and shadow tables, EXECUTE on exactly the six shadow / parity write paths; no privilege
+    #       outside learning). NOT the kpss_learning_backfill role, NOT the foundation runtime DataSource,
+    #       NOT a schema owner.
+    #   KPSS_PLATFORM_LEARNING_DATASOURCE_SCHEMA                — default and only legal value "learning"
+    #   KPSS_PLATFORM_LEARNING_DATASOURCE_MAX_POOL_SIZE         — default 4
+    #   KPSS_PLATFORM_LEARNING_DATASOURCE_CONNECT_TIMEOUT_SECONDS / _SOCKET_TIMEOUT_SECONDS — default 10 / 30
+    # Readiness key: learning. NON-AUTHORITATIVE: progress-api stays the legacy writer; no route; the shadow consumer
+    # is never wired in main (tests and the W7-X driver assemble it).
+    # The keys declared below are inert while the context is not wired, and all off / empty by default:
+    #   backfill.enabled / run-key — the OPERATOR baseline backfill (W7-E, wired by W7-H): runs once at startup ONLY
+    #       when the context is wired AND enabled=true AND kpss.platform.environment is non-production. Its optional
+    #       backfill pool is NOT declared here (same reason as above): KPSS_PLATFORM_LEARNING_BACKFILL_DATASOURCE_JDBC_URL
+    #       / _USERNAME / _PASSWORD (role kpss_learning_backfill, V019: SELECT+INSERT on the append-only tables,
+    #       SELECT+INSERT+UPDATE+DELETE on mirrors / knowledge / SR / progress state, UPDATE on the run / checkpoint
+    #       tables, nothing on the shadow tables, no function), checked against its exact boundary before anything is
+    #       imported.
+    #   baseline-client.* — progress.get-learning-baseline v1 (GET /v1/internal/progress/learning-baseline): the
+    #       progress-api base URL, page size 1..20, caller id platform-learning and the Stage-1 credential, which is
+    #       ENVIRONMENT ONLY (never committed); a client built with it empty refuses to start.
+    #   shadow.max-hold-passes — passes a learner stream may HOLD on a sequence gap before SEQUENCE_GAP halts it.
+    learning:
+      backfill:
+        enabled: ${KPSS_PLATFORM_LEARNING_BACKFILL_ENABLED:false}
+        run-key: ${KPSS_PLATFORM_LEARNING_BACKFILL_RUN_KEY:}
+      baseline-client:
+        base-url: ${KPSS_PLATFORM_LEARNING_BASELINE_BASE_URL:}
+        page-size: 20
+        caller-id: platform-learning
+        credential: ${KPSS_PLATFORM_LEARNING_BASELINE_CREDENTIAL:}
+      shadow:
+        max-hold-passes: 20

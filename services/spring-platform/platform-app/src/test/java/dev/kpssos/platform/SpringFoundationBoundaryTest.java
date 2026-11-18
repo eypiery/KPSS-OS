@@ -19,8 +19,9 @@ import com.tngtech.archunit.lang.ArchRule;
  * ({@code dev.kpssos.platform.examcatalog}). Wave 3 W3-D added Preparation
  * ({@code dev.kpssos.platform.preparation}). Wave 5 W5-A added the Knowledge Engine
  * ({@code dev.kpssos.platform.knowledgeengine}). Wave 5 W5-K added the Question Bank
- * ({@code dev.kpssos.platform.questionbank}). The "no business context" rule now bans every
- * <b>other</b> context; a dedicated rule keeps each provisioned context inside its own lane.
+ * ({@code dev.kpssos.platform.questionbank}). Wave 7 W7-A added Learning ({@code dev.kpssos.platform.learning}). The
+ * "no business context" rule now bans every <b>other</b> context; a dedicated rule keeps each provisioned context inside
+ * its own lane.
  *
  * <p>Wave 5 W5-W wired the cross-context ports in the composition root. The {@code *_composition_*}
  * rules keep that bridge narrow: the Question Bank adapters reach the Knowledge Engine only through
@@ -37,9 +38,68 @@ class SpringFoundationBoundaryTest {
               clazz.getPackageName().startsWith("dev.kpssos.platform")
                   || clazz.getPackageName().startsWith("dev.kpssos.contracts.generated"));
 
+  private static final java.util.Set<String> LEARNING_PREPARATION_SEAMS = java.util.Set.of("MigratedBaselinePreparationQuery", "BaselineTarget");
+
+  private static final java.util.Set<String> LEARNING_CURRICULUM_SEAMS =
+      java.util.Set.of(
+          "dev.kpssos.platform.curriculum.TopicConceptMappingLookup",
+          "dev.kpssos.platform.curriculum.TopicConceptResolution",
+          "dev.kpssos.platform.curriculum.CurriculumIdentity");
+
+  private static final java.util.Set<String> LEARNING_APP_SEAMS =
+      java.util.Set.of(
+          "dev.kpssos.platform.app.curriculum.KnowledgeEngineConceptCatalogs",
+          "dev.kpssos.platform.app.curriculum.KnowledgeEngineConceptCatalogsAssembly");
+
+  private static boolean inPackage(JavaClass clazz, String pkg) {
+    String p = clazz.getPackageName();
+    return p.equals(pkg) || p.startsWith(pkg + ".");
+  }
+
+  /**
+   * The exact W7-A seam predicate (WAVE7_EXECUTION_BRIEF §4 W7-A) of {@link
+   * #learning_composition_reaches_other_contexts_only_through_their_seams}. A class {@code c} matches (is forbidden) iff
+   * any of: (1) {@code c} is in {@code preparation..} and its simple name is not in {MigratedBaselinePreparationQuery,
+   * BaselineTarget}; (2) {@code c} is in {@code curriculum..}, outside {@code curriculum.learningmap..} and {@code
+   * curriculum.conceptcatalog..}, its full name is not {@code TopicConceptMappingLookup} / {@code TopicConceptResolution}
+   * / {@code CurriculumIdentity} and does not start with {@code curriculum.TopicConceptResolution$}; (3) {@code c} is in
+   * {@code knowledgeengine..}; (4) {@code c} is in {@code account..} and is not {@code MaterializationEligibilityQuery};
+   * (5) {@code c} is in {@code examcatalog..} or {@code questionbank..}; (6) {@code c} is in {@code app..}, outside {@code
+   * app.learning..}, and is neither {@code app.curriculum.KnowledgeEngineConceptCatalogs} nor {@code
+   * app.curriculum.KnowledgeEngineConceptCatalogsAssembly}. Package-private so the bite test can evaluate the rule.
+   */
+  static final DescribedPredicate<JavaClass> LEARNING_COMPOSITION_FORBIDDEN_TARGET =
+      DescribedPredicate.describe(
+          "a class outside the seams the Learning composition may use",
+          clazz -> {
+            String name = clazz.getName();
+            if (inPackage(clazz, "dev.kpssos.platform.preparation")) {
+              return !LEARNING_PREPARATION_SEAMS.contains(clazz.getSimpleName());
+            }
+            if (inPackage(clazz, "dev.kpssos.platform.curriculum")) {
+              return !inPackage(clazz, "dev.kpssos.platform.curriculum.learningmap")
+                  && !inPackage(clazz, "dev.kpssos.platform.curriculum.conceptcatalog")
+                  && !LEARNING_CURRICULUM_SEAMS.contains(name)
+                  && !name.startsWith("dev.kpssos.platform.curriculum.TopicConceptResolution$");
+            }
+            if (inPackage(clazz, "dev.kpssos.platform.knowledgeengine")) {
+              return true;
+            }
+            if (inPackage(clazz, "dev.kpssos.platform.account")) {
+              return !clazz.getSimpleName().equals("MaterializationEligibilityQuery");
+            }
+            if (inPackage(clazz, "dev.kpssos.platform.examcatalog") || inPackage(clazz, "dev.kpssos.platform.questionbank")) {
+              return true;
+            }
+            if (inPackage(clazz, "dev.kpssos.platform.app")) {
+              return !inPackage(clazz, "dev.kpssos.platform.app.learning") && !LEARNING_APP_SEAMS.contains(name);
+            }
+            return false;
+          });
+
   /**
    * Only the foundation + Account Lifecycle + Curriculum Registry + Exam Catalog + Preparation +
-   * Knowledge Engine + Question Bank exist.
+   * Knowledge Engine + Question Bank + Learning exist.
    */
   @ArchTest
   static final ArchRule no_business_context_package =
@@ -48,14 +108,13 @@ class SpringFoundationBoundaryTest {
           .resideInAnyPackage(
               "..platform.catalog..",
               "..platform.knowledge..",
-              "..platform.learning..",
               "..platform.planner..",
               "..platform.assessment..")
           .because(
               "only Account Lifecycle (Wave 2 W2-B), Curriculum Registry (Wave 3 W3-B), Exam"
                   + " Catalog (Wave 3 W3-C), Preparation (Wave 3 W3-D), the Knowledge Engine (Wave 5"
-                  + " W5-A) and the Question Bank (Wave 5 W5-K) are provisioned; every later context"
-                  + " starts at its own slice");
+                  + " W5-A), the Question Bank (Wave 5 W5-K) and Learning (Wave 7 W7-A) are provisioned;"
+                  + " every later context starts at its own slice");
 
   /**
    * Account Lifecycle ({@code ..platform.account..}) may depend on the foundation, the
@@ -231,6 +290,89 @@ class SpringFoundationBoundaryTest {
           .because(
               "a bounded context depends only on the foundation + published contracts + itself (§M28);"
                   + " it never reaches into the app or a sibling context");
+
+  /**
+   * Learning ({@code ..platform.learning..}, Wave 7 W7-A) may depend on the foundation, the generated neutral contracts,
+   * its own package and libraries — never the app, never a sibling business context (§M28). A deny-list in the exact
+   * form of the six lane rules above: every cross-context input reaches Learning through its own ports
+   * ({@code ..platform.learning.port..}), implemented in the composition root (WAVE7_EXECUTION_BRIEF §2 T3 / T12).
+   */
+  @ArchTest
+  static final ArchRule learning_stays_in_its_lane =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.learning..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "..platform.app..",
+              "..platform.account..",
+              "..platform.curriculum..",
+              "..platform.examcatalog..",
+              "..platform.preparation..",
+              "..platform.knowledgeengine..",
+              "..platform.questionbank..",
+              "..platform.catalog..",
+              "..platform.knowledge..",
+              "..platform.planner..",
+              "..platform.assessment..")
+          .because(
+              "a bounded context depends only on the foundation + published contracts + itself (§M28);"
+                  + " it never reaches into the app or a sibling context");
+
+  /**
+   * W7-A (WAVE7_EXECUTION_BRIEF §4 W7-A, T12): the Learning composition ({@code ..platform.app.learning..}, incl. W7-K's
+   * {@code app.learning.parity}) reaches other contexts ONLY through their seams — the exact predicate {@link
+   * #LEARNING_COMPOSITION_FORBIDDEN_TARGET}. Its bite case is the plain-JUnit {@code LearningCompositionSeamBiteTest}
+   * (this class runs on the ArchUnit engine, which never executes plain tests).
+   */
+  @ArchTest
+  static final ArchRule learning_composition_reaches_other_contexts_only_through_their_seams =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.app.learning..")
+          .should()
+          .dependOnClassesThat(LEARNING_COMPOSITION_FORBIDDEN_TARGET)
+          .allowEmptyShould(true)
+          .because("W7-A: the Learning composition builds its cross-context graph only through the contexts' own seams (T12)");
+
+  /** W7-A: the Learning baseline backfill is wired and run only by its own composition package. */
+  @ArchTest
+  static final ArchRule only_the_learning_composition_reaches_the_learning_backfill =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.app..")
+          .and()
+          .resideOutsideOfPackage("..platform.app.learning..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..platform.learning.backfill..")
+          .allowEmptyShould(true)
+          .because("W7-A: the Learning backfill is an operator one-shot behind its own switch, never part of normal boot");
+
+  /** W7-A (T12): the Learning shadow consumer is never wired in main — tests and the W7-X driver assemble it. */
+  @ArchTest
+  static final ArchRule the_composition_never_wires_the_learning_shadow_consumer =
+      noClasses()
+          .that()
+          .resideInAPackage("dev.kpssos.platform.app..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..platform.learning.shadow..")
+          .allowEmptyShould(true)
+          .because("W7-A: the Learning shadow consumer is not wired in Wave 7 (tests assemble it)");
+
+  /** W7-A (T12): the curriculum learning-map seam ({@code curriculum.learningmap}) stays curriculum-local. */
+  @ArchTest
+  static final ArchRule learning_map_seam_stays_curriculum_local =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.curriculum.learningmap..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..platform.learning..")
+          .allowEmptyShould(true)
+          .because("W7-A: the learning-map seam is curriculum code; Learning reaches it only through its own port");
 
   /**
    * W5-W: the Question Bank composition adapters bridge to the Knowledge Engine ONLY through its
@@ -423,6 +565,18 @@ class SpringFoundationBoundaryTest {
           .beAnnotatedWith(org.springframework.stereotype.Controller.class)
           .because("W5-K has no public HTTP route for the Question Bank");
 
+  /** W7-A is provisioning only — Learning exposes NO HTTP route (non-authoritative in Wave 7). */
+  @ArchTest
+  static final ArchRule learning_has_no_http_controller =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.learning..")
+          .should()
+          .beAnnotatedWith(org.springframework.web.bind.annotation.RestController.class)
+          .orShould()
+          .beAnnotatedWith(org.springframework.stereotype.Controller.class)
+          .because("W7-A has no HTTP route for Learning");
+
   /** The ONLY cross-package dev.kpssos dependency is the generated neutral contracts (M9.1). */
   @ArchTest
   static final ArchRule only_neutral_contracts_are_consumed_from_outside =
@@ -463,7 +617,8 @@ class SpringFoundationBoundaryTest {
               "..platform.examcatalog..",
               "..platform.preparation..",
               "..platform.knowledgeengine..",
-              "..platform.questionbank..")
+              "..platform.questionbank..",
+              "..platform.learning..")
           .because("technical primitives never depend on a business context (§M9.6)");
 
   /** No cross-context / any-schema data-access shortcut helper. */

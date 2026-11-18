@@ -741,15 +741,16 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(pkg.name).toBe("@kpss/read-api");
   });
 
-  it("adds no Spring migration for the Read API: the Flyway chain is V001–V012, the Account Lifecycle V013 / V014 / V015, the Knowledge Engine V016, the Question Bank V017 and the Knowledge Engine shadow consumer V018", () => {
+  it("adds no Spring migration for the Read API: the Flyway chain is V001–V012, the Account Lifecycle V013 / V014 / V015, the Knowledge Engine V016, the Question Bank V017, the Knowledge Engine shadow consumer V018 and the Learning provisioning V019", () => {
     const dir = join(repoRoot, "services/spring-platform/platform-foundation/src/main/resources/db/migration");
     const migrations = readdirSync(dir).filter((f) => /^V\d+__.*\.sql$/.test(f));
     const versions = migrations.map((f) => Number(/^V(\d+)__/.exec(f)![1])).sort((a, b) => a - b);
-    expect(versions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(versions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
     // V013 is the Wave 2 Account Lifecycle status-event / deletion-request migration and V014 the Account Lifecycle
     // transition matrix + restrictions (W2-OWN-1 / W2-OWN-2, decided 2026-11-11) and V015 the Account Lifecycle deletion grace
     // window (W2-OWN-5, decided 2026-11-11), V016 the Wave 5 W5-A Knowledge Engine provisioning, V017 the Wave 5 W5-K
-    // Question Bank provisioning and V018 the Wave 5 W5-H Knowledge Engine shadow consumer — each pinned by name, and none ever touches a Read API / projection object
+    // Question Bank provisioning, V018 the Wave 5 W5-H Knowledge Engine shadow consumer and V019 the Wave 7 W7-A Learning
+    // provisioning — each pinned by name, and none ever touches a Read API / projection object
     // (the read-api owns no Spring migration)
     for (const [prefix, name] of [
       ["V013__", "V013__account_lifecycle_status_events_and_deletion_request.sql"],
@@ -758,6 +759,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
       ["V016__", "V016__provision_knowledge_engine.sql"],
       ["V017__", "V017__provision_question_bank.sql"],
       ["V018__", "V018__knowledge_engine_shadow_consumer.sql"],
+      ["V019__", "V019__provision_learning.sql"],
     ] as const) {
       const pinned = migrations.filter((f) => f.startsWith(prefix));
       expect(pinned).toEqual([name]);

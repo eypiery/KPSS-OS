@@ -67,6 +67,13 @@
       <artifactId>platform-question-bank</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- The Learning bounded context (Wave 7 W7-A) — a sibling JAR module in the SAME modular monolith —
+         @Import-ed by PlatformApplication, its beans gated on config (off by default). -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-learning</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <!-- test -->
     <dependency>
