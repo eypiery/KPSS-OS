@@ -1081,7 +1081,7 @@ export class PostgresProgressRepository
           event_id, event_type, contract_version, aggregate_type, aggregate_id, envelope
         ) VALUES (
           ${event.eventId}::uuid, ${event.type}, ${event.version},
-          ${STUDY_SESSION_AGGREGATE_TYPE}, ${event.aggregateId}, ${JSON.stringify(event)}::jsonb
+          ${STUDY_SESSION_AGGREGATE_TYPE}, ${event.aggregateId}, ${tx.json(event as never)}::jsonb
         )
       `;
 

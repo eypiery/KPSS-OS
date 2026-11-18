@@ -256,6 +256,18 @@ export async function runProgressMigrations(sql: postgres.Sql): Promise<void> {
       );
     `;
 
+    // 6e. Platform-backbone delivery tracking (W7-T DDL; WAVE7_EXECUTION_BRIEF T5). ONE row per `domain_outbox` event
+    // the off-by-default second relay target has delivered to `platform_event_backbone` (only the five Learning fact
+    // types ever get a row). Keyed like `domain_outbox.event_id`; the relay finds work by an ANTI-JOIN on it (no
+    // cursor, so a late-committing outbox row is never skipped), and `pruneProcessedOutbox` keeps a row of the five
+    // types until its delivery row exists. Transport state only: no user data, no FK, no other column.
+    await tx`
+      CREATE TABLE IF NOT EXISTS domain_outbox_platform_delivery (
+          event_id UUID PRIMARY KEY,
+          delivered_at TIMESTAMPTZ NOT NULL
+      );
+    `;
+
     // 7. Progress durable work-queue + durable-workflow capability
     // (MIGRATION_ROADMAP §M9.4 — the reusable per-logical-DB pattern; this is the
     // pilot INSTANCE, Progress-owned). `work_queue` / `workflow_instance` /

@@ -542,12 +542,15 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
     // W6-M — the content-api materializer reads the backbone (read-only use) to build delivery
     // generations. Only its single env-reading module may name the variable (exact file, not a
     // prefix of the content-api tree: the HTTP serving graph stays DB-free, W6-E fence).
+    // W7-T — the off-by-default progress-api → platform backbone relay of the five Learning facts: only its single
+    // env-reading module may name the variable (exact file; check 2 carves the variable out for this owner's files).
     ownerKey: "platform-event-backbone",
     label: "Platform event backbone database",
     envVars: ["PLATFORM_EVENT_BACKBONE_DATABASE_URL"],
     allowedPathPrefixes: [
       "scripts/ke/run-authoring-relay.ts",
       "services/content-api/src/materializer/config.ts",
+      "services/progress-api/src/events/platform-relay-config.ts",
     ],
   },
 ];
@@ -1155,6 +1158,11 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
     });
 
     const envPattern = new RegExp(`process\\.env\\.(${forbiddenUrls.join("|")})(?!_\\w)`);
+    // W7-T carve-out (WAVE7_EXECUTION_BRIEF §3.2): PLATFORM_EVENT_BACKBONE_DATABASE_URL leaves a file's forbidden list
+    // only when the `platform-event-backbone` owner allows that file (check 6); every other URL and file is unchanged.
+    const backboneAllowedEnvPattern = new RegExp(
+      `process\\.env\\.(${forbiddenUrls.filter((url) => url !== "PLATFORM_EVENT_BACKBONE_DATABASE_URL").join("|")})(?!_\\w)`,
+    );
     const coreImportPatterns = [
       /from\s+["']@\/db/,
       /from\s+["']\.\.\/\.\.\/\.\.\/src\/db\//,
@@ -1168,13 +1176,14 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
       const content = fs.readFileSync(filePath, "utf-8");
       const relPath = path.relative(root, filePath).replace(/\\/g, "/");
 
-      if (envPattern.test(content)) {
+      const filePattern = isDbAccessAllowed(relPath, "platform-event-backbone") ? backboneAllowedEnvPattern : envPattern;
+      if (filePattern.test(content)) {
         violations.push({
           file: relPath,
           category: "ENV_FALLBACK",
           domain: domainKey,
           message: `Standalone service references forbidden database URL`,
-          detail: `File matches pattern '${envPattern}'.`,
+          detail: `File matches pattern '${filePattern}'.`,
           isKnownGap: false,
         });
       }

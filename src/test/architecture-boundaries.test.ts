@@ -460,7 +460,12 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       const owner = dbConnectionOwnership.find((entry) => entry.ownerKey === "platform-event-backbone");
       expect(owner, "platform-event-backbone owner").toBeDefined();
       // The allowance is the exact file (never a content-api directory prefix): the serving graph stays DB-free.
-      expect(owner!.allowedPathPrefixes).toEqual(["scripts/ke/run-authoring-relay.ts", configPath]);
+      // (W7-T adds its exact relay config file next to W6-M's — WAVE7 §3.1 item 6 / §7.)
+      expect(owner!.allowedPathPrefixes).toEqual([
+        "scripts/ke/run-authoring-relay.ts",
+        configPath,
+        "services/progress-api/src/events/platform-relay-config.ts",
+      ]);
 
       expect(auditDbConnectionAccess(configPath, read)).toEqual([]);
 
@@ -777,14 +782,32 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
           return !url.startsWith(ownPrefix) && !url.startsWith(`TEST_${ownPrefix}`);
         });
 
-        const pattern = new RegExp(`process\\.env\\.(${forbiddenUrls.join("|")})(?!_\\w)`);
+        // W7-T mirror carve-out (WAVE7 §3.2 item 3): PLATFORM_EVENT_BACKBONE_DATABASE_URL leaves a file's forbidden list
+        // only when that file's repo-relative path starts with a `platform-event-backbone` allowedPathPrefixes entry.
+        const backboneOwner = dbConnectionOwnership.find((entry) => entry.ownerKey === "platform-event-backbone");
+        const patternFor = (relPath: string): RegExp => {
+          const allowed = backboneOwner?.allowedPathPrefixes.some((prefix) => relPath.startsWith(prefix)) ?? false;
+          const urls = allowed ? forbiddenUrls.filter((url) => url !== "PLATFORM_EVENT_BACKBONE_DATABASE_URL") : forbiddenUrls;
+          return new RegExp(`process\\.env\\.(${urls.join("|")})(?!_\\w)`);
+        };
 
         for (const filePath of files) {
           const content = fs.readFileSync(filePath, "utf-8");
+          const relPath = path.relative(rootDir, filePath).replace(/\\/g, "/");
+          const pattern = patternFor(relPath);
           expect(
             content.match(pattern),
-            `${domain.label} service file ${path.relative(rootDir, filePath)} references forbidden database URL (${pattern})`
+            `${domain.label} service file ${relPath} references forbidden database URL (${pattern})`
           ).toBeNull();
+        }
+
+        // Bite: any other file of this service naming the backbone URL still fails; the carve-out covers that one URL only.
+        if (forbiddenUrls.includes("PLATFORM_EVENT_BACKBONE_DATABASE_URL")) {
+          expect(patternFor(`${domain.serviceDir}/events/other.ts`).test("process.env.PLATFORM_EVENT_BACKBONE_DATABASE_URL")).toBe(true);
+          for (const allowedPath of backboneOwner?.allowedPathPrefixes ?? []) {
+            expect(patternFor(allowedPath).test("process.env.PLATFORM_EVENT_BACKBONE_DATABASE_URL")).toBe(false);
+            expect(patternFor(allowedPath).test("process.env.DATABASE_URL")).toBe(true);
+          }
         }
       });
 

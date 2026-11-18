@@ -12,6 +12,11 @@ import type { EnrichedEventEnvelope } from "@kpss/contracts";
 /** The caller's transaction handle — the row commits or rolls back with the mutation. */
 export type OutboxTransaction = postgres.TransactionSql;
 
+/**
+ * W7 F-JSONB (lead L-5, W7-T): the envelope is bound with `tx.json(...)` — ONE encoding, so real PostgreSQL stores a
+ * jsonb OBJECT. The pre-fix `${JSON.stringify(event)}::jsonb` was encoded a second time by postgres.js (the server types
+ * the slot as jsonb) and stored a jsonb STRING scalar; every reader stays tolerant of such legacy rows.
+ */
 export async function insertProgressOutboxEvent(
   tx: OutboxTransaction,
   event: EnrichedEventEnvelope<unknown>,
@@ -21,7 +26,7 @@ export async function insertProgressOutboxEvent(
       event_id, event_type, contract_version, aggregate_type, aggregate_id, envelope
     ) VALUES (
       ${event.eventId}::uuid, ${event.type}, ${event.version},
-      ${event.aggregateType}, ${event.aggregateId}, ${JSON.stringify(event)}::jsonb
+      ${event.aggregateType}, ${event.aggregateId}, ${tx.json(event as never)}::jsonb
     )
   `;
 }

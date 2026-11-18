@@ -5,6 +5,10 @@
  *
  *   EVENT_BACKBONE_DATABASE_URL   (required, no fallback) — the distinct backbone DB
  *   PROGRESS_DATABASE_URL         (or TEST_PROGRESS_DATABASE_URL) — the source DB
+ *
+ * W7-T (WAVE7_EXECUTION_BRIEF T5) — the SECOND, off-by-default relay target: the five Learning facts into the platform
+ * event backbone. Its two variables are read only by `events/platform-relay-config.ts`; disabled (the default) → no
+ * platform connection is ever opened and only the Node relay runs, exactly as before.
  */
 
 import postgres from "postgres";
@@ -15,11 +19,15 @@ import { PostgresEventBackbone } from "./events/postgres-event-backbone.js";
 import { resolveRelayConfig, resolveSourceSqlSafety } from "./events/relay-config.js";
 import { runRelayLoop } from "./events/relay-runner.js";
 import { getOutboxLag } from "./events/progress-outbox-store.js";
+import { resolvePlatformRelayConfig } from "./events/platform-relay-config.js";
+import { runPlatformRelayIfEnabled } from "./events/platform-outbox-relay.js";
 
 async function main(): Promise<void> {
   const logger = createLogger("kpss-progress-relay");
   const progressUrl = process.env.PROGRESS_DATABASE_URL ?? process.env.TEST_PROGRESS_DATABASE_URL;
   const config = resolveRelayConfig(progressUrl); // throws (fail closed) if EVENT_BACKBONE_DATABASE_URL is missing
+  // W7-T — resolved BEFORE any connection opens: a malformed enable flag or URL fails the worker closed.
+  const platformConfig = resolvePlatformRelayConfig(config.progressDatabaseUrl, config.eventBackboneDatabaseUrl);
 
   const progressSql = postgres(config.progressDatabaseUrl, { max: 4, prepare: false, connect_timeout: 10 });
   const backboneSql = postgres(config.eventBackboneDatabaseUrl, { max: 4, prepare: false, connect_timeout: 10 });
@@ -54,18 +62,35 @@ async function main(): Promise<void> {
     publishTimeoutMs: publishTimeoutMs ?? "default",
     sourceStatementTimeoutMs,
     sourceLockTimeoutMs,
+    platformRelayEnabled: platformConfig.enabled,
   });
-  const summary = await runRelayLoop(progressSql, backbone, {
+  // W7-T — the platform relay (null at once when disabled). A failure of it stops the whole worker (fail closed).
+  const platformRun = runPlatformRelayIfEnabled(platformConfig, {
+    progressSql,
+    connect: (url) => postgres(url, { max: 2, prepare: false, connect_timeout: 10 }),
     signal: controller.signal,
     logger,
-    publishTimeoutMs,
-    sourceStatementTimeoutMs,
-    sourceLockTimeoutMs,
+    loop: { statementTimeoutMs: sourceStatementTimeoutMs, lockTimeoutMs: sourceLockTimeoutMs },
+  }).catch((err: unknown) => {
+    controller.abort();
+    throw err;
   });
+  const [nodeRun, platformResult] = await Promise.allSettled([
+    runRelayLoop(progressSql, backbone, {
+      signal: controller.signal,
+      logger,
+      publishTimeoutMs,
+      sourceStatementTimeoutMs,
+      sourceLockTimeoutMs,
+    }),
+    platformRun,
+  ]);
   clearInterval(lagTimer);
 
-  logger.info("relay_stopped", { ...summary });
   await Promise.allSettled([progressSql.end({ timeout: 3 }), backboneSql.end({ timeout: 3 })]);
+  if (nodeRun.status === "rejected") throw nodeRun.reason;
+  if (platformResult.status === "rejected") throw platformResult.reason;
+  logger.info("relay_stopped", { ...nodeRun.value, platform: platformResult.value ?? "disabled" });
   process.exit(0);
 }
 
