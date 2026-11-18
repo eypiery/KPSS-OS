@@ -98,19 +98,19 @@ compatibility adapters and migration credentials are retired.
 |---|---|
 | Backend runtimes present | **Node.js / TypeScript only.** Node 25, Vitest 4, Playwright 1.61. **Zero** `.java` / `.kt` / `.go` / `pom.xml` / `build.gradle` / `go.mod` in the tree **and in all Git history**. |
 | Frontend / Core | Next.js app (**Core**) — a Node modular monolith on Vercel, region `fra1`, one Vercel Cron (`/api/cron/nightly`, `maxDuration = 60`, `CRON_SECRET` bearer). |
-| Standalone services | 9 Node/TS services under `services/`, each with a Dockerfile, a dedicated `*_DATABASE_URL` (**zero fallback** to Core or siblings), its own `src/db/migrate.ts` runner, and a typed edge client in `src/lib/api-edge/`: `progress-api`, `planner-api`, `exams-api`, `settings-api`, `analytics-api`, `social-api`, `ai-api`, `content-api`, `game-api` (per-service ports are config, not architecture). Exception: `content-api` has no database, no `*_DATABASE_URL` and no `migrate.ts` (it serves the compiled `@kpss/study-content`; fact corrected 2026-11-13, W5-O). `docker-compose.services.yml` for local composition. |
+| Standalone services | 10 Node/TS services under `services/`, each with a dedicated `*_DATABASE_URL` (**zero fallback** to Core or siblings), its own `src/db/migrate.ts` runner, and a typed edge client in `src/lib/api-edge/`: `progress-api`, `planner-api`, `exams-api`, `settings-api`, `analytics-api`, `social-api`, `ai-api`, `content-api`, `game-api`, `read-api` (per-service ports are config, not architecture). Exceptions: `content-api` has no database, no `*_DATABASE_URL` and no `migrate.ts` (it serves the compiled `@kpss/study-content`; fact corrected 2026-11-13, W5-O); `read-api` (Wave 4 read model, `READ_API_DATABASE_URL`) has no Dockerfile of its own — `docker-compose.services.yml` builds it from an inline Dockerfile (service count and `read-api` fact corrected 2026-11-18, W6-O). `docker-compose.services.yml` for local composition. |
 
 ```mermaid
 flowchart TB
     C["Browser"] --> CORE["Next.js Core (Vercel · fra1) — modular monolith: BFF · Server Actions · KE authoring · AI orchestration (partial) · /api/cron/nightly"]
     CORE -->|"typed edge clients (x-service-auth + forwarded bearer)"| SVC
-    subgraph SVC["9 standalone Node/TS services (each except content-api: own DB, own migrate.ts, zero fallback)"]
+    subgraph SVC["10 standalone Node/TS services (each except content-api: own DB, own migrate.ts, zero fallback)"]
       P["progress-api — SEALED"]; PL["planner-api — SEALED"]; EX["exams-api — SEALED"]
       SE["settings-api — SEALED"]; AN["analytics-api — SEALED"]; SO["social-api — SEALED"]
-      AI["ai-api — SEALED"]; CT["content-api"]; GM["game-api"]
+      AI["ai-api — SEALED"]; CT["content-api"]; GM["game-api"]; RA["read-api"]
     end
     CORE --- CDB[("Core DB — ACTIVE_RESIDUAL: profiles(+ke_role) · subjects · topics · Knowledge Engine tables (schema public) · domain_outbox (producerless after 0051; M9.3 pilot is progress-api) · write_rate_limits")]
-    SVC --- SDBS[("8 isolated service DBs (content-api has none)")]
+    SVC --- SDBS[("9 isolated service DBs (content-api has none)")]
     AUTH["Supabase Auth (JWKS)"] -. "verified sub" .-> CORE & SVC
     NOTE["ALL Node/TS · NO Java/Kotlin/Go anywhere · single-user KPSS (OWNER_USER_ID, no preparation_id) · learner state keyed user_id+topic_id · FK cascade → auth.users"]
 ```
@@ -988,8 +988,10 @@ flowchart LR
 
 ### M13.3 Topic ↔ Concept mapping (also a Wave 5 dependency)
 
-- **Current:** learner state keys on `topic_id`; `knowledge_engine.concept`
-  entities exist separately with no learner-state linkage.
+- **Current:** learner state keys on `topic_id`; Knowledge Engine `concept`
+  entities (Core table `public.concept`; the Spring mirror is schema
+  `knowledge_engine`; fact corrected 2026-11-18, W6-O) exist separately with no
+  learner-state linkage.
 - **Required:** a **versioned** `(curriculum_version_id, curriculum_topic_id) →
   concept_id[]` mapping, owned by Curriculum Registry, validated and governed.
 - **Generation:** a governed, reviewed mapping exercise (not a string match).
@@ -1159,6 +1161,19 @@ passed; Spring KE authoritative for authoring; publication emits immutable
 `content-api` served continuously throughout (including during the authoring
 outage window).
 
+> **Status note (2026-11-18, W6-O; not a normative change).** The Wave 5
+> bootstrap/shadow exit is met locally: `DEV_READY(5)` is PASS, CLOSED
+> (`WAVE5_CLOSURE.md`, `W5-OWN-1`). The Wave 6 serving-readiness gate (§M16
+> step 5) is a **LOCAL qualification only** (`DEV_READY(6)`, status as recorded
+> in `WAVE6_CLOSURE.md`; `WAVE6_EXECUTION_BRIEF.md` C13): under §M8.1
+> `DEV_READY` never authorizes `TARGET_AUTHORITY`, so even a passed local gate
+> does **not** unblock the authority cutover above. The cutover stays BLOCKED on
+> `EXTERNAL_CERTIFIED(5)`, `EXTERNAL_CERTIFIED(6)`, the Java port of the KE
+> validation engine with its TS ↔ Java differential gate, and the production gate
+> `W6-EXT-KE-AUTHORITY-CUTOVER` (`DEFERRED_EXTERNAL_GATES.md` §4D). Knowledge
+> Engine and Question Bank stay `LEGACY_AUTHORITY`; Core KE (schema `public`)
+> stays the only writer.
+
 ---
 
 ## M16. Wave 6 — Publication / Content Delivery
@@ -1195,6 +1210,31 @@ flowchart LR
 | 4 | verify: kill Core KE / Spring KE → `content-api` keeps serving delivery-ready versions | outage test passes |
 | 5 | **serving-readiness gate declared** — steps 1–4 pass, the Assessment secure-artifact path exists where required, and publication output parity is validated | **the Wave 5 authoring-authority cutover is now unblocked** (M15.4) |
 | Rollback | `content-api` reverts to reading the published read model's previous generation | content is immutable → rollback is safe (no data reversal) |
+
+> **Status note (2026-11-18, W6-O; not a normative change — the table above
+> stays the gate text, the corrections live in `WAVE6_EXECUTION_BRIEF.md` §1).**
+> How Wave 6 implements each row locally, all off by default:
+> **Step 1** — `content-api` never read Core KE (C1); its real step 1 is serving
+> every legacy route from an immutable, hash-verified *generation* (file
+> generations + an atomically swapped `CURRENT.json` pointer, g0 baked from
+> `@kpss/study-content`) with no study-content data import and no DB variable.
+> **Step 2** — the Spring KE / QB publication relays feed the platform backbone;
+> a one-shot Node materializer reads the exact `*.published` event types, fetches
+> bodies from two internal Spring routes (caller `content-api` only; a fail-closed
+> `ke-delivery-v1` projection runs in Spring), verifies hashes and leak scans and
+> seals a new generation; the manifest key is `(artifactKind, logicalKey)` (C9).
+> **Step 3** — artifacts are keyed by the sha256 of their canonical bytes (never
+> `content_hash` or the legacy `revision`, C8), cache-forever with an `ETag`, the
+> manifest short-lived; no real CDN (`W6-EXT-CDN-OBJECT-STORAGE`). **Step 4** —
+> the outage proof stops the Spring context and the authoring datastore (and runs
+> `content-api` with a dead Core URL) with a coupled negative control; Question
+> Bank learner artifacts are materialized secure-only and never served
+> (D-W6-13). **Rollback** — repoint to the previous generation plus a hold that
+> stops the materializer until `unpin`. **Step 5** — declared as a **LOCAL
+> qualification only**; it does **not** make the §M15.4 cutover "unblocked"
+> (C13; see the §M15.4 status note). The gate verdict, its evidence commit and
+> evidence index are recorded in `WAVE6_CLOSURE.md`; the external gates are
+> `DEFERRED_EXTERNAL_GATES.md` §4D.
 
 ---
 

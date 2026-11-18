@@ -833,6 +833,157 @@ close without it.
 | `status` | `DEFERRED` |
 | `lastVerifiedAt` | 2026-11-13 |
 
+## 4D. Current Wave-6 deferred external gates
+
+> Wave 6 (`MIGRATION_ROADMAP.md` §M16 — Publication / Content Delivery) is recorded in `WAVE6_CLOSURE.md`; its
+> `DEV_READY(6)` status is the one that record states (PASS, CLOSED on 2026-11-18: the T16 evidence run at
+> `2a25bffb1f2822b7e5dcb48686c01d489fecc0aa`, a W6-G serving-readiness gate PASS and the closure approval
+> `W6-OWN-1`, decided 2026-11-18 by delegated owner authority). Whatever that record states is local, hermetic evidence only — **it is NOT `EXTERNAL_CERTIFIED(6)`**.
+> Everything Wave 6 proves runs on Testcontainers / local PostgreSQL 17, local Node and Spring processes, a file
+> generation store on the developer machine and the reduced W5-F baseline fixtures / the W5-I synthetic corpus: there
+> is no deployed relay, materializer or `content-api` with a writable generations root, no CDN, and no real Knowledge
+> Engine publication. The serving-readiness gate (§M16 step 5) is declared as a **local qualification only**
+> (`WAVE6_EXECUTION_BRIEF.md` C13): it does not unblock the §M15.4 authoring-authority cutover. Knowledge Engine,
+> Question Bank and Content Delivery stay `LEGACY_AUTHORITY`.
+>
+> The seven gates below are **`blockingForDevelopment: NO`** under §M8.1 (later waves' *local* work may proceed) and
+> **`blockingForProductionCutover: YES`**. None may be marked `CERTIFIED` without real, attached, independently
+> re-audited external evidence. Letters: §4D is Wave 6; §4E is reserved for Wave 7 and §4F / §4G for Waves 8 / 9
+> (`CROSS_WAVE_SCHEDULE.md` D-XW-2).
+
+### 4D.1 `W6-EXT-HOSTED-CI` — Wave 6 gates and the evidence run in hosted CI
+
+| Field | Value |
+|---|---|
+| `gateId` | `W6-EXT-HOSTED-CI` |
+| `wave` | Wave 6 — Publication / Content Delivery (§M16) |
+| `requirement` | The Wave 6 gate set — typecheck, lint, contracts check, boundaries, curriculum check, the full unit suite, `node scripts/spring.mjs test` over every Spring module, the `content-api` live-PG17 lane (`W6_LIVE_PG_REQUIRED=1`) and the single evidence run (`scripts/w6/collect-evidence.ts`, incl. `WaveSixAuthoringOutageIT`, `WaveSixPipelineHarnessIT` and the W5-I e2e unskipped) followed by the W6-G serving-readiness gate (`scripts/w6/serving-readiness-gate.ts`) — runs green on a **hosted CI runner** on a clean commit; a skipped or pending test, a `[w5-ke-shadow-e2e] SKIPPED` line or a stale evidence index fails it. |
+| `localStatus` | `IN_PROGRESS` — R1 / R2 window gates green on the local mirror (`WAVE6_EXECUTION_BRIEF.md` §7 R2-4); the local evidence run (evidence commit `2a25bff`, 29 commands exit 0, 340 indexed entries) and the W6-G real run (verdict PASS) are recorded in `WAVE6_CLOSURE.md`; none of it ran on a hosted runner. |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | A usable GitHub Actions hosted runner (billing / spending limit unlocked) with Docker for Testcontainers, a PostgreSQL 17 service for the live lane and enough time budget for one sequential evidence run. |
+| `requiredSecretNames` | *(none new — the suites run on Testcontainers / local PostgreSQL with synthetic credentials)* |
+| `requiredEvidence` | Hosted run URL, commit SHA, the `evidence-index.json` (sha256 per entry) and the W6-G gate JSON with every item PASS / NOT_REQUIRED_IN_W6 (reason) and no skipped or pending entry. |
+| `estimatedExecutionSteps` | 1. Unlock hosted-runner billing (human approval). 2. Port the evidence run and the W6-G gate into the CI workflow (the lead's mirror helpers hard-code local paths). 3. Run on the closing commit. 4. Attach run URL + index + gate JSON. 5. Independent re-audit. |
+| `dependencyGateIds` | `W0-EXT-E1`, `W5-EXT-HOSTED-CI` (same billing unlock) |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-18 |
+
+### 4D.2 `W6-EXT-DEPLOYED-DELIVERY-PIPELINE` — Deployed relays, materializer and content-api with a writable generations root
+
+| Field | Value |
+|---|---|
+| `gateId` | `W6-EXT-DEPLOYED-DELIVERY-PIPELINE` |
+| `wave` | Wave 6 — Publication / Content Delivery (§M16 steps 1–3) |
+| `requirement` | The publication relays (KE / QB outbox → `platform_event_backbone`), the owner-fetch routes (Stage-1 caller `content-api`), the one-shot delivery materializer (`services/content-api/src/materializer-index.ts`, single runner via its lockfile) and `content-api` serving from a **persistent, writable generations root** run as real deployed workloads in a staging environment: generations are sealed from real published versions, the pointer swaps atomically, `content-api` follows the pointer, incidents halt the materializer without sealing, and a rollback (repoint + hold) and `unpin` are executed. Every switch stays off by default and is turned on only by deployment configuration. |
+| `localStatus` | `IN_PROGRESS` — built and proven locally (W6-R `PublicationRelayAppIT`, W6-S / W6-T AppITs, W6-M materializer suites incl. the live-PG17 lane, W6-X1 `WaveSixPipelineHarnessIT`); the evidence run result is recorded in `WAVE6_CLOSURE.md`. No deployment exists. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | A staging environment: the Spring platform with KE / QB datastores and relays enabled, the platform backbone database, a `content-api` deployment with a persistent writable volume for `CONTENT_GENERATIONS_DIR`, and a scheduler or operator runbook for the one-shot materializer. |
+| `requiredSecretNames` | The materializer's four variables (`services/content-api/src/materializer/config.ts`): `PLATFORM_EVENT_BACKBONE_DATABASE_URL`, `CONTENT_API_PLATFORM_BASE_URL`, `CONTENT_API_PLATFORM_SERVICE_SECRET`, `CONTENT_GENERATIONS_DIR`; Spring: `KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_JDBC_URL`, `KPSS_PLATFORM_QUESTIONBANK_DATASOURCE_JDBC_URL` and their `_USERNAME` / `_PASSWORD` (names only). |
+| `requiredEvidence` | Deployment manifest and commit SHA; materializer run log (exit codes, incident files, sealed `generationId`s); pointer history; a rollback + unpin drill log; manifest / artifact responses from the deployed `content-api` (no answer material). |
+| `estimatedExecutionSteps` | 1. Certify `W6-EXT-SERVICE-IDENTITY`. 2. Provision staging and the writable volume (human approval, cost). 3. Deploy with the switches on. 4. Run the materializer, verify serving, run the rollback drill. 5. Attach evidence. 6. Independent re-audit. |
+| `dependencyGateIds` | `W6-EXT-SERVICE-IDENTITY`, `W5-EXT-DEPLOYED-RELAY-CONSUMER` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-18 |
+
+### 4D.3 `W6-EXT-CDN-OBJECT-STORAGE` — CDN, object storage and multi-instance generation hosting
+
+| Field | Value |
+|---|---|
+| `gateId` | `W6-EXT-CDN-OBJECT-STORAGE` |
+| `wave` | Wave 6 — Publication / Content Delivery (§M16 step 3, T1, C15) |
+| `requirement` | Generations live in durable object storage (or an equivalent shared store) instead of one instance's file system, several `content-api` instances serve the same pointer consistently, and a real CDN in front of the delivery routes honours the cache policy (`public, max-age=31536000, immutable` + `ETag "sha256-<artifactKey>"` for artifacts, `max-age=60, stale-while-revalidate=30` for the manifest, `no-store` for handler 404s), with a measured hit ratio and a verified revalidation (`If-None-Match` → `304`). Secure keys never reach the CDN (404). |
+| `localStatus` | `NOT_APPLICABLE` — the local store is one file root per instance (T1); the cache headers are proven by W6-F's route tests, not against a CDN. `content-api`'s production callers are server-side today (C15). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | An object store bucket (or equivalent), a CDN in front of `content-api`, at least two `content-api` instances. |
+| `requiredSecretNames` | *(TBD — chosen with the provider; names only, recorded when the store adapter is designed)* |
+| `requiredEvidence` | Store layout listing (keys and sha256 only), CDN configuration export, hit-ratio and revalidation measurements, a multi-instance pointer-switch log. |
+| `estimatedExecutionSteps` | 1. Owner decision on the store / CDN provider (cost). 2. Design and build a store adapter behind the existing `GenerationStoreSource` port (code change, later wave). 3. Provision. 4. Measure. 5. Attach evidence. 6. Independent re-audit. |
+| `dependencyGateIds` | `W6-EXT-DEPLOYED-DELIVERY-PIPELINE` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-18 |
+
+### 4D.4 `W6-EXT-STAGING-OUTAGE-DRILL` — Authoring outage drill on a deployed environment
+
+| Field | Value |
+|---|---|
+| `gateId` | `W6-EXT-STAGING-OUTAGE-DRILL` |
+| `wave` | Wave 6 — Publication / Content Delivery (§M16 step 4) |
+| `requirement` | On staging, with already-ready content served by the deployed `content-api`: stop the Spring platform and its KE / QB datastores (and make the Core KE URL unreachable), then show that every public route keeps answering byte-identical responses with bounded latency for a defined window, that a stall (half-open connections) behaves the same, and that nothing new appears until the materializer runs again. |
+| `localStatus` | `IN_PROGRESS` — proven locally by W6-E `delivery-outage` and W6-X `WaveSixAuthoringOutageIT` (outage with a negative control and a restart bite, stall, materializer-down + rollback); the evidence run result is recorded in `WAVE6_CLOSURE.md`. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | The staging environment of `W6-EXT-DEPLOYED-DELIVERY-PIPELINE`, plus the ability to stop the authoring side without affecting `content-api`. |
+| `requiredSecretNames` | *(none new beyond `W6-EXT-DEPLOYED-DELIVERY-PIPELINE`)* |
+| `requiredEvidence` | Drill runbook and log with timestamps; response digests before / during / after; latency series; the deployed `content-api`'s connection list during the window (no authoring connection). |
+| `estimatedExecutionSteps` | 1. Certify `W6-EXT-DEPLOYED-DELIVERY-PIPELINE`. 2. Schedule the drill window (human approval). 3. Run outage, stall and recovery. 4. Attach evidence. 5. Independent re-audit. |
+| `dependencyGateIds` | `W6-EXT-DEPLOYED-DELIVERY-PIPELINE` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-18 |
+
+### 4D.5 `W6-EXT-REAL-PUBLICATION-PARITY` — Publication output parity on real Knowledge Engine data
+
+| Field | Value |
+|---|---|
+| `gateId` | `W6-EXT-REAL-PUBLICATION-PARITY` |
+| `wave` | Wave 6 — Publication / Content Delivery (§M16 serving-readiness gate: publication output parity) |
+| `requirement` | On real Knowledge Engine content: (a) the Core vs Spring publication parity report is CLEAN (via `W5-EXT-REAL-CORE-SNAPSHOT`), (b) every published KE content version and QB question version is either a READY delivery artifact or a held entry with a recorded reason (`run-delivery-parity.ts` CLEAN), and (c) the `ke-delivery-v1` projection holds on the real block-type mix (no leak-scan incident; NOT_DELIVERABLE counts recorded). |
+| `localStatus` | `IN_PROGRESS` — local evidence on synthetic / fixture data only: the W5-I e2e (re-run unskipped in the Wave 6 evidence run), W6-Q parity, W6-P `delivery-parity.json`, W6-K / W6-S projection ≡ source; results recorded in `WAVE6_CLOSURE.md`. No live KE traffic or publish history exists (Wave 6 brief risk 11). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | The read path and scratch databases of `W5-EXT-REAL-CORE-SNAPSHOT`, plus the deployed pipeline of `W6-EXT-DEPLOYED-DELIVERY-PIPELINE` (or an equivalent scratch run). |
+| `requiredSecretNames` | *(those of `W5-EXT-REAL-CORE-SNAPSHOT` and `W6-EXT-DEPLOYED-DELIVERY-PIPELINE`)* |
+| `requiredEvidence` | The KE parity report (counts and drift kinds only), the delivery parity JSON, NOT_DELIVERABLE / held counts per reason, the commit SHA. |
+| `estimatedExecutionSteps` | 1. Certify `W5-EXT-REAL-CORE-SNAPSHOT`. 2. Run the publication relays and the materializer over the real baseline. 3. Run both parity reports. 4. Attach evidence. 5. Independent re-audit. |
+| `dependencyGateIds` | `W5-EXT-REAL-CORE-SNAPSHOT`, `W6-EXT-DEPLOYED-DELIVERY-PIPELINE` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-18 |
+
+### 4D.6 `W6-EXT-SERVICE-IDENTITY` — `content-api` caller in the deployed Stage-1 registry
+
+| Field | Value |
+|---|---|
+| `gateId` | `W6-EXT-SERVICE-IDENTITY` |
+| `wave` | Wave 6 — Publication / Content Delivery (T3, T10) |
+| `requirement` | The workload identity `content-api` is registered in the **deployed** Stage-1 caller registry of the Spring platform, with its credential issued and rotated through the deployment's secret store (never in a file in the repository), and the two owner-fetch routes answer `403` to every other caller in that environment (`stage0-legacy` included). |
+| `localStatus` | `IN_PROGRESS` — local tests inject the Stage-1 registry (W6-S / W6-T AppITs, W6-X1 harness); the deployed registration does not exist. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | The deployed Spring platform's Stage-1 caller registry and a secret store. |
+| `requiredSecretNames` | `CONTENT_API_PLATFORM_SERVICE_SECRET` (names only). |
+| `requiredEvidence` | Registry entry listing (caller ids only), a rotation record, `403` responses for a non-`content-api` caller on both routes. |
+| `estimatedExecutionSteps` | 1. Provision the secret store entry (human approval). 2. Register the caller in the deployed registry. 3. Verify allow / deny. 4. Attach evidence. 5. Independent re-audit. |
+| `dependencyGateIds` | *(none)* |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-18 |
+
+### 4D.7 `W6-EXT-KE-AUTHORITY-CUTOVER` — §M15.4 production Knowledge Engine / Question Bank authority cutover
+
+| Field | Value |
+|---|---|
+| `gateId` | `W6-EXT-KE-AUTHORITY-CUTOVER` |
+| `wave` | Wave 6 gate on the Wave 5 cutover (§M15.4 "Wave 5 authority-cutover exit gate", §M16 step 5) |
+| `requirement` | The production authoring-authority cutover: new KE mutations route to Spring KE, Core KE becomes read-only and is later retired under writer fencing (§M35), `profiles.ke_role` becomes a Spring KE grant, Question Bank authoring goes live, and Knowledge Engine / Question Bank move to `TARGET_AUTHORITY` — with `content-api` served continuously throughout, including during the authoring outage window. |
+| `localStatus` | `BLOCKED` — under §M8.1 `DEV_READY` never authorizes `TARGET_AUTHORITY` (`WAVE6_EXECUTION_BRIEF.md` C13); the Java port of the 9-level KE validation engine and its TS ↔ Java differential gate do not exist (`WAVE5_CLOSURE.md` F21). `architecture-boundaries.test.ts` asserts zero `TARGET_AUTHORITY` contexts. |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Everything of the dependency gates, plus a production change window and the M34 / M35 cutover and writer-fencing runbooks. |
+| `requiredSecretNames` | *(those of the dependency gates)* |
+| `requiredEvidence` | `EXTERNAL_CERTIFIED(5)` and `EXTERNAL_CERTIFIED(6)` records; the Java validation port's differential gate report; the cutover runbook log; continuous-serving telemetry of `content-api` across the window. |
+| `estimatedExecutionSteps` | 1. Certify every dependency gate. 2. Build the Java validation port + differential gate (later wave). 3. Owner approval of the cutover (human). 4. Execute per M34 / M35. 5. Attach evidence. 6. Independent re-audit. |
+| `dependencyGateIds` | `W5-EXT-REAL-CORE-SNAPSHOT`, `W5-EXT-HOSTED-CI`, `W5-EXT-DEPLOYED-RELAY-CONSUMER`, `W5-EXT-PROVIDER-BACKUP-RESTORE`, `W5-EXT-SUPABASE-TEST-PROJECT`, `W6-EXT-HOSTED-CI`, `W6-EXT-DEPLOYED-DELIVERY-PIPELINE`, `W6-EXT-CDN-OBJECT-STORAGE`, `W6-EXT-STAGING-OUTAGE-DRILL`, `W6-EXT-REAL-PUBLICATION-PARITY`, `W6-EXT-SERVICE-IDENTITY` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-11-18 |
+
 ---
 
 ## 5. Policy Decision Register — Account Lifecycle Stage 6

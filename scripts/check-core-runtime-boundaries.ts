@@ -95,15 +95,18 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     label: "Knowledge Engine",
     targetRuntime: "spring",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "Core knowledge_engine schema",
-    notes: "Authoring authority remains in Core until the Spring target migration begins.",
+    currentAuthority: "Core Knowledge Engine tables in Core schema public (Core KE is the only writer)",
+    notes:
+      "Wave 5 Spring Knowledge Engine (schema knowledge_engine: snapshot backfill at a watermark, baseline ContentVersion publication with legacy_ke_artifact_map, shadow apply of the Core authoring-fact stream, operator parity report) is built LOCAL / DEV only and is non-authoritative; every Spring KE bean is off by default and the shadow consumer is not wired. Wave 6 adds the pure ke-delivery-v1 projection and an off-by-default internal content-version delivery route whose only caller is content-api. No authority has moved, DEV_READY(5) is PASS, CLOSED (WAVE5_CLOSURE.md) as a local qualification only (closure approved under W5-OWN-1, decided 2026-11-13 by delegated owner authority), and no stage is EXTERNAL_CERTIFIED; Core KE (schema public) stays the only writer and the authoring-authority cutover stays blocked (WAVE6_CLOSURE.md).",
   },
   "question-bank": {
     label: "Question Bank",
     targetRuntime: "spring",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "Core/content-era question material and future authoring split",
-    notes: "The dedicated target Question Bank authoring context is not bootstrapped.",
+    currentAuthority:
+      "no Question Bank authority yet; the legacy question material is the compiled @kpss/study-content pool (487 practice items) that content-api serves to game-api only",
+    notes:
+      "Wave 5 Spring Question Bank (schema question_bank: draft -> review -> publish with four-eyes, immutable QuestionVersion, an answer-key table readable only by the secure role, MIGRATION_BASELINE import of the 487-item pool) is built LOCAL / DEV only and is non-authoritative; every Spring QB bean is off by default. Wave 6 adds an off-by-default internal learner-artifact route whose only caller is content-api; the delivery materializer keeps learner question artifacts secure-only and no route serves them (D-W6-13). No authority has moved, DEV_READY(5) is PASS, CLOSED (WAVE5_CLOSURE.md) as a local qualification only (closure approved under W5-OWN-1, decided 2026-11-13 by delegated owner authority), and no stage is EXTERNAL_CERTIFIED; no learner path reads Spring.",
   },
   learning: {
     label: "Learning",
@@ -136,8 +139,10 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     label: "Content Delivery",
     targetRuntime: "node",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "content-api with live Core Knowledge Engine dependency",
-    notes: "Node target runtime matches, but immutable delivery-ready authority hardening has not begun.",
+    currentAuthority:
+      "content-api serving immutable generations (g0 baked from @kpss/study-content); no DB connection and no authoring dependency",
+    notes:
+      "Wave 6 content-api serves its legacy routes and the version-keyed delivery routes from an immutable, hash-verified generation store (file generations + an atomically swapped CURRENT.json pointer; g0 baked from @kpss/study-content, later generations sealed by the off-by-default one-shot materializer from Spring-published KE / QB versions; rollback = repoint + hold). This is built LOCAL / DEV only and is non-authoritative; the Node target runtime already matches, so no routed authority flips (no MIGRATION_CONTEXTS entry, D-W6-10), and QB learner artifacts are materialized secure-only and never served (D-W6-13). DEV_READY(6) is PASS, CLOSED (WAVE6_CLOSURE.md) as a local qualification only (closure approved under W6-OWN-1, decided 2026-11-18 by delegated owner authority), and no stage is EXTERNAL_CERTIFIED.",
   },
   "ai-platform": {
     label: "AI Platform",

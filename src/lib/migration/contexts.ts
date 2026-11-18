@@ -10,6 +10,15 @@
  * (PLATFORM_ARCHITECTURE Phase 13/14). `targetProvisioned` is `false` for every
  * entry in Wave 0 — flipping it is a deliberate later-wave change, gated by the
  * M8 state machine and the M34/M35 cutover gates.
+ *
+ * Wave 6 / W6-O note (WAVE6_EXECUTION_BRIEF C13, D-W6-10): `DEV_READY(5)` and
+ * the Wave 6 serving-readiness gate are LOCAL qualifications only and flip no
+ * entry here — every `targetProvisioned` stays `false`, and no context is
+ * `TARGET_AUTHORITY`. `content-delivery` is deliberately NOT registered: its
+ * target runtime (Node, `content-api`) is already the runtime that serves, so
+ * there is no routed authority to flip. The `knowledge-engine` legacy owner
+ * label `core:knowledge_engine` names the Core Knowledge Engine tables, which
+ * live in Core schema `public` (the Spring mirror is schema `knowledge_engine`).
  */
 
 export interface MigrationContext {

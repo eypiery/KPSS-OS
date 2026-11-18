@@ -197,40 +197,65 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       expect(migrationGovernance["realtime-game"].migrationState).toBe("LEGACY_AUTHORITY");
     });
 
-    it("keeps the Wave 2 / Wave 3 governance notes truthful: local Spring work exists, authority has not moved", () => {
+    it("keeps the Wave 2 / 3 / 5 / 6 governance notes truthful: local Spring work exists, authority has not moved", () => {
       // W2-N2 / W3: the notes once said the Spring pilot "has not begun" / "has not been bootstrapped". Local,
       // non-authoritative Spring modules now exist, so those claims are stale — but nothing about them moved authority or
       // certified anything externally. The DEV_READY status a note states must be the one its wave's closure record states
-      // (WAVE2_CLOSURE.md / WAVE3_CLOSURE.md), so the two cannot drift apart. A record may say PASS only when its §M12 /
-      // §M13 exit table holds no NOT MET row, and a note may never claim a closure the record does not state. A record
-      // may say CLOSED only on top of PASS and only when its closure-approval decision is recorded as decided; a carve-out
-      // named in the record's status line must be named by every note of that wave.
-      const closure = (wave: 2 | 3): { status: string; closed: boolean; record: string } => {
+      // (WAVE2_CLOSURE.md / WAVE3_CLOSURE.md / WAVE5_CLOSURE.md / WAVE6_CLOSURE.md), so the two cannot drift apart. A
+      // record may say PASS only when its exit table holds no NOT MET row, and a note may never claim a closure the record
+      // does not state. A record may say CLOSED only on top of PASS and only when its closure-approval decision is
+      // recorded as decided; a carve-out named in the record's status line must be named by every note of that wave.
+      // W6-O generalised this block once (Wave 6 brief C17 / C23): knowledge-engine and question-bank read the Wave 5
+      // record, content-delivery reads the Wave 6 record. Its title must keep matching the W6-G locator
+      // `^keeps the Wave .* governance notes truthful`.
+      type GovernedWave = 2 | 3 | 5 | 6;
+      const closureApproval: Record<GovernedWave, string> = { 2: "W2-OWN-4", 3: "W3-OWN-5", 5: "W5-OWN-1", 6: "W6-OWN-1" };
+      const closure = (wave: GovernedWave): { status: string; closed: boolean; record: string } => {
         const record = fs.readFileSync(path.resolve(__dirname, `../../docs/architecture/WAVE${wave}_CLOSURE.md`), "utf-8");
         const match = new RegExp(`Wave ${wave} status: \`DEV_READY\` — ([A-Z]+)(, CLOSED)?`).exec(record);
         expect(match, `WAVE${wave}_CLOSURE.md must state the wave status`).not.toBeNull();
         return { status: match ? match[1] : "", closed: Boolean(match?.[2]), record };
       };
-      const waveContexts = [
+      // The CLASS cell (second column) of an exit row starts with the class, bold or plain; prose elsewhere in a row is not
+      // a class. A NOT MET row, or a row whose reading still awaits reviewer / owner acceptance (PENDING_REVIEW), blocks PASS.
+      const blockingExitRows = (record: string): string[] =>
+        record.split(/\r?\n/).filter((line) => line.startsWith("| ") && /^\s*\**\s*(NOT MET|PENDING_REVIEW)\b/.test(line.split("|")[2] ?? ""));
+      // A draft record marks every value only an evidence run can give as <<EV:...>>; a PASS record must have filled all of them.
+      const evidencePlaceholderLines = (record: string): string[] => record.split(/\r?\n/).filter((line) => line.includes("<<EV:"));
+      const governedWaves: readonly GovernedWave[] = [2, 3, 5, 6];
+      for (const wave of governedWaves) {
+        const { status, record } = closure(wave);
+        if (status === "PASS") {
+          expect(blockingExitRows(record), `WAVE${wave}_CLOSURE.md says PASS but still lists NOT MET / PENDING_REVIEW rows`).toEqual([]);
+          expect(evidencePlaceholderLines(record), `WAVE${wave}_CLOSURE.md says PASS but still holds unfilled <<EV:...>> evidence placeholders`).toEqual([]);
+        }
+        // the guards must bite: the same record with a synthetic NOT MET / PENDING_REVIEW exit row or a leftover placeholder is refused
+        expect(blockingExitRows(`${record}\n| Synthetic exit row | NOT MET | bite check |`).length).toBe(blockingExitRows(record).length + 1);
+        expect(blockingExitRows(`${record}\n| Synthetic exit row | **PENDING_REVIEW (EV)** | bite check |`).length).toBe(blockingExitRows(record).length + 1);
+        expect(evidencePlaceholderLines(`${record}\n| Synthetic value | \`<<EV:synthetic>>\` |`).length).toBe(evidencePlaceholderLines(record).length + 1);
+      }
+      const waveContexts: ReadonlyArray<readonly [string, GovernedWave]> = [
         ["account-lifecycle", 2],
         ["preparation", 3],
         ["exam-catalog", 3],
         ["curriculum-registry", 3],
-      ] as const;
+        ["knowledge-engine", 5],
+        ["question-bank", 5],
+        ["content-delivery", 6],
+      ];
       for (const [key, wave] of waveContexts) {
         const context = migrationGovernance[key];
         expect(context.migrationState, `${key} must stay LEGACY_AUTHORITY`).toBe("LEGACY_AUTHORITY");
-        expect(context.notes, `${key} notes are stale`).not.toMatch(/has not begun|has not been bootstrapped|exists yet\./i);
+        expect(context.notes, `${key} notes are stale`).not.toMatch(/has not begun|has not been bootstrapped|is not bootstrapped|exists yet\./i);
         expect(context.notes, `${key} notes must say the Spring work is local and non-authoritative`).toMatch(/LOCAL \/ DEV only/);
         expect(context.notes).toMatch(/non-authoritative/);
         const { status, closed, record } = closure(wave);
         expect(["PASS", "PARTIAL"], `WAVE${wave}_CLOSURE.md records an unknown DEV_READY(${wave}) status`).toContain(status);
         if (status === "PASS") {
-          // PASS is earned only when every exit-table row is DONE_LOCAL, deferred or carved out by a recorded decision:
-          // a NOT MET row, or a row whose reading still awaits reviewer / owner acceptance (PENDING_REVIEW), blocks it
-          // the CLASS cell (second column) of an exit row starts with the class, bold or plain; prose elsewhere in a row is not a class
-          const exitRows = record.split(/\r?\n/).filter((line) => line.startsWith("| ") && /^\s*\**\s*(NOT MET|PENDING_REVIEW)\b/.test(line.split("|")[2] ?? ""));
-          expect(exitRows, `WAVE${wave}_CLOSURE.md says PASS but still lists NOT MET / PENDING_REVIEW rows`).toEqual([]);
+          // PASS is earned only when every exit-table row is DONE_LOCAL, deferred or carved out by a recorded decision and
+          // every evidence placeholder is filled (blockingExitRows / evidencePlaceholderLines above, bite-checked per record)
+          expect(blockingExitRows(record), `WAVE${wave}_CLOSURE.md says PASS but still lists NOT MET / PENDING_REVIEW rows`).toEqual([]);
+          expect(evidencePlaceholderLines(record), `WAVE${wave}_CLOSURE.md says PASS but still holds unfilled <<EV:...>> evidence placeholders`).toEqual([]);
           expect(context.notes, `${key} notes must state the recorded DEV_READY(${wave}) status`).toContain(
             closed
               ? `DEV_READY(${wave}) is PASS, CLOSED (WAVE${wave}_CLOSURE.md) as a local qualification only`
@@ -240,15 +265,15 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
           expect(context.notes, `${key} notes must state the recorded DEV_READY(${wave}) status`).toContain(
             `DEV_READY(${wave}) is PARTIAL (WAVE${wave}_CLOSURE.md), not PASS`,
           );
-          expect(context.notes, `${key} notes must not claim a DEV_READY PASS`).not.toMatch(/DEV_READY\([23]\)\s*(?:—|-|=|:|is)?\s*PASS/);
+          expect(context.notes, `${key} notes must not claim a DEV_READY PASS`).not.toMatch(/DEV_READY\(\d\)\s*(?:—|-|=|:|is)?\s*PASS/);
         }
         if (closed) {
           // a closure closes a PASS, never a PARTIAL, and only through the wave's recorded closure-approval decision
           expect(status, `WAVE${wave}_CLOSURE.md may say CLOSED only on top of PASS`).toBe("PASS");
-          const approval = wave === 2 ? "W2-OWN-4" : "W3-OWN-5";
+          const approval = closureApproval[wave];
           const decidedRows = record
             .split(/\r?\n/)
-            .filter((line) => line.startsWith(`| \`${approval}\` |`) && /\bdecided 2026-11-11 by delegated owner authority\b/i.test(line));
+            .filter((line) => line.startsWith(`| \`${approval}\` |`) && /\bdecided \d{4}-\d{2}-\d{2} by delegated owner authority\b/i.test(line));
           expect(decidedRows.length, `WAVE${wave}_CLOSURE.md says CLOSED but ${approval} is not recorded as decided`).toBeGreaterThan(0);
           expect(
             record.split(/\r?\n/).filter((line) => line.startsWith(`| \`${approval}\` |`) && /\bOpen\b|NEEDS_HUMAN/.test(line)),
@@ -260,13 +285,19 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
           }
         } else {
           expect(context.notes, `${key} notes must not claim a DEV_READY closure the record does not state`).not.toMatch(
-            /DEV_READY\([23]\)[^.;]*\bCLOSED\b/,
+            /DEV_READY\(\d\)[^.;]*\bCLOSED\b/,
           );
         }
         expect(context.notes, `${key} notes must not claim external certification`).not.toMatch(/(?<!no stage is )EXTERNAL_CERTIFIED/);
       }
       expect(migrationGovernance["account-lifecycle"].notes).toMatch(/Core profiles \+ Supabase Auth stay authoritative/);
       expect(migrationGovernance["account-lifecycle"].notes).toMatch(/profiles\.ke_role later becomes a Knowledge Engine grant/);
+      // Wave 6 brief C1 / C2: content-api holds no DB connection and no Core KE dependency; the Core KE tables live in Core schema public.
+      expect(migrationGovernance["content-delivery"].currentAuthority).not.toMatch(/Core Knowledge Engine|knowledge_engine/);
+      expect(migrationGovernance["knowledge-engine"].currentAuthority).toMatch(/Core schema public/);
+      expect(migrationGovernance["knowledge-engine"].notes).toMatch(/Core KE \(schema public\) stays the only writer/);
+      // D-W6-13: QB learner artifacts are server-only in Wave 6.
+      expect(migrationGovernance["question-bank"].notes).toMatch(/no route serves them \(D-W6-13\)/);
     });
 
     it("keeps the runtime routing registry as an explicit subset of the canonical governance catalogue", () => {
