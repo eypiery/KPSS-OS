@@ -302,6 +302,9 @@ export async function writeGeneration(root: string, input: WriteGenerationInput)
   }
 }
 
+/** Bounded wait for a Windows sharing violation on the pointer rename (see swapPointer). */
+export const POINTER_SWAP_RETRY_MS = 15_000;
+
 /** Atomically replaces `<root>/CURRENT.json` with `pointer` (write-temp + rename). */
 export async function swapPointer(root: string, pointer: DeliveryPointer): Promise<DeliveryPointer> {
   validatePointer(JSON.parse(JSON.stringify(pointer)));
@@ -309,7 +312,9 @@ export async function swapPointer(root: string, pointer: DeliveryPointer): Promi
   const tmp = path.join(root, `.${POINTER_FILE_NAME}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
   try {
     await writeDurably(tmp, canonicalText(pointer), "wx");
-    await withSharingRetry(() => rename(tmp, pointerPath(root)), 5_000);
+    // Windows: a reader that has CURRENT.json open blocks the rename (EPERM/EBUSY). The single writer waits for a gap
+    // instead of failing; 15 s covers a heavily loaded host (the W6 evidence run hit the old 5 s budget, WAVE6 §7 R3-1).
+    await withSharingRetry(() => rename(tmp, pointerPath(root)), POINTER_SWAP_RETRY_MS);
   } catch (err) {
     await rm(tmp, { force: true });
     throw err;

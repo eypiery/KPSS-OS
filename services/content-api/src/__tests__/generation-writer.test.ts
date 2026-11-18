@@ -301,9 +301,10 @@ describe("W6-A writer: atomic pointer swap", () => {
         const p = parsePointer(text); // throws on a torn / partial file
         seen.push(p.manifestKey);
         reads += 1;
-        // poll every ~10 ms (E's resolver polls every 200 ms+); a reader that never closes the file would starve a
-        // Windows rename, which is not a torn read but an unrealistic load
-        await new Promise((r) => setTimeout(r, 10));
+        // poll every ~50 ms (E's resolver polls every 200 ms+); a reader that never closes the file would starve a
+        // Windows rename, which is not a torn read but an unrealistic load. 10 ms starved the rename for > 15 s on a
+        // loaded Windows host (W6 evidence run, WAVE6 §7 R3-1); 50 ms still interleaves many reads with the 40 swaps.
+        await new Promise((r) => setTimeout(r, 50));
       }
     })();
     try {
