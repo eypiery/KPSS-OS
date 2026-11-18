@@ -58,6 +58,11 @@ describe("CURRICULUM-IDENTITY-FOUNDATION-A: canonical taxonomy identity", () => 
     const composites = CANONICAL_TOPICS.map((t) => `${t.subjectKey}::${t.key}`);
     expect(new Set(composites).size).toBe(composites.length);
 
+    // W7-H (WAVE7 §1 C12): progress rows carry the topic key ALONE, so the Spring learning-map seam
+    // (CanonicalTopicKeyIndex) needs every topic key to be globally unique across subjects.
+    const topicKeys = CANONICAL_TOPICS.map((t) => t.key);
+    expect(new Set(topicKeys).size).toBe(topicKeys.length);
+
     // Every topic belongs to a known subject.
     for (const t of CANONICAL_TOPICS) {
       expect(CANONICAL_SUBJECT_KEYS).toContain(t.subjectKey);
