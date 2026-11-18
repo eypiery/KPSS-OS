@@ -1,0 +1,2983 @@
+{
+  "$comment": "W7-D2 golden vectors for SR merge policy sr-merge-v1-earliest-due-anchor (WAVE7_EXECUTION_BRIEF §2 T11, §4 W7-D2; D-W7-8, D-W7-9; T22). `input` is a SrMergeInput: legacy sr_items rows in canonical mirror form (raw T22 values: open refType/status strings, raw SMALLINT step/lapse, date token YYYY-MM-DD or UNREPRESENTABLE), the learners' wrong-answer topic references and the effective mapping's resolution per raw topic reference (absent = UNKNOWN_TOPIC_KEY). `expected` is the exact merge result: states sorted by (userId, conceptId) and audits sorted by userId, then conceptId (every audit names a concept: V019 sr_merge_audit.concept_id is NOT NULL); contributors sorted by reviewItemId; `unmapped` lists, sorted by (userId, reviewItemId), each item that routes to no concept with its raw refType and reason (the learning_unmapped quarantine, D-W7-12), in no audit. Expected outputs were computed by the TypeScript mirror mergeSrV1 (packages/contracts/src/learning-sr-merge.ts) and are verified independently by the Spring SrMergeGoldenTest. The NEEDS_CONCEPT / non-MAPPED cases are pure-policy coverage only: no READY mapping produces them (T9). Synthetic data only; this is not the KPSS mapping. Part of the W7-HUM-SR-MERGE-SIGNOFF fixture set.",
+  "policyId": "sr-merge-v1-earliest-due-anchor",
+  "cases": [
+    {
+      "name": "unknown-status",
+      "covers": "an unknown raw status ('pausado', and a case-variant 'Aktif') is UNREPRESENTABLE/UNKNOWN_STATUS; the concept gets no state (NO_STATE)",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "pausado",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "Aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "NO_STATE",
+            "anchorReviewItemId": null,
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "UNREPRESENTABLE",
+                "reason": "UNKNOWN_STATUS"
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "konu",
+                "disposition": "UNREPRESENTABLE",
+                "reason": "UNKNOWN_STATUS"
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "empty-and-unknown-ref-type",
+      "covers": "empty and unknown raw ref_type values route to no concept: each is an `unmapped` entry (reason UNKNOWN_REF_TYPE) carrying its raw refType verbatim, in no audit; the valid konu item is unaffected",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": ""
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "topic"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "KONU"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000004",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000004",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000004",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "refType": "",
+            "reason": "UNKNOWN_REF_TYPE"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "refType": "topic",
+            "reason": "UNKNOWN_REF_TYPE"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+            "refType": "KONU",
+            "reason": "UNKNOWN_REF_TYPE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "single-aktif-konu",
+      "covers": "one aktif konu item -> one ACTIVE state carrying its step, due date and lapse count; the item is the ANCHOR",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 7,
+            "nextReviewDate": "2026-12-01",
+            "status": "aktif",
+            "lapseCount": 2,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 7,
+            "nextReviewDate": "2026-12-01",
+            "lapseCount": 2
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "kalici-plus-new-aktif-konu",
+      "covers": "a graduated (kalici) konu item and a new aktif konu item of the same topic -> ACTIVE from the aktif item; kalici is HISTORICAL (D-W7-9)",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 30,
+            "nextReviewDate": "2026-01-10",
+            "status": "kalici",
+            "lapseCount": 4,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-25",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-25",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "HISTORICAL",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "konu-plus-two-yanlis",
+      "covers": "a konu item and two yanlis items whose wrong answers are on the same topic fold into one clock anchored at the earliest due date",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "cumlede-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-22",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-19",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000002",
+            "currentStep": 7,
+            "nextReviewDate": "2026-11-30",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "subjectId": "turkce",
+            "topicId": "cumlede-anlam"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000002",
+            "subjectId": "turkce",
+            "topicId": "cumlede-anlam"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-19",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "FOLDED",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "yanlis",
+                "disposition": "ANCHOR",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+                "refType": "yanlis",
+                "disposition": "FOLDED",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "two-topics-one-concept",
+      "covers": "N:1 — konu items of two topics mapped to one concept -> exactly one state for the concept, one audit naming both",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "islamiyet-oncesi-turk-tarihi",
+            "wrongAnswerId": null,
+            "currentStep": 14,
+            "nextReviewDate": "2026-12-10",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": "ilk-turk-devletlerinde-kultur",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-28",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000003",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-28",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000003",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "FOLDED",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "one-topic-two-concepts",
+      "covers": "1:N — one konu item of a topic mapped to two concepts feeds both: two states, one audit each, the item ANCHOR in both",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "temel-kavramlar",
+            "wrongAnswerId": null,
+            "currentStep": 7,
+            "nextReviewDate": "2026-12-03",
+            "status": "aktif",
+            "lapseCount": 1,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000004",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 7,
+            "nextReviewDate": "2026-12-03",
+            "lapseCount": 1
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000005",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 7,
+            "nextReviewDate": "2026-12-03",
+            "lapseCount": 1
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000004",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000005",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "only-kalici",
+      "covers": "only kalici contributors -> GRADUATED (step 30, no due date); first kalici by (date, step, id) is the ANCHOR, the other FOLDED; lapse = max over kalici",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "cumlede-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 30,
+            "nextReviewDate": "2026-05-02",
+            "status": "kalici",
+            "lapseCount": 1,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "currentStep": 30,
+            "nextReviewDate": "2026-04-01",
+            "status": "kalici",
+            "lapseCount": 3,
+            "refType": "yanlis"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "subjectId": "turkce",
+            "topicId": "cumlede-anlam"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "GRADUATED",
+            "currentStep": 30,
+            "nextReviewDate": null,
+            "lapseCount": 3
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "GRADUATED",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "FOLDED",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "yanlis",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "only-donduruldu",
+      "covers": "only donduruldu contributors -> HISTORICAL_ONLY (no step, no due date), every contributor HISTORICAL",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-03-03",
+            "status": "donduruldu",
+            "lapseCount": 2,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "HISTORICAL_ONLY",
+            "currentStep": null,
+            "nextReviewDate": null,
+            "lapseCount": 2
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "HISTORICAL_ONLY",
+            "anchorReviewItemId": null,
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "HISTORICAL",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "kalici-plus-aktif",
+      "covers": "kalici yanlis + aktif konu of the same concept -> ACTIVE anchored on the aktif item even though the kalici date is earlier; kalici HISTORICAL; lapse from aktif only",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 14,
+            "nextReviewDate": "2026-12-20",
+            "status": "aktif",
+            "lapseCount": 1,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "currentStep": 30,
+            "nextReviewDate": "2026-02-02",
+            "status": "kalici",
+            "lapseCount": 9,
+            "refType": "yanlis"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "subjectId": "turkce",
+            "topicId": "sozcukte-anlam"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 14,
+            "nextReviewDate": "2026-12-20",
+            "lapseCount": 1
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "yanlis",
+                "disposition": "HISTORICAL",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "kalici-plus-donduruldu",
+      "covers": "kalici + donduruldu with no aktif -> GRADUATED (learned state kept), donduruldu HISTORICAL (lead DECISION: D-W7-9 covers only the pure cases)",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "islamiyet-oncesi-turk-tarihi",
+            "wrongAnswerId": null,
+            "currentStep": 7,
+            "nextReviewDate": "2026-01-01",
+            "status": "donduruldu",
+            "lapseCount": 5,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": "ilk-turk-devletlerinde-kultur",
+            "wrongAnswerId": null,
+            "currentStep": 30,
+            "nextReviewDate": "2026-06-06",
+            "status": "kalici",
+            "lapseCount": 0,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000003",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "GRADUATED",
+            "currentStep": 30,
+            "nextReviewDate": null,
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000003",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "GRADUATED",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "HISTORICAL",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "due-tie-lower-step",
+      "covers": "two aktif contributors due the same day -> the lower step anchors",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "cumlede-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 7,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "subjectId": "turkce",
+            "topicId": "cumlede-anlam"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "FOLDED",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "yanlis",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "due-and-step-tie-lowest-id",
+      "covers": "same due date and step -> the lowest reviewItemId text anchors (item 2 listed first in the input)",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000009",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000005",
+            "topicId": "cumlede-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "subjectId": "turkce",
+            "topicId": "cumlede-anlam"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-21",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000005",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000005",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000009",
+                "refType": "yanlis",
+                "disposition": "FOLDED",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "unrepresentable-date",
+      "covers": "an aktif item whose date token is UNREPRESENTABLE (BC / >9999 / infinity in legacy) is UNREPRESENTABLE/UNREPRESENTABLE_DATE; a later valid aktif item still anchors; a lone bad-date item on another concept yields NO_STATE",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "UNREPRESENTABLE",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2027-01-15",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+            "topicId": "cumlede-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "UNREPRESENTABLE",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 3,
+            "nextReviewDate": "2027-01-15",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "UNREPRESENTABLE",
+                "reason": "UNREPRESENTABLE_DATE"
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "NO_STATE",
+            "anchorReviewItemId": null,
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+                "refType": "konu",
+                "disposition": "UNREPRESENTABLE",
+                "reason": "UNREPRESENTABLE_DATE"
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "off-ladder-step",
+      "covers": "an aktif item with step 5 (off the 1/3/7/14/30 ladder, possible on a pre-CHECK table) is UNREPRESENTABLE/OFF_LADDER_STEP; the remaining kalici item yields GRADUATED",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 5,
+            "nextReviewDate": "2026-11-19",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 30,
+            "nextReviewDate": "2026-07-07",
+            "status": "kalici",
+            "lapseCount": 0,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "GRADUATED",
+            "currentStep": 30,
+            "nextReviewDate": null,
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "GRADUATED",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "UNREPRESENTABLE",
+                "reason": "OFF_LADDER_STEP"
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "yanlis-on-needs-concept-topic",
+      "covers": "a yanlis item whose wrong answer is on a NEEDS_CONCEPT topic is an `unmapped` entry with reason TOPIC_NEEDS_CONCEPT, in no audit (pure-policy coverage only: no READY mapping has a needs_concept topic, T9)",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "subjectId": "guncel",
+            "topicId": "ulusal-guncel-olaylar"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [],
+        "audits": [],
+        "unmapped": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "refType": "yanlis",
+            "reason": "TOPIC_NEEDS_CONCEPT"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-key",
+      "covers": "unroutable items: a konu topic absent from the mapping (TOPIC_UNKNOWN_KEY), a konu with a NULL topic (KONU_WITHOUT_TOPIC), a yanlis whose wrong answer the learner does not have (UNKNOWN_WRONG_ANSWER), a yanlis with a NULL wrong_answer_id (YANLIS_WITHOUT_WRONG_ANSWER), and the other non-MAPPED outcomes",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "olmayan-konu",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": null,
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000077",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000004",
+            "topicId": null,
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000005",
+            "topicId": "belirsiz-konu",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000006",
+            "topicId": "hazir-degil-konu",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000007",
+            "topicId": "eslesmemis-konu",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000008",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000002",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000002",
+            "subjectId": "turkce",
+            "topicId": "olmayan-konu-2"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [],
+        "audits": [],
+        "unmapped": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "refType": "konu",
+            "reason": "TOPIC_UNKNOWN_KEY"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "refType": "konu",
+            "reason": "KONU_WITHOUT_TOPIC"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+            "refType": "yanlis",
+            "reason": "UNKNOWN_WRONG_ANSWER"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000004",
+            "refType": "yanlis",
+            "reason": "YANLIS_WITHOUT_WRONG_ANSWER"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000005",
+            "refType": "konu",
+            "reason": "TOPIC_UNRESOLVED_AMBIGUOUS"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000006",
+            "refType": "konu",
+            "reason": "TOPIC_NOT_READY"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000007",
+            "refType": "konu",
+            "reason": "TOPIC_NOT_IN_EFFECTIVE_MAPPING"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000008",
+            "refType": "yanlis",
+            "reason": "TOPIC_UNKNOWN_KEY"
+          }
+        ]
+      }
+    },
+    {
+      "name": "lapse-max",
+      "covers": "lapseCount of an ACTIVE state = max over the aktif contributors (the anchor's own lapse is smaller); a negative legacy lapse (T22) is kept raw",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "cumlede-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-19",
+            "status": "aktif",
+            "lapseCount": -1,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-24",
+            "status": "aktif",
+            "lapseCount": 5,
+            "refType": "yanlis"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000002",
+            "currentStep": 7,
+            "nextReviewDate": "2026-12-04",
+            "status": "aktif",
+            "lapseCount": 2,
+            "refType": "yanlis"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000004",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000003",
+            "currentStep": 30,
+            "nextReviewDate": "2026-01-01",
+            "status": "kalici",
+            "lapseCount": 11,
+            "refType": "yanlis"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "subjectId": "turkce",
+            "topicId": "cumlede-anlam"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000002",
+            "subjectId": "turkce",
+            "topicId": "cumlede-anlam"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000003",
+            "subjectId": "turkce",
+            "topicId": "cumlede-anlam"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-19",
+            "lapseCount": 5
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "yanlis",
+                "disposition": "FOLDED",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+                "refType": "yanlis",
+                "disposition": "FOLDED",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000004",
+                "refType": "yanlis",
+                "disposition": "HISTORICAL",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "empty",
+      "covers": "no items -> no states, no audits, no unmapped entries",
+      "input": {
+        "items": [],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [],
+        "audits": [],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "two-learners-same-concept",
+      "covers": "grouping is by (userId, conceptId): two learners on one concept get one clock each; a wrong answer of the other learner never routes a yanlis item",
+      "input": {
+        "items": [
+          {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-23",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": null,
+            "currentStep": 7,
+            "nextReviewDate": "2026-11-27",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+            "topicId": null,
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "subjectId": "turkce",
+            "topicId": "sozcukte-anlam"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 7,
+            "nextReviewDate": "2026-11-27",
+            "lapseCount": 0
+          },
+          {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 3,
+            "nextReviewDate": "2026-11-23",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          },
+          {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000003",
+            "refType": "yanlis",
+            "reason": "UNKNOWN_WRONG_ANSWER"
+          }
+        ]
+      }
+    },
+    {
+      "name": "yanlis-routes-through-wrong-answer-topic",
+      "covers": "a yanlis item's own topic_id is ignored: it routes through its wrong answer's topic",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "sozcukte-anlam",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "yanlis"
+          }
+        ],
+        "wrongAnswers": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "wrongAnswerId": "b0000000-0000-4000-8000-000000000001",
+            "subjectId": "turkce",
+            "topicId": "cumlede-anlam"
+          }
+        ],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-20",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "yanlis",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "name": "mixed-n1-and-1n",
+      "covers": "1:N and N:1 together: an item on a 1:N topic feeds two concepts while a second topic's item folds into one of them",
+      "input": {
+        "items": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "topicId": "temel-kavramlar",
+            "wrongAnswerId": null,
+            "currentStep": 7,
+            "nextReviewDate": "2026-12-01",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "topicId": "sayi-basamaklari",
+            "wrongAnswerId": null,
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-30",
+            "status": "aktif",
+            "lapseCount": 0,
+            "refType": "konu"
+          }
+        ],
+        "wrongAnswers": [],
+        "topicResolutions": {
+          "sozcukte-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ]
+          },
+          "cumlede-anlam": {
+            "subjectKey": "turkce",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ]
+          },
+          "islamiyet-oncesi-turk-tarihi": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "ilk-turk-devletlerinde-kultur": {
+            "subjectKey": "tarih",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ]
+          },
+          "temel-kavramlar": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000004",
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          },
+          "ulusal-guncel-olaylar": {
+            "subjectKey": "guncel",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": []
+          },
+          "belirsiz-konu": {
+            "subjectKey": null,
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": []
+          },
+          "hazir-degil-konu": {
+            "subjectKey": null,
+            "outcome": "NOT_READY",
+            "conceptIds": []
+          },
+          "eslesmemis-konu": {
+            "subjectKey": null,
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": []
+          },
+          "sayi-basamaklari": {
+            "subjectKey": "matematik",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000005"
+            ]
+          }
+        }
+      },
+      "expected": {
+        "states": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000004",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 7,
+            "nextReviewDate": "2026-12-01",
+            "lapseCount": 0
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000005",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "scheduleStatus": "ACTIVE",
+            "currentStep": 1,
+            "nextReviewDate": "2026-11-30",
+            "lapseCount": 0
+          }
+        ],
+        "audits": [
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000004",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          },
+          {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "conceptId": "c0000000-0000-4000-8000-000000000005",
+            "mergePolicyId": "sr-merge-v1-earliest-due-anchor",
+            "outcome": "ACTIVE",
+            "anchorReviewItemId": "a0000000-0000-4000-8000-000000000002",
+            "contributors": [
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000001",
+                "refType": "konu",
+                "disposition": "FOLDED",
+                "reason": null
+              },
+              {
+                "reviewItemId": "a0000000-0000-4000-8000-000000000002",
+                "refType": "konu",
+                "disposition": "ANCHOR",
+                "reason": null
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    }
+  ]
+}

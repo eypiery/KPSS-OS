@@ -1,0 +1,498 @@
+{
+  "contract": "learning.prep-concept-progress.v1",
+  "ruleId": "prep-concept-progress-v1",
+  "owner": "W7-D1 (WAVE7_EXECUTION_BRIEF §1 C37, §2 T2 item 5, T11, §4 W7-D1, D-W7-29)",
+  "implementations": [
+    "services/spring-platform/platform-learning/src/main/java/dev/kpssos/platform/learning/domain/progress/PrepConceptProgressRuleV1.java",
+    "packages/contracts/src/learning-prep-concept-progress.ts"
+  ],
+  "status": "RECORDED_DEFAULT: not a validated domain decision (C37). This golden is the sign-off fixture of NEEDS_HUMAN W7-HUM-PREP-CONCEPT-RULE-SIGNOFF; real-data concept-progress execution is blocked until it is signed off.",
+  "notes": [
+    "Synthetic ids only (c0000000-... concepts, 70000000-... curriculum topics; mixed_sign_id_order uses 0c/fc concepts and 07/f7 topics); not the KPSS mapping.",
+    "expected is either the rule result ({rows sorted by conceptId}) or {rejected: <code>}.",
+    "Both implementations must produce canonical JSON (keys sorted, compact) byte-identical to canonical JSON of expected."
+  ],
+  "cases": [
+    {
+      "id": "one_to_one_completed",
+      "description": "1:1, completed topic: the concept is completed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "isCompleted": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "isCompleted": true,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000001"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one_to_one_not_completed",
+      "description": "1:1, open topic: the concept is not completed (a real row).",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "isCompleted": false
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "isCompleted": false,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000001"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one_to_many_completed",
+      "description": "1:N: the completed topic's completion is replicated to each concept.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000003": [
+            "70000000-0000-4000-8000-000000000006"
+          ],
+          "c0000000-0000-4000-8000-000000000004": [
+            "70000000-0000-4000-8000-000000000006"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000006",
+            "isCompleted": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000003",
+            "isCompleted": true,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000006"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          },
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000004",
+            "isCompleted": true,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000006"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one_to_many_not_completed",
+      "description": "1:N: an open topic leaves every concept not completed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000003": [
+            "70000000-0000-4000-8000-000000000006"
+          ],
+          "c0000000-0000-4000-8000-000000000004": [
+            "70000000-0000-4000-8000-000000000006"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000006",
+            "isCompleted": false
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000003",
+            "isCompleted": false,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000006"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          },
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000004",
+            "isCompleted": false,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000006"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "many_to_one_all_completed",
+      "description": "N:1: every fan-in topic completed -> completed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000002": [
+            "70000000-0000-4000-8000-000000000002",
+            "70000000-0000-4000-8000-000000000003",
+            "70000000-0000-4000-8000-000000000004"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+            "isCompleted": true
+          },
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+            "isCompleted": true
+          },
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000004",
+            "isCompleted": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "isCompleted": true,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000002",
+              "70000000-0000-4000-8000-000000000003",
+              "70000000-0000-4000-8000-000000000004"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "many_to_one_one_not_completed",
+      "description": "N:1: one open fan-in topic -> not completed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000002": [
+            "70000000-0000-4000-8000-000000000002",
+            "70000000-0000-4000-8000-000000000003",
+            "70000000-0000-4000-8000-000000000004"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+            "isCompleted": true
+          },
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+            "isCompleted": false
+          },
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000004",
+            "isCompleted": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "isCompleted": false,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000002",
+              "70000000-0000-4000-8000-000000000003",
+              "70000000-0000-4000-8000-000000000004"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "many_to_one_untouched_topic",
+      "description": "N:1: a fan-in topic with no legacy row counts as not completed and is still listed in contributingTopicIds.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000002": [
+            "70000000-0000-4000-8000-000000000002",
+            "70000000-0000-4000-8000-000000000003",
+            "70000000-0000-4000-8000-000000000004"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+            "isCompleted": true
+          },
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+            "isCompleted": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "isCompleted": false,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000002",
+              "70000000-0000-4000-8000-000000000003",
+              "70000000-0000-4000-8000-000000000004"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no_touched_topic_absent",
+      "description": "A concept none of whose fan-in topics has a legacy row is absent; the touched concept keeps its row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ],
+          "c0000000-0000-4000-8000-000000000002": [
+            "70000000-0000-4000-8000-000000000002",
+            "70000000-0000-4000-8000-000000000003"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "isCompleted": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "isCompleted": true,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000001"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mixed_permuted_input",
+      "description": "C5 <- {T7, T8}, C6 <- {T8}, C1 <- {T1}; fan-in lists and topics given out of order: output sorted.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ],
+          "c0000000-0000-4000-8000-000000000005": [
+            "70000000-0000-4000-8000-000000000008",
+            "70000000-0000-4000-8000-000000000007"
+          ],
+          "c0000000-0000-4000-8000-000000000006": [
+            "70000000-0000-4000-8000-000000000008"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000008",
+            "isCompleted": true
+          },
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000007",
+            "isCompleted": true
+          },
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "isCompleted": false
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "isCompleted": false,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000001"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          },
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000005",
+            "isCompleted": true,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000007",
+              "70000000-0000-4000-8000-000000000008"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          },
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000006",
+            "isCompleted": true,
+            "contributingTopicIds": [
+              "70000000-0000-4000-8000-000000000008"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty",
+      "description": "No topic-level rows: no concept row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": []
+      },
+      "expected": {
+        "rows": []
+      }
+    },
+    {
+      "id": "mixed_sign_id_order",
+      "description": "Concept and topic ids on both sides of the signed-long boundary: rows and contributingTopicIds follow lowercase UUID text order (PostgreSQL uuid order, TS string order), never java.util.UUID.compareTo.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "fc000000-0000-4000-8000-000000000001": [
+            "f7000000-0000-4000-8000-000000000002"
+          ],
+          "0c000000-0000-4000-8000-000000000001": [
+            "f7000000-0000-4000-8000-000000000001",
+            "07000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "f7000000-0000-4000-8000-000000000001",
+            "isCompleted": true
+          },
+          {
+            "curriculumTopicId": "f7000000-0000-4000-8000-000000000002",
+            "isCompleted": false
+          },
+          {
+            "curriculumTopicId": "07000000-0000-4000-8000-000000000001",
+            "isCompleted": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "0c000000-0000-4000-8000-000000000001",
+            "isCompleted": true,
+            "contributingTopicIds": [
+              "07000000-0000-4000-8000-000000000001",
+              "f7000000-0000-4000-8000-000000000001"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          },
+          {
+            "conceptId": "fc000000-0000-4000-8000-000000000001",
+            "isCompleted": false,
+            "contributingTopicIds": [
+              "f7000000-0000-4000-8000-000000000002"
+            ],
+            "ruleId": "prep-concept-progress-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rejected_duplicate_topic",
+      "description": "preparation_progress is keyed by (preparation_id, curriculum_topic_id): a repeated topic fails closed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "isCompleted": true
+          },
+          {
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "isCompleted": false
+          }
+        ]
+      },
+      "expected": {
+        "rejected": "DUPLICATE_TOPIC"
+      }
+    },
+    {
+      "id": "rejected_empty_fan_in",
+      "description": "Every fan-in list is non-empty (T3).",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": []
+        },
+        "topics": []
+      },
+      "expected": {
+        "rejected": "INVALID_FAN_IN"
+      }
+    }
+  ]
+}

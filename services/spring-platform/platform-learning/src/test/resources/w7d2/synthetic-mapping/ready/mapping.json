@@ -1,0 +1,1553 @@
+{
+  "fixtureVersion": 1,
+  "catalogLabel": "w7-synthetic-fixture",
+  "mappingId": "f97c16cc-f36f-4ac9-8ede-9b694390e45d",
+  "curriculumVersion": "1.0",
+  "concepts": [
+    {
+      "conceptId": "00adf5cc-e28f-435d-bbe6-46c651735a9f",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/noktalama-isaretleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "01cddf06-851b-46cf-bf6a-1a9a3c1a2093",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/yas-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "01e65753-296f-4205-aaa6-02521c0d02ee",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyenin-iklimi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "035a48ac-fcbb-42af-bfc7-4ad0f27ec70c",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/yuzde-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "035bbec6-e940-4bac-bd4e-a043a6f99483",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/faiz-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "0825a1a5-1a2c-47c6-94de-527bee06cace",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/kumeler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "0912eb33-f2ce-411e-915c-8d8f40967d84",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/idare-hukuku",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "0c4e72ac-31be-412f-b0a3-a2a7db87b6ef",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/kati-cisimler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "0cc60d3f-ee45-46bb-bec2-467262f7b312",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/ucgenler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "0dde0a22-82b8-481d-99d4-6602d3d16e20",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/turkiye-selcuklu-beylikler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "1001c11e-dd65-4aac-aad0-8cefb69fa3d0",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/osmanli-duraklama",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "100fa074-eba3-47cc-86bb-d2b4879e6ccc",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/analitik-geometri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "11c2361f-e59a-4b41-8ab2-f11e0686d082",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/rasyonel-sayilar",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "14d890ff-4287-4b9c-9581-d2038ea10619",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/uslu-sayilar",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "1c315d17-e1c4-4995-bd52-83a82f9f6b09",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/mudanya-lozan",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "20152c29-9bff-4b5f-909b-3bd0743d627e",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept guncel/pair-1",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "2079c4f0-c72b-4382-a2bc-dca9ce2bc4d7",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/islamiyet-oncesi-turk-tarihi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "20948796-e9fe-4a51-873d-18612ebda461",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept guncel/pair-2",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "21724408-fbbf-4817-b13c-5f97ee023f0f",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/fiilimsiler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "22efa72b-838c-413a-af07-f506a5f4f23f",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/basit-esitsizlikler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "26c537a9-fcdc-4b43-b0cf-9a078756f6a7",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyede-yerlesme-goc",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "298f06a5-d82d-44a5-960a-eb68ac7c7933",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/kar-zarar-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "2a26cdf0-893e-499d-bcee-ec50dce3aab3",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/turk-anayasa-tarihi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "2bfacfbe-b46b-419e-b6ac-8d63b7964e2c",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/permutasyon-kombinasyon",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "304ef944-78bf-4d3b-ac2d-a35452ff635f",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/temel-kavramlar#2",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "30ce21ca-f047-4068-9a36-5826e36b2ba3",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/olasilik",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "320537b6-8f13-466c-a683-09154072cabd",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/koklu-sayilar",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "32f34a86-0e5f-4e6a-9018-1cdc4b1b4080",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/sozcukte-yapi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "3334b9e7-d8fd-4b10-a9cd-a3bc0b08ab22",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/birinci-tbmm",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "33f41a2d-2f14-4cf8-accf-063c29eb49d4",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/fonksiyonlar",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "399503ed-22f7-4b27-b6be-40d87bb1dfef",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/kurtulus-savasi-hazirlik",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "3c44e0b7-d28c-44ab-a32f-cad9afaf7f94",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/karisim-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "3d4a3d9d-ecd1-44d5-ac81-d2384ea34391",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/sozcuk-turleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "3d593f7f-13a7-4a74-b04e-7c4031c5c89e",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyenin-cografi-konumu",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "3d99f37c-6a8d-4a89-835c-2d8946e3520a",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/yurutme",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "3df475d4-c528-41b8-a5c2-6e5b21096fe2",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyede-tarim",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "44b4436a-5c8b-41b6-9834-b603914fb1c1",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/kesir-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "48c3d69d-ec98-4305-87f4-5e173eea5fbc",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/paragraf",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "494fa06d-4e05-4ff7-951e-92b699c9da06",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/n1-group",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "4994e1dd-4e92-43ef-9b22-3f37f0e2ffab",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/osmanli-yukselme",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "4c687e17-de2c-4490-8a83-7a364d496ada",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/ses-bilgisi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "5259a3d1-1fcc-4fb1-8cfe-197d8375346c",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/dortgenler-cokgenler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "5841b161-75c3-4fd4-accb-35a5f9392cce",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/sayi-basamaklari",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "595cf62d-c107-4379-95ef-00475f3dc792",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyenin-bitki-ortusu",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "5a7be6f3-d5b2-47bf-b913-031a8fb91cdf",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/osmanli-kurulus",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "5a7c3f72-e8fd-4b30-bf28-92d436a2bc9b",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/ilk-turk-islam-devletleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "5bfd85b0-fb62-4817-ae5c-250f15962e33",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/sayisal-mantik",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "61eab27e-7c5b-4e05-8dd4-1c3483c80e30",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/osmanli-gerileme",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "66c2e917-78f6-4ef4-9480-66f7dd984a2d",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/asal-carpanlar-faktoriyel",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "675e11e2-66b0-423e-b25a-5dbb587df592",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/temel-haklar-odevler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "692b4082-8417-4777-b80d-fa75bbdd8ef4",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/birinci-dunya-savasi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "6b0c55aa-4d55-478c-a932-572da2c36f06",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/fiiller",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "6b35de36-86f3-4dab-8075-8fbee13bfd3a",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/bolme-bolunebilme",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "6c052c73-0d8f-4718-8a55-7f0c9c64e4f6",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyenin-cografi-bolgeleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "6c067b96-bc46-4ad1-9f6b-6d7a68cc65d5",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/isci-havuz-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "70497738-b0f4-4f4e-a808-47f513d84655",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/yargi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "70bdc163-2210-4e97-b052-547668972409",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/temel-ilkeler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "739f578c-20c0-4c67-8497-ab1ebc8b4f76",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/cumlede-anlam",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "7518e122-da96-446c-93de-c47e5df4fcb1",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/osmanli-dagilma",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "78091fb2-4e80-4cb1-8c0d-c70379f8d13d",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/grafik-tablo-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "7a7b306d-d2d5-4716-a15f-6c9fc143aa49",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/ebob-ekok",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "84113dfb-8a5e-4616-a126-4a04429cf277",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/guncel-anayasa-degisiklikleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "86ac6f1c-2071-40d3-b36f-b0177d7cd967",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyede-sanayi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "88ea8e2e-a5c6-433e-9511-64f7b878175a",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/yazim-kurallari",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "8a54092e-dc62-4c0e-9ef7-1ba1fc02e89a",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/sozcukte-anlam#3",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "930acb55-9f9f-416b-ae0c-3a9ed8c613db",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/sozcukte-anlam",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "959a3169-9307-4690-8710-e99904026a6f",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/devlet-ve-hukumet-sistemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "974a37bc-31e8-41e1-93f4-c1502436d858",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyede-ticaret",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "9825ad6d-e783-494a-af82-53fd6f9d1eec",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/hukukun-temel-kavramlari",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "9f893520-5f87-49ac-b47b-d07d8770462c",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/inkilaplar",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "a0b0a888-a71a-43d6-ab16-3111bf24a527",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyede-ulasim",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "a354c93e-2cfb-481e-9df7-7e52df86f388",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/cumlenin-ogeleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "a4627d3d-c042-4efe-8df7-56da7f45675f",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/cember-daire",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "a4baff45-4ae3-47f8-8cfb-3eed5bddbe25",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/anayasa-hukuku-giris",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "a4d15108-3b0e-43d4-a8a9-461c8cc8a487",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyenin-su-kaynaklari",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "a83d6542-7499-4cb3-8c25-6ca308508c0a",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/osmanli-kultur-medeniyet",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "ae7b237e-8fec-4cc3-bae0-0d4e309baf70",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/n1-group",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "aea57f0f-b4af-4b8e-a415-fee79df7459c",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept vatandaslik/yasama",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "b5125343-7540-48e9-885d-60f51ea8a937",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/acilar",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "b6c23f0f-f886-46f9-8700-7761a4036704",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/anlatim-bozukluklari",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "b7dfeb96-64b1-4c49-a8cd-8108f30db7bf",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/islem-modulo",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "bf7bc9e8-dc89-4bf5-b14e-61c61aa4e02c",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/temel-kavramlar",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "c52dc039-bb8c-4418-ba25-e2675d3a45c0",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/ilk-turk-devletlerinde-kultur",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "c6ef1015-545c-4150-b82e-f17e848d8337",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/cumle-turleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "cf2a8e19-2e40-43df-b7ca-85e38bf99d78",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/oran-oranti",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "d08a4af0-8f8c-425b-947a-4db48841970e",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/sayi-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "d424ea47-34f0-4f2a-b221-ca5345337fe1",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/soz-obeklerinde-anlam",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "d6f3664c-ac18-4dba-88fb-c3d9a776c8f7",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyede-turizm",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "d7ee7352-2c26-47b5-bfc7-f55ad6b604be",
+      "keSubject": "vatandaslik",
+      "name": "Synthetic concept guncel/pair-3",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "dadc0640-0585-4bf0-9c34-963d3060200a",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/islam-tarihi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "db70853f-f2aa-45db-812e-9bdd917ec954",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyenin-yer-sekilleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "e06a1877-94b2-4a9f-ac6b-e08884e57bb0",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/mutlak-deger",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "e5ae2a64-a7f7-4552-a0b9-66cd96fc1fa4",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/denklem-cozme",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "e7e58337-4f86-4da2-bd58-d0134e8ce057",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/carpanlara-ayirma",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "e92feeb5-8996-457f-b3a1-61091fc6224b",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyede-nufus",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "edfa4aec-cf62-4c38-9f89-9928bc925ad1",
+      "keSubject": "cografya",
+      "name": "Synthetic concept cografya/turkiyede-topraklar",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "f06b311a-99ad-4342-b4d7-5386a0ec183d",
+      "keSubject": "matematik",
+      "name": "Synthetic concept matematik/hareket-problemleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "f2527ec0-cbfe-45c3-a632-8d4f8c8f7b5e",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/sozcukte-anlam#2",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "f7872031-5bd1-44e8-9df8-0fafa6f29855",
+      "keSubject": "turkce",
+      "name": "Synthetic concept turkce/anlatim-bicimleri",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "f80f848a-31a9-4c9b-ba87-aefb0fcffc9e",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/kurtulus-savasi-cepheler",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    },
+    {
+      "conceptId": "f9bdc2c3-e6ed-45b7-a03b-b89f9fe7004f",
+      "keSubject": "tarih",
+      "name": "Synthetic concept tarih/cagdas-turk-dunya-tarihi",
+      "lifecycleStatus": "published",
+      "redirectToConceptId": null
+    }
+  ],
+  "topics": [
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-hayvancilik",
+      "disposition": "mapped",
+      "conceptIds": [
+        "ae7b237e-8fec-4cc3-bae0-0d4e309baf70"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-madenler-enerji",
+      "disposition": "mapped",
+      "conceptIds": [
+        "ae7b237e-8fec-4cc3-bae0-0d4e309baf70"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-nufus",
+      "disposition": "mapped",
+      "conceptIds": [
+        "e92feeb5-8996-457f-b3a1-61091fc6224b"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-sanayi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "86ac6f1c-2071-40d3-b36f-b0177d7cd967"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-tarim",
+      "disposition": "mapped",
+      "conceptIds": [
+        "3df475d4-c528-41b8-a5c2-6e5b21096fe2"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-ticaret",
+      "disposition": "mapped",
+      "conceptIds": [
+        "974a37bc-31e8-41e1-93f4-c1502436d858"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-topraklar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "edfa4aec-cf62-4c38-9f89-9928bc925ad1"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-turizm",
+      "disposition": "mapped",
+      "conceptIds": [
+        "d6f3664c-ac18-4dba-88fb-c3d9a776c8f7"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-ulasim",
+      "disposition": "mapped",
+      "conceptIds": [
+        "a0b0a888-a71a-43d6-ab16-3111bf24a527"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyede-yerlesme-goc",
+      "disposition": "mapped",
+      "conceptIds": [
+        "26c537a9-fcdc-4b43-b0cf-9a078756f6a7"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyenin-bitki-ortusu",
+      "disposition": "mapped",
+      "conceptIds": [
+        "595cf62d-c107-4379-95ef-00475f3dc792"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyenin-cografi-bolgeleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "6c052c73-0d8f-4718-8a55-7f0c9c64e4f6"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyenin-cografi-konumu",
+      "disposition": "mapped",
+      "conceptIds": [
+        "3d593f7f-13a7-4a74-b04e-7c4031c5c89e"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyenin-iklimi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "01e65753-296f-4205-aaa6-02521c0d02ee"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyenin-su-kaynaklari",
+      "disposition": "mapped",
+      "conceptIds": [
+        "a4d15108-3b0e-43d4-a8a9-461c8cc8a487"
+      ]
+    },
+    {
+      "subjectKey": "cografya",
+      "topicKey": "turkiyenin-yer-sekilleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "db70853f-f2aa-45db-812e-9bdd917ec954"
+      ]
+    },
+    {
+      "subjectKey": "guncel",
+      "topicKey": "bilim-teknoloji-uzay",
+      "disposition": "mapped",
+      "conceptIds": [
+        "20152c29-9bff-4b5f-909b-3bd0743d627e"
+      ]
+    },
+    {
+      "subjectKey": "guncel",
+      "topicKey": "kultur-sanat-spor",
+      "disposition": "mapped",
+      "conceptIds": [
+        "20152c29-9bff-4b5f-909b-3bd0743d627e"
+      ]
+    },
+    {
+      "subjectKey": "guncel",
+      "topicKey": "kurum-ve-kuruluslar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "20948796-e9fe-4a51-873d-18612ebda461"
+      ]
+    },
+    {
+      "subjectKey": "guncel",
+      "topicKey": "onemli-gunler-mevzuat",
+      "disposition": "mapped",
+      "conceptIds": [
+        "20948796-e9fe-4a51-873d-18612ebda461"
+      ]
+    },
+    {
+      "subjectKey": "guncel",
+      "topicKey": "ulusal-guncel-olaylar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "d7ee7352-2c26-47b5-bfc7-f55ad6b604be"
+      ]
+    },
+    {
+      "subjectKey": "guncel",
+      "topicKey": "uluslararasi-guncel-olaylar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "d7ee7352-2c26-47b5-bfc7-f55ad6b604be"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "acilar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "b5125343-7540-48e9-885d-60f51ea8a937"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "analitik-geometri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "100fa074-eba3-47cc-86bb-d2b4879e6ccc"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "asal-carpanlar-faktoriyel",
+      "disposition": "mapped",
+      "conceptIds": [
+        "66c2e917-78f6-4ef4-9480-66f7dd984a2d"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "basit-esitsizlikler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "22efa72b-838c-413a-af07-f506a5f4f23f"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "bolme-bolunebilme",
+      "disposition": "mapped",
+      "conceptIds": [
+        "6b35de36-86f3-4dab-8075-8fbee13bfd3a"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "carpanlara-ayirma",
+      "disposition": "mapped",
+      "conceptIds": [
+        "e7e58337-4f86-4da2-bd58-d0134e8ce057"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "cember-daire",
+      "disposition": "mapped",
+      "conceptIds": [
+        "a4627d3d-c042-4efe-8df7-56da7f45675f"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "denklem-cozme",
+      "disposition": "mapped",
+      "conceptIds": [
+        "e5ae2a64-a7f7-4552-a0b9-66cd96fc1fa4"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "dortgenler-cokgenler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "5259a3d1-1fcc-4fb1-8cfe-197d8375346c"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "ebob-ekok",
+      "disposition": "mapped",
+      "conceptIds": [
+        "7a7b306d-d2d5-4716-a15f-6c9fc143aa49"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "faiz-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "035bbec6-e940-4bac-bd4e-a043a6f99483"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "fonksiyonlar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "33f41a2d-2f14-4cf8-accf-063c29eb49d4"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "grafik-tablo-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "78091fb2-4e80-4cb1-8c0d-c70379f8d13d"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "hareket-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "f06b311a-99ad-4342-b4d7-5386a0ec183d"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "isci-havuz-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "6c067b96-bc46-4ad1-9f6b-6d7a68cc65d5"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "islem-modulo",
+      "disposition": "mapped",
+      "conceptIds": [
+        "b7dfeb96-64b1-4c49-a8cd-8108f30db7bf"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "kar-zarar-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "298f06a5-d82d-44a5-960a-eb68ac7c7933"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "karisim-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "3c44e0b7-d28c-44ab-a32f-cad9afaf7f94"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "kati-cisimler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "0c4e72ac-31be-412f-b0a3-a2a7db87b6ef"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "kesir-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "44b4436a-5c8b-41b6-9834-b603914fb1c1"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "koklu-sayilar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "320537b6-8f13-466c-a683-09154072cabd"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "kumeler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "0825a1a5-1a2c-47c6-94de-527bee06cace"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "mutlak-deger",
+      "disposition": "mapped",
+      "conceptIds": [
+        "e06a1877-94b2-4a9f-ac6b-e08884e57bb0"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "olasilik",
+      "disposition": "mapped",
+      "conceptIds": [
+        "30ce21ca-f047-4068-9a36-5826e36b2ba3"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "oran-oranti",
+      "disposition": "mapped",
+      "conceptIds": [
+        "cf2a8e19-2e40-43df-b7ca-85e38bf99d78"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "permutasyon-kombinasyon",
+      "disposition": "mapped",
+      "conceptIds": [
+        "2bfacfbe-b46b-419e-b6ac-8d63b7964e2c"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "rasyonel-sayilar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "11c2361f-e59a-4b41-8ab2-f11e0686d082"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "sayi-basamaklari",
+      "disposition": "mapped",
+      "conceptIds": [
+        "304ef944-78bf-4d3b-ac2d-a35452ff635f",
+        "5841b161-75c3-4fd4-accb-35a5f9392cce"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "sayi-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "d08a4af0-8f8c-425b-947a-4db48841970e"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "sayisal-mantik",
+      "disposition": "mapped",
+      "conceptIds": [
+        "5bfd85b0-fb62-4817-ae5c-250f15962e33"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "temel-kavramlar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "304ef944-78bf-4d3b-ac2d-a35452ff635f",
+        "bf7bc9e8-dc89-4bf5-b14e-61c61aa4e02c"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "ucgenler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "0cc60d3f-ee45-46bb-bec2-467262f7b312"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "uslu-sayilar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "14d890ff-4287-4b9c-9581-d2038ea10619"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "yas-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "01cddf06-851b-46cf-bf6a-1a9a3c1a2093"
+      ]
+    },
+    {
+      "subjectKey": "matematik",
+      "topicKey": "yuzde-problemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "035a48ac-fcbb-42af-bfc7-4ad0f27ec70c"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "ataturk-donemi-dis-politika",
+      "disposition": "mapped",
+      "conceptIds": [
+        "494fa06d-4e05-4ff7-951e-92b699c9da06"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "ataturk-donemi-ic-politika",
+      "disposition": "mapped",
+      "conceptIds": [
+        "494fa06d-4e05-4ff7-951e-92b699c9da06"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "ataturk-ilkeleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "494fa06d-4e05-4ff7-951e-92b699c9da06"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "birinci-dunya-savasi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "692b4082-8417-4777-b80d-fa75bbdd8ef4"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "birinci-tbmm",
+      "disposition": "mapped",
+      "conceptIds": [
+        "3334b9e7-d8fd-4b10-a9cd-a3bc0b08ab22"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "cagdas-turk-dunya-tarihi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "f9bdc2c3-e6ed-45b7-a03b-b89f9fe7004f"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "ilk-turk-devletlerinde-kultur",
+      "disposition": "mapped",
+      "conceptIds": [
+        "c52dc039-bb8c-4418-ba25-e2675d3a45c0"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "ilk-turk-islam-devletleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "5a7c3f72-e8fd-4b30-bf28-92d436a2bc9b"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "inkilaplar",
+      "disposition": "mapped",
+      "conceptIds": [
+        "9f893520-5f87-49ac-b47b-d07d8770462c"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "islam-tarihi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "dadc0640-0585-4bf0-9c34-963d3060200a"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "islamiyet-oncesi-turk-tarihi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "2079c4f0-c72b-4382-a2bc-dca9ce2bc4d7"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "kurtulus-savasi-cepheler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "f80f848a-31a9-4c9b-ba87-aefb0fcffc9e"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "kurtulus-savasi-hazirlik",
+      "disposition": "mapped",
+      "conceptIds": [
+        "399503ed-22f7-4b27-b6be-40d87bb1dfef"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "mudanya-lozan",
+      "disposition": "mapped",
+      "conceptIds": [
+        "1c315d17-e1c4-4995-bd52-83a82f9f6b09"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "osmanli-dagilma",
+      "disposition": "mapped",
+      "conceptIds": [
+        "7518e122-da96-446c-93de-c47e5df4fcb1"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "osmanli-duraklama",
+      "disposition": "mapped",
+      "conceptIds": [
+        "1001c11e-dd65-4aac-aad0-8cefb69fa3d0"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "osmanli-gerileme",
+      "disposition": "mapped",
+      "conceptIds": [
+        "61eab27e-7c5b-4e05-8dd4-1c3483c80e30"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "osmanli-kultur-medeniyet",
+      "disposition": "mapped",
+      "conceptIds": [
+        "a83d6542-7499-4cb3-8c25-6ca308508c0a"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "osmanli-kurulus",
+      "disposition": "mapped",
+      "conceptIds": [
+        "5a7be6f3-d5b2-47bf-b913-031a8fb91cdf"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "osmanli-yukselme",
+      "disposition": "mapped",
+      "conceptIds": [
+        "4994e1dd-4e92-43ef-9b22-3f37f0e2ffab"
+      ]
+    },
+    {
+      "subjectKey": "tarih",
+      "topicKey": "turkiye-selcuklu-beylikler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "0dde0a22-82b8-481d-99d4-6602d3d16e20"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "anlatim-bicimleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "f7872031-5bd1-44e8-9df8-0fafa6f29855"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "anlatim-bozukluklari",
+      "disposition": "mapped",
+      "conceptIds": [
+        "b6c23f0f-f886-46f9-8700-7761a4036704"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "cumle-turleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "c6ef1015-545c-4150-b82e-f17e848d8337"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "cumlede-anlam",
+      "disposition": "mapped",
+      "conceptIds": [
+        "739f578c-20c0-4c67-8497-ab1ebc8b4f76"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "cumlenin-ogeleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "a354c93e-2cfb-481e-9df7-7e52df86f388"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "fiilimsiler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "21724408-fbbf-4817-b13c-5f97ee023f0f"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "fiiller",
+      "disposition": "mapped",
+      "conceptIds": [
+        "6b0c55aa-4d55-478c-a932-572da2c36f06"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "noktalama-isaretleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "00adf5cc-e28f-435d-bbe6-46c651735a9f"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "paragraf",
+      "disposition": "mapped",
+      "conceptIds": [
+        "48c3d69d-ec98-4305-87f4-5e173eea5fbc"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "ses-bilgisi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "4c687e17-de2c-4490-8a83-7a364d496ada"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "soz-obeklerinde-anlam",
+      "disposition": "mapped",
+      "conceptIds": [
+        "d424ea47-34f0-4f2a-b221-ca5345337fe1"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "sozcuk-turleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "3d4a3d9d-ecd1-44d5-ac81-d2384ea34391"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "sozcukte-anlam",
+      "disposition": "mapped",
+      "conceptIds": [
+        "8a54092e-dc62-4c0e-9ef7-1ba1fc02e89a",
+        "930acb55-9f9f-416b-ae0c-3a9ed8c613db",
+        "f2527ec0-cbfe-45c3-a632-8d4f8c8f7b5e"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "sozcukte-yapi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "32f34a86-0e5f-4e6a-9018-1cdc4b1b4080"
+      ]
+    },
+    {
+      "subjectKey": "turkce",
+      "topicKey": "yazim-kurallari",
+      "disposition": "mapped",
+      "conceptIds": [
+        "88ea8e2e-a5c6-433e-9511-64f7b878175a"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "anayasa-hukuku-giris",
+      "disposition": "mapped",
+      "conceptIds": [
+        "a4baff45-4ae3-47f8-8cfb-3eed5bddbe25"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "devlet-ve-hukumet-sistemleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "959a3169-9307-4690-8710-e99904026a6f"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "guncel-anayasa-degisiklikleri",
+      "disposition": "mapped",
+      "conceptIds": [
+        "84113dfb-8a5e-4616-a126-4a04429cf277"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "hukukun-temel-kavramlari",
+      "disposition": "mapped",
+      "conceptIds": [
+        "9825ad6d-e783-494a-af82-53fd6f9d1eec"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "idare-hukuku",
+      "disposition": "mapped",
+      "conceptIds": [
+        "0912eb33-f2ce-411e-915c-8d8f40967d84"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "temel-haklar-odevler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "675e11e2-66b0-423e-b25a-5dbb587df592"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "temel-ilkeler",
+      "disposition": "mapped",
+      "conceptIds": [
+        "70bdc163-2210-4e97-b052-547668972409"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "turk-anayasa-tarihi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "2a26cdf0-893e-499d-bcee-ec50dce3aab3"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "yargi",
+      "disposition": "mapped",
+      "conceptIds": [
+        "70497738-b0f4-4f4e-a808-47f513d84655"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "yasama",
+      "disposition": "mapped",
+      "conceptIds": [
+        "aea57f0f-b4af-4b8e-a415-fee79df7459c"
+      ]
+    },
+    {
+      "subjectKey": "vatandaslik",
+      "topicKey": "yurutme",
+      "disposition": "mapped",
+      "conceptIds": [
+        "3d99f37c-6a8d-4a89-835c-2d8946e3520a"
+      ]
+    }
+  ]
+}

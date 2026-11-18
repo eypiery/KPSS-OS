@@ -1,0 +1,1335 @@
+{
+  "contract": "learning.glk-baseline.v1",
+  "ruleId": "glk-baseline-v1",
+  "owner": "W7-D1 (WAVE7_EXECUTION_BRIEF §2 T2 item 3, T11, §4 W7-D1, D-W7-10)",
+  "implementations": [
+    "services/spring-platform/platform-learning/src/main/java/dev/kpssos/platform/learning/domain/glk/GlkBaselineRuleV1.java",
+    "packages/contracts/src/learning-glk-baseline.ts"
+  ],
+  "status": "RECORDED_DEFAULT: not a validated domain decision (C33). This golden is the sign-off fixture of NEEDS_HUMAN W7-HUM-GLK-RULE-SIGNOFF; real-data GLK execution is blocked until it is signed off.",
+  "notes": [
+    "Synthetic ids only (c0000000-... concepts, 70000000-... curriculum topics; mixed_sign_id_order uses 0c/fc concepts and 07/f7 topics); not the KPSS mapping.",
+    "expected is either the rule result ({rows sorted by conceptId, unmapped sorted by legacyTopicKey}) or {rejected: <code>}.",
+    "Both implementations must produce canonical JSON (keys sorted, compact) byte-identical to canonical JSON of expected."
+  ],
+  "cases": [
+    {
+      "id": "one_to_one_computed",
+      "description": "1:1, computed: the score carries; exactly one contributor with fanOut 1.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 73,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "masteryScore": 73,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sozcukte-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 73,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "one_to_one_uncomputed",
+      "description": "1:1, mastery_calculated_at NULL (score 0 means never computed): no row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 0,
+            "masteryComputed": false
+          }
+        ]
+      },
+      "expected": {
+        "rows": [],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "one_to_one_computed_zero",
+      "description": "1:1, computed 0: a real 0 row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 0,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "masteryScore": 0,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sozcukte-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 0,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "many_to_one_one_uncomputed",
+      "description": "N:1: mean of the computed contributors (80, 61 -> 70.5 -> 71 half-up); the uncomputed row is a contributor with computed=false; the untouched fan-in topic T4 is not a contributor.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000002": [
+            "70000000-0000-4000-8000-000000000002",
+            "70000000-0000-4000-8000-000000000003",
+            "70000000-0000-4000-8000-000000000004",
+            "70000000-0000-4000-8000-000000000005"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "cumlede-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": 80,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "paragrafta-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": 61,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "ses-bilgisi",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000005",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": 0,
+            "masteryComputed": false
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "masteryScore": 71,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "cumlede-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+                "computed": true,
+                "contributorMasteryScore": 80,
+                "fanOut": 1
+              },
+              {
+                "legacyTopicKey": "paragrafta-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+                "computed": true,
+                "contributorMasteryScore": 61,
+                "fanOut": 1
+              },
+              {
+                "legacyTopicKey": "ses-bilgisi",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000005",
+                "computed": false,
+                "contributorMasteryScore": null,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "many_to_one_round_down",
+      "description": "N:1: 33, 33, 34 -> 33.33 -> 33.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000002": [
+            "70000000-0000-4000-8000-000000000002",
+            "70000000-0000-4000-8000-000000000003",
+            "70000000-0000-4000-8000-000000000004"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "cumlede-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": 33,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "paragrafta-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": 33,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "ses-bilgisi",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000004",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": 34,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "masteryScore": 33,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "cumlede-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+                "computed": true,
+                "contributorMasteryScore": 33,
+                "fanOut": 1
+              },
+              {
+                "legacyTopicKey": "paragrafta-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+                "computed": true,
+                "contributorMasteryScore": 33,
+                "fanOut": 1
+              },
+              {
+                "legacyTopicKey": "ses-bilgisi",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000004",
+                "computed": true,
+                "contributorMasteryScore": 34,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "many_to_one_all_uncomputed",
+      "description": "N:1 with only uncomputed contributors: no row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000002": [
+            "70000000-0000-4000-8000-000000000002",
+            "70000000-0000-4000-8000-000000000003"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "cumlede-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": 0,
+            "masteryComputed": false
+          },
+          {
+            "legacyTopicKey": "paragrafta-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": 0,
+            "masteryComputed": false
+          }
+        ]
+      },
+      "expected": {
+        "rows": [],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "one_to_many",
+      "description": "1:N: the topic score is replicated to each concept; fanOut = 2 on both rows.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000003": [
+            "70000000-0000-4000-8000-000000000006"
+          ],
+          "c0000000-0000-4000-8000-000000000004": [
+            "70000000-0000-4000-8000-000000000006"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sayilar",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000006",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003",
+              "c0000000-0000-4000-8000-000000000004"
+            ],
+            "masteryScore": 55,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000003",
+            "masteryScore": 55,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sayilar",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000006",
+                "computed": true,
+                "contributorMasteryScore": 55,
+                "fanOut": 2
+              }
+            ]
+          },
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000004",
+            "masteryScore": 55,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sayilar",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000006",
+                "computed": true,
+                "contributorMasteryScore": 55,
+                "fanOut": 2
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "mixed_one_to_many_and_many_to_one",
+      "description": "C5 <- {T7, T8}, C6 <- {T8}: C5 = (90 + 40) / 2 = 65, C6 = 40; T8 has fanOut 2, T7 fanOut 1.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000005": [
+            "70000000-0000-4000-8000-000000000007",
+            "70000000-0000-4000-8000-000000000008"
+          ],
+          "c0000000-0000-4000-8000-000000000006": [
+            "70000000-0000-4000-8000-000000000008"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "ilk-cagda-anadolu",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000007",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000005"
+            ],
+            "masteryScore": 90,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "hitit",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000008",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000005",
+              "c0000000-0000-4000-8000-000000000006"
+            ],
+            "masteryScore": 40,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000005",
+            "masteryScore": 65,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "hitit",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000008",
+                "computed": true,
+                "contributorMasteryScore": 40,
+                "fanOut": 2
+              },
+              {
+                "legacyTopicKey": "ilk-cagda-anadolu",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000007",
+                "computed": true,
+                "contributorMasteryScore": 90,
+                "fanOut": 1
+              }
+            ]
+          },
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000006",
+            "masteryScore": 40,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "hitit",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000008",
+                "computed": true,
+                "contributorMasteryScore": 40,
+                "fanOut": 2
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "unmapped_needs_concept",
+      "description": "A legacy row resolving to NEEDS_CONCEPT is an unmapped topic, never a contributor; the mapped row still yields its 1:1 row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 64,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "topic-1",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000020",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": [],
+            "masteryScore": 50,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "masteryScore": 64,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sozcukte-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 64,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": [
+          {
+            "legacyTopicKey": "topic-1",
+            "outcome": "NEEDS_CONCEPT"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unmapped_unresolved_ambiguous",
+      "description": "A legacy row resolving to UNRESOLVED_AMBIGUOUS is an unmapped topic, never a contributor; the mapped row still yields its 1:1 row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 64,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "topic-2",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000021",
+            "outcome": "UNRESOLVED_AMBIGUOUS",
+            "conceptIds": [],
+            "masteryScore": 50,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "masteryScore": 64,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sozcukte-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 64,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": [
+          {
+            "legacyTopicKey": "topic-2",
+            "outcome": "UNRESOLVED_AMBIGUOUS"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unmapped_no_effective_mapping",
+      "description": "A legacy row resolving to NO_EFFECTIVE_MAPPING is an unmapped topic, never a contributor; the mapped row still yields its 1:1 row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 64,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "topic-3",
+            "curriculumTopicId": null,
+            "outcome": "NO_EFFECTIVE_MAPPING",
+            "conceptIds": [],
+            "masteryScore": 50,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "masteryScore": 64,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sozcukte-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 64,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": [
+          {
+            "legacyTopicKey": "topic-3",
+            "outcome": "NO_EFFECTIVE_MAPPING"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unmapped_topic_not_in_effective_mapping",
+      "description": "A legacy row resolving to TOPIC_NOT_IN_EFFECTIVE_MAPPING is an unmapped topic, never a contributor; the mapped row still yields its 1:1 row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 64,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "topic-4",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000023",
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING",
+            "conceptIds": [],
+            "masteryScore": 50,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "masteryScore": 64,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sozcukte-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 64,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": [
+          {
+            "legacyTopicKey": "topic-4",
+            "outcome": "TOPIC_NOT_IN_EFFECTIVE_MAPPING"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unmapped_unknown_topic_key",
+      "description": "A legacy row resolving to UNKNOWN_TOPIC_KEY is an unmapped topic, never a contributor; the mapped row still yields its 1:1 row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 64,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "no-such-topic",
+            "curriculumTopicId": null,
+            "outcome": "UNKNOWN_TOPIC_KEY",
+            "conceptIds": [],
+            "masteryScore": 50,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "masteryScore": 64,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sozcukte-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 64,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": [
+          {
+            "legacyTopicKey": "no-such-topic",
+            "outcome": "UNKNOWN_TOPIC_KEY"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unmapped_not_ready",
+      "description": "A legacy row resolving to NOT_READY is an unmapped topic, never a contributor; the mapped row still yields its 1:1 row.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 64,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "topic-6",
+            "curriculumTopicId": null,
+            "outcome": "NOT_READY",
+            "conceptIds": [],
+            "masteryScore": 50,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "masteryScore": 64,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "sozcukte-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 64,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": [
+          {
+            "legacyTopicKey": "topic-6",
+            "outcome": "NOT_READY"
+          }
+        ]
+      }
+    },
+    {
+      "id": "non_canonical_legacy_uuid_key",
+      "description": "A pre-normalisation row holding a Core topic UUID as its legacy key resolves (legacy_topic_id) to a curriculum topic of a 1:1 concept: exactly one contributor (fanOut 1), the score carried.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "3f2a9c4e-1b7d-4e8a-9c3f-5d6e7f8a9b0c",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 81,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000001",
+            "masteryScore": 81,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "3f2a9c4e-1b7d-4e8a-9c3f-5d6e7f8a9b0c",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 81,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "off_check_negative_scores",
+      "description": "T22 b: a pre-CHECK table can hold any SMALLINT; -3 and 0 -> -1.5 -> -1 (Math.round semantics: floor(mean + 1/2)).",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000002": [
+            "70000000-0000-4000-8000-000000000002",
+            "70000000-0000-4000-8000-000000000003"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "cumlede-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": -3,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "paragrafta-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000002"
+            ],
+            "masteryScore": 0,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "c0000000-0000-4000-8000-000000000002",
+            "masteryScore": -1,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "cumlede-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000002",
+                "computed": true,
+                "contributorMasteryScore": -3,
+                "fanOut": 1
+              },
+              {
+                "legacyTopicKey": "paragrafta-anlam",
+                "curriculumTopicId": "70000000-0000-4000-8000-000000000003",
+                "computed": true,
+                "contributorMasteryScore": 0,
+                "fanOut": 1
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "empty",
+      "description": "No legacy rows: no row, no unmapped topic.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": []
+      },
+      "expected": {
+        "rows": [],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "mixed_sign_id_order",
+      "description": "Concept and topic ids on both sides of the signed-long boundary (first hex digit < 8 and >= 8): rows follow lowercase UUID text order (PostgreSQL uuid order, TS string order), never java.util.UUID.compareTo; a 1:N topic shared by both concepts declares its concept ids out of order.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "fc000000-0000-4000-8000-000000000001": [
+            "f7000000-0000-4000-8000-000000000002"
+          ],
+          "0c000000-0000-4000-8000-000000000001": [
+            "f7000000-0000-4000-8000-000000000001",
+            "f7000000-0000-4000-8000-000000000002",
+            "07000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "c-key",
+            "curriculumTopicId": "f7000000-0000-4000-8000-000000000002",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "fc000000-0000-4000-8000-000000000001",
+              "0c000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 90,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "b-key",
+            "curriculumTopicId": "f7000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "0c000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 61,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "a-key",
+            "curriculumTopicId": "07000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "0c000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 40,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "conceptId": "0c000000-0000-4000-8000-000000000001",
+            "masteryScore": 64,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "a-key",
+                "curriculumTopicId": "07000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 40,
+                "fanOut": 1
+              },
+              {
+                "legacyTopicKey": "b-key",
+                "curriculumTopicId": "f7000000-0000-4000-8000-000000000001",
+                "computed": true,
+                "contributorMasteryScore": 61,
+                "fanOut": 1
+              },
+              {
+                "legacyTopicKey": "c-key",
+                "curriculumTopicId": "f7000000-0000-4000-8000-000000000002",
+                "computed": true,
+                "contributorMasteryScore": 90,
+                "fanOut": 2
+              }
+            ]
+          },
+          {
+            "conceptId": "fc000000-0000-4000-8000-000000000001",
+            "masteryScore": 90,
+            "origin": "MIGRATION_BASELINE",
+            "provenance": "imported_aggregate",
+            "confidence": "migration_estimate",
+            "ruleId": "glk-baseline-v1",
+            "mappingId": "a1000000-0000-4000-8000-000000000001",
+            "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+            "contributors": [
+              {
+                "legacyTopicKey": "c-key",
+                "curriculumTopicId": "f7000000-0000-4000-8000-000000000002",
+                "computed": true,
+                "contributorMasteryScore": 90,
+                "fanOut": 2
+              }
+            ]
+          }
+        ],
+        "unmapped": []
+      }
+    },
+    {
+      "id": "rejected_duplicate_topic_key",
+      "description": "user_topic_progress is UNIQUE (user_id, topic_id): a repeated legacy key fails closed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 10,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 20,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rejected": "DUPLICATE_TOPIC_KEY"
+      }
+    },
+    {
+      "id": "rejected_concept_ids_disagree",
+      "description": "A MAPPED resolution naming a concept set other than the fan-in's fails closed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000003": [
+            "70000000-0000-4000-8000-000000000006"
+          ],
+          "c0000000-0000-4000-8000-000000000004": [
+            "70000000-0000-4000-8000-000000000006"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sayilar",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000006",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000003"
+            ],
+            "masteryScore": 55,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rejected": "CONCEPT_IDS_DISAGREE_WITH_FAN_IN"
+      }
+    },
+    {
+      "id": "rejected_mapped_topic_not_in_fan_in",
+      "description": "A MAPPED resolution whose curriculum topic no fan-in list holds fails closed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sayilar",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000006",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 55,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rejected": "MAPPED_TOPIC_NOT_IN_FAN_IN"
+      }
+    },
+    {
+      "id": "rejected_unmapped_topic_in_fan_in",
+      "description": "A NEEDS_CONCEPT resolution for a topic the fan-in maps fails closed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "NEEDS_CONCEPT",
+            "conceptIds": [],
+            "masteryScore": 10,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rejected": "UNMAPPED_TOPIC_IN_FAN_IN"
+      }
+    },
+    {
+      "id": "rejected_mastery_score_out_of_range",
+      "description": "mastery_score is a SMALLINT: 32768 fails closed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 32768,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rejected": "MASTERY_SCORE_OUT_OF_RANGE"
+      }
+    },
+    {
+      "id": "rejected_empty_fan_in",
+      "description": "Every fan-in list is non-empty (T3).",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": []
+        },
+        "topics": []
+      },
+      "expected": {
+        "rejected": "INVALID_FAN_IN"
+      }
+    },
+    {
+      "id": "rejected_duplicate_curriculum_topic",
+      "description": "A canonical-key row and a pre-normalisation Core-UUID row resolve to the same curriculum topic: the rule emits one contributor per fan-in topic and defines no value rule for collapsing two legacy rows, so it fails closed.",
+      "input": {
+        "mappingId": "a1000000-0000-4000-8000-000000000001",
+        "curriculumVersionId": "b1000000-0000-4000-8000-000000000001",
+        "fanIn": {
+          "c0000000-0000-4000-8000-000000000001": [
+            "70000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "topics": [
+          {
+            "legacyTopicKey": "sozcukte-anlam",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 70,
+            "masteryComputed": true
+          },
+          {
+            "legacyTopicKey": "3f2a9c4e-1b7d-4e8a-9c3f-5d6e7f8a9b0c",
+            "curriculumTopicId": "70000000-0000-4000-8000-000000000001",
+            "outcome": "MAPPED",
+            "conceptIds": [
+              "c0000000-0000-4000-8000-000000000001"
+            ],
+            "masteryScore": 81,
+            "masteryComputed": true
+          }
+        ]
+      },
+      "expected": {
+        "rejected": "DUPLICATE_CURRICULUM_TOPIC"
+      }
+    }
+  ]
+}
