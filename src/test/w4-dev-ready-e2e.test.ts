@@ -319,6 +319,9 @@ async function drain(name: string, once: () => Promise<RelayResult>): Promise<nu
 /** Every owner's EXISTING relay, each with its own backbone adapter over the ONE shared backbone database. */
 async function relayAll(): Promise<number> {
   const opts = { batchSize: 200 };
+  // W7-P isolation (W4-A precedent): progress writes also commit `learner_learning_facts` rows (the Learning facts,
+  // pinned in progress-api `learning-fact-producer.test.ts`); this file pins the read-api source relay counts only.
+  await progressDb.sql`DELETE FROM domain_outbox WHERE aggregate_type = 'learner_learning_facts'`;
   return (
     (await drain("progress", () => progressRelayDrainOnce(progressDb.sql, new ProgressBackbone(backboneDb.sql), opts))) +
     (await drain("planner", () => plannerRelayDrainOnce(plannerDb.sql, new PlannerBackbone(backboneDb.sql), opts))) +

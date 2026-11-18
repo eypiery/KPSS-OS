@@ -133,11 +133,13 @@ beforeAll(async () => {
   // M9.3 tests pin the relay / transport / consumer mechanics of the accepted
   // `study.session.completed` v2 pipeline, ONE occurrence row per create, so their
   // producer isolates that occurrence event. The changed event, its relay path and the
-  // fence are pinned in `study-session-source-contract.test.ts`.
+  // fence are pinned in `study-session-source-contract.test.ts`. W7-P: a create also writes a
+  // `study.session.state.changed` v1 Learning fact (`learner_learning_facts` stream); it is isolated the same way
+  // (pinned in `learning-fact-producer.test.ts`).
   const createWithChangedEventIsolated = repos.studySessions.createStudySession.bind(repos.studySessions);
   repos.studySessions.createStudySession = async (...args) => {
     const res = await createWithChangedEventIsolated(...args);
-    await dbInstance.sql`DELETE FROM domain_outbox WHERE event_type = 'study.session.changed'`;
+    await dbInstance.sql`DELETE FROM domain_outbox WHERE event_type = 'study.session.changed' OR aggregate_type = 'learner_learning_facts'`;
     return res;
   };
   realBackbone = new PostgresEventBackbone(backboneInstance.sql);

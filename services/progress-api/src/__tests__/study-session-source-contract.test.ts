@@ -426,7 +426,7 @@ describe("W4-A — create", () => {
     const res = await repos.studySessions.createStudySession(u, input());
     const sid = res.summary.id;
 
-    const rows = await db.sql`SELECT event_type, aggregate_type, aggregate_id, contract_version, envelope FROM domain_outbox WHERE aggregate_id = ${u} OR aggregate_id = ${sid}`;
+    const rows = await db.sql`SELECT event_type, aggregate_type, aggregate_id, contract_version, envelope FROM domain_outbox WHERE (aggregate_id = ${u} OR aggregate_id = ${sid}) AND event_type IN ('study.session.completed', 'study.session.changed')`;
     expect(rows).toHaveLength(2);
     const completed = rows.find((r) => String(r.event_type) === "study.session.completed")!;
     const changed = rows.find((r) => String(r.event_type) === "study.session.changed")!;
@@ -974,8 +974,13 @@ describe("W4-A — relay allow-list fence (SOURCE_CONTRACTS)", () => {
     // Evolved by exact entry: W4-N adds exactly `review.item.changed` (proven in review-item-source-relay.test.ts).
     expect(SOURCE_CONTRACTS.map((c) => c.eventType).sort()).toEqual([
       "review.item.changed",
+      "sr.item.state.changed",
+      "sr.review.recorded",
       "study.session.changed",
       "study.session.completed",
+      "study.session.state.changed",
+      "topic.progress.changed",
+      "wrong.answer.changed",
     ]);
     const changed = SOURCE_CONTRACTS.find((c) => c.eventType === "study.session.changed")!;
     expect(changed.isApprovedVersion("1.0.0")).toBe(true);
@@ -994,7 +999,7 @@ describe("W4-A — relay allow-list fence (SOURCE_CONTRACTS)", () => {
   it("the fence accepts the exact registered events a create produced (changed v1 AND completed v2)", async () => {
     const u = learner();
     await repos.studySessions.createStudySession(u, input());
-    const rows = await claimedRows(u);
+    const rows = (await claimedRows(u)).filter((r) => r.eventType === "study.session.changed" || r.eventType === "study.session.completed");
     expect(rows.map((r) => r.eventType).sort()).toEqual(["study.session.changed", "study.session.completed"]);
     for (const row of rows) expect(checkProgressSourceRow(row), row.eventType).toEqual({ ok: true });
   });

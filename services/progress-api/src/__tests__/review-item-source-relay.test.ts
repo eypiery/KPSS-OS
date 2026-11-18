@@ -129,12 +129,12 @@ describe("W4-N relay — the allow-list entry for review.item.changed v1", () =>
     `;
 
     const result = await relayDrainOnce(db.sql, new PostgresEventBackbone(backbone.sql));
-    expect(result.published).toBe(3);
+    expect(result.published).toBe(5);
     const published = await backbone.sql`
       SELECT event_type, aggregate_type, envelope->>'aggregateVersion' AS aggregate_version FROM event_backbone.messages
       WHERE aggregate_id = ${u} OR envelope->'payload'->>'userId' = ${u}
     `;
-    expect(published.map((r) => String(r.event_type)).sort()).toEqual(["review.item.changed", "study.session.changed", "study.session.completed"]);
+    expect(published.map((r) => String(r.event_type)).sort()).toEqual(["review.item.changed", "sr.item.state.changed", "study.session.changed", "study.session.completed", "study.session.state.changed"]);
     const review = published.find((r) => String(r.event_type) === "review.item.changed")!;
     expect(String(review.aggregate_type)).toBe("learner_review_items");
     expect(Number(review.aggregate_version)).toBe(1);

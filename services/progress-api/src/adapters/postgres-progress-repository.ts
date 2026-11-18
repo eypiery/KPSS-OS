@@ -110,6 +110,43 @@ import {
   createReviewItemOwnershipConflictError,
   createWrongAnswerOwnershipConflictError,
 } from "../domain/review-item-import.js";
+// W7-P — the five Learning producer facts on the per-learner `learner_learning_facts` stream (WAVE7 T4, T19, T20, T22).
+import { lockLearningFactStream, lockLearningFactStreams } from "../events/learning-fact-stream.js";
+import {
+  emitLearningFacts,
+  emitLearningRemovalsByOwner,
+  orderReplacementFacts,
+  readTopicProgressRows,
+  srItemRemovals,
+  srItemStateFacts,
+  srReviewRecordedFacts,
+  srReviewRemovals,
+  studySessionStateFacts,
+  studySessionTombstone,
+  topicProgressStateFact,
+  topicProgressStateFacts,
+  topicProgressTombstone,
+  wrongAnswerStateFacts,
+  wrongAnswerTombstone,
+  type KeyedLearningFactDraft,
+  type RemovedSrReviewRow,
+} from "../events/learning-fact-emitter.js";
+import type { LearningBaselineTopicProgress } from "../domain/learning-legacy-values.js";
+
+/**
+ * W7-P (D-W7-14) — the nightly cron emits `topic.progress.changed` only when the row is new, or `isCompleted`,
+ * `masteryScore` or `masteryComponents` change, or `masteryCalculatedAt` goes null → non-null. Its unconditional
+ * `mastery_input_version` bump and the new `mastery_calculated_at` value are outside the canonical mirror form (T19).
+ */
+function cronMasteryChanged(before: LearningBaselineTopicProgress | undefined, after: LearningBaselineTopicProgress): boolean {
+  if (before === undefined) return true;
+  return (
+    before.isCompleted !== after.isCompleted ||
+    before.masteryScore !== after.masteryScore ||
+    before.masteryComponentsText !== after.masteryComponentsText ||
+    (before.masteryCalculatedAt === null && after.masteryCalculatedAt !== null)
+  );
+}
 
 
 function parseMasteryComponents(val: unknown): MasteryComponentsDto | null {
@@ -254,6 +291,8 @@ export class PostgresProgressRepository
     return this.sql.begin(async (tx) => {
       // W4-N LOCK ORDER: the learner's review-item stream row FIRST (it also serializes the existence check below).
       await lockReviewItemStream(tx, userId);
+      // W7-P LOCK ORDER (T4): then the learner's learning-fact stream row (upsert-then-lock), before any table row.
+      await lockLearningFactStream(tx, userId);
 
       const rows = await tx`
         INSERT INTO user_topic_progress (
@@ -268,6 +307,14 @@ export class PostgresProgressRepository
           updated_at = NOW()
         RETURNING *
       `;
+      // W7-P — the topic row's full state (`cause = topic_completed`), before the konu item's own fact below.
+      await emitLearningFacts(
+        tx,
+        userId,
+        (await topicProgressStateFacts(tx, userId, [topicId], "topic_completed")).map((d) => d.draft),
+        eventContext,
+        occurredAt,
+      );
 
       // Check if active SR item exists for this topic
       const existingSr = await tx`
@@ -300,22 +347,39 @@ export class PostgresProgressRepository
 
   async updateMastery(userId: string, topicId: string, score: number, components?: MasteryComponentsDto): Promise<void> {
     const boundedScore = Math.min(100, Math.max(0, score));
-    const compJson = components ? JSON.stringify(components) : null;
+    const occurredAt = new Date().toISOString();
+    // No inbound lineage reaches this interface method: a genuine new root operation (never the aggregate id).
+    const eventContext = createRootStudySessionEventContext();
 
-    await this.sql`
-      INSERT INTO user_topic_progress (
-        user_id, topic_id, is_completed, mastery_score, mastery_components, mastery_calculated_at, mastery_input_version, updated_at
-      ) VALUES (
-        ${userId}::uuid, ${topicId}, FALSE, ${boundedScore}, ${compJson}::jsonb, NOW(), 1, NOW()
-      )
-      ON CONFLICT (user_id, topic_id)
-      DO UPDATE SET
-        mastery_score = ${boundedScore},
-        mastery_components = ${compJson}::jsonb,
-        mastery_calculated_at = NOW(),
-        mastery_input_version = user_topic_progress.mastery_input_version + 1,
-        updated_at = NOW()
-    `;
+    // W7-P — the row and its `topic.progress.changed` fact (`cause = mastery_updated`) commit in ONE transaction.
+    await this.sql.begin(async (tx) => {
+      // W7-P LOCK ORDER (T4): no other stream on this path, so the learning-fact stream row FIRST.
+      await lockLearningFactStream(tx, userId);
+      // SW4: bound with `tx.json` (ONE encoding), never `${JSON.stringify(x)}::jsonb`, which postgres.js encodes a
+      // second time on real PostgreSQL and stores as a jsonb STRING scalar (the embedded PGlite adapter did not).
+      const compJson = components ? tx.json(components as never) : null;
+      await tx`
+        INSERT INTO user_topic_progress (
+          user_id, topic_id, is_completed, mastery_score, mastery_components, mastery_calculated_at, mastery_input_version, updated_at
+        ) VALUES (
+          ${userId}::uuid, ${topicId}, FALSE, ${boundedScore}, ${compJson}::jsonb, NOW(), 1, NOW()
+        )
+        ON CONFLICT (user_id, topic_id)
+        DO UPDATE SET
+          mastery_score = ${boundedScore},
+          mastery_components = ${compJson}::jsonb,
+          mastery_calculated_at = NOW(),
+          mastery_input_version = user_topic_progress.mastery_input_version + 1,
+          updated_at = NOW()
+      `;
+      await emitLearningFacts(
+        tx,
+        userId,
+        (await topicProgressStateFacts(tx, userId, [topicId], "mastery_updated")).map((d) => d.draft),
+        eventContext,
+        occurredAt,
+      );
+    });
   }
 
   async getUserOverview(userId: string): Promise<UserProgressOverviewDto> {
@@ -415,6 +479,8 @@ export class PostgresProgressRepository
     return this.sql.begin(async (tx) => {
       // W4-N LOCK ORDER: the learner's review-item stream row FIRST.
       await lockReviewItemStream(tx, userId);
+      // W7-P LOCK ORDER (T4): then the learner's learning-fact stream row, before any table row.
+      await lockLearningFactStream(tx, userId);
 
       const rows = await tx`
         INSERT INTO wrong_answers (
@@ -430,6 +496,8 @@ export class PostgresProgressRepository
       `;
 
       const id = String(rows[0].id);
+      // W7-P — the wrong answer's full state (free text as digests), before its yanlis item's own fact below.
+      await emitLearningFacts(tx, userId, (await wrongAnswerStateFacts(tx, { ids: [id] })).map((d) => d.draft), eventContext, occurredAt);
 
       // Auto-create active SR item for wrong answer
       const today = new Date().toISOString().slice(0, 10);
@@ -448,34 +516,52 @@ export class PostgresProgressRepository
   }
 
   async setPhotoPath(userId: string, id: string, photoPath: string | null): Promise<boolean> {
-    const rows = await this.sql`
-      UPDATE wrong_answers SET photo_path = ${photoPath}, updated_at = NOW()
-      WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
-      RETURNING id
-    `;
-    return rows.length > 0;
+    const occurredAt = new Date().toISOString();
+    const eventContext = createRootStudySessionEventContext();
+    // W7-P — the photo pointer change (`hasPhoto`, `updatedAt`) and its `wrong.answer.changed` fact commit together.
+    return this.sql.begin(async (tx) => {
+      // W7-P LOCK ORDER (T4): no other stream on this path, so the learning-fact stream row FIRST.
+      await lockLearningFactStream(tx, userId);
+      const rows = await tx`
+        UPDATE wrong_answers SET photo_path = ${photoPath}, updated_at = NOW()
+        WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+        RETURNING id
+      `;
+      if (rows.length === 0) return false;
+      await emitLearningFacts(tx, userId, (await wrongAnswerStateFacts(tx, { ids: [String(rows[0].id)] })).map((d) => d.draft), eventContext, occurredAt);
+      return true;
+    });
   }
 
   async updateWrongAnswer(userId: string, input: UpdateWrongAnswerRequest): Promise<void> {
     const tagsArray = input.tags ?? [];
+    const occurredAt = new Date().toISOString();
+    const eventContext = createRootStudySessionEventContext();
 
-    const rows = await this.sql`
-      UPDATE wrong_answers SET
-        subject_id = ${input.subjectId},
-        topic_id = ${input.topicId},
-        source = ${input.source ?? null},
-        difficulty = ${input.difficulty ?? "orta"},
-        mistake_reason = ${input.mistakeReason},
-        correct_reasoning = ${input.correctReasoning},
-        tags = ${tagsArray},
-        updated_at = NOW()
-      WHERE id = ${input.id}::uuid AND user_id = ${userId}::uuid
-      RETURNING id
-    `;
+    // W7-P — the edit (incl. a re-topic, C10) and its `wrong.answer.changed` fact commit in ONE transaction; a missing
+    // target throws inside it, so no sequence is consumed.
+    await this.sql.begin(async (tx) => {
+      // W7-P LOCK ORDER (T4): no other stream on this path, so the learning-fact stream row FIRST.
+      await lockLearningFactStream(tx, userId);
+      const rows = await tx`
+        UPDATE wrong_answers SET
+          subject_id = ${input.subjectId},
+          topic_id = ${input.topicId},
+          source = ${input.source ?? null},
+          difficulty = ${input.difficulty ?? "orta"},
+          mistake_reason = ${input.mistakeReason},
+          correct_reasoning = ${input.correctReasoning},
+          tags = ${tagsArray},
+          updated_at = NOW()
+        WHERE id = ${input.id}::uuid AND user_id = ${userId}::uuid
+        RETURNING id
+      `;
 
-    if (rows.length === 0) {
-      throw createNotFoundError("Kayıt bulunamadı.");
-    }
+      if (rows.length === 0) {
+        throw createNotFoundError("Kayıt bulunamadı.");
+      }
+      await emitLearningFacts(tx, userId, (await wrongAnswerStateFacts(tx, { ids: [String(rows[0].id)] })).map((d) => d.draft), eventContext, occurredAt);
+    });
   }
 
   async deleteWrongAnswer(userId: string, id: string, options?: ReviewItemMutationOptions): Promise<void> {
@@ -500,6 +586,18 @@ export class PostgresProgressRepository
         ...knownOwners,
         ...linkedOwners.map((r) => String(r.user_id)),
       ]);
+      // W7-P LOCK ORDER (T4): after every W4-N lock and before any row lock, the learning-fact stream rows of every
+      // learner this cascade can reach — the review-item owners above plus the owners of the linked items' reviews
+      // (a plain read, no lock; re-checked under the row locks below) — upsert-then-lock, ascending.
+      const linkedReviewOwners = await tx<{ user_id: string }[]>`
+        SELECT DISTINCT r.user_id FROM sr_reviews r
+        JOIN sr_items s ON s.id = r.sr_item_id
+        WHERE s.wrong_answer_id = ${id}::uuid
+      `;
+      const lockedLearningStreams = await lockLearningFactStreams(tx, [
+        ...lockedStreams,
+        ...linkedReviewOwners.map((r) => String(r.user_id)),
+      ]);
 
       // Locking the wrong answer blocks any concurrent new link to it (an FK check takes KEY SHARE on it), so the
       // removal below is the complete set the cascade would remove.
@@ -519,6 +617,18 @@ export class PostgresProgressRepository
       `;
       assertReviewItemOwnersLocked(lockedStreams, ownersNow.map((r) => String(r.user_id)));
 
+      // W7-P — the reviews the item cascade would remove, removed explicitly so their `removed` facts come from the
+      // removing statement. The linked items are row-locked first (FOR UPDATE conflicts with the KEY SHARE an FK
+      // insert of a new review takes), so the set is complete; an owner whose learning-fact stream was not locked up
+      // front aborts the attempt and it is retried with the larger set.
+      await tx`SELECT id FROM sr_items WHERE wrong_answer_id = ${id}::uuid ORDER BY id FOR UPDATE`;
+      const removedReviews = await tx<RemovedSrReviewRow[]>`
+        DELETE FROM sr_reviews
+        WHERE sr_item_id IN (SELECT id FROM sr_items WHERE wrong_answer_id = ${id}::uuid)
+        RETURNING id, user_id, sr_item_id
+      `;
+      assertReviewItemOwnersLocked(lockedLearningStreams, removedReviews.map((r) => String(r.user_id)));
+
       // The tombstone set comes from the statement that removed the rows (lessons h / i). It includes items of
       // ANOTHER learner linked to this wrong answer (legacy / out-of-band cross-learner links — no runtime path
       // creates one, §6 D1) — the cascade would remove those too.
@@ -529,9 +639,10 @@ export class PostgresProgressRepository
       `;
       assertReviewItemOwnersLocked(lockedStreams, removed.map((r) => String(r.user_id)));
 
-      await tx`
+      const removedWrongAnswers = await tx<{ id: string }[]>`
         DELETE FROM wrong_answers
         WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+        RETURNING id
       `;
 
       const caller = userId.toLowerCase();
@@ -542,6 +653,18 @@ export class PostgresProgressRepository
         occurredAt,
       });
       await emitForeignReviewItemTombstones(tx, userId, removed, eventContext, occurredAt);
+      // W7-P — the wrong-answer tombstone, one `sr.item.state.changed deleted` per cascaded item and one
+      // `sr.review.recorded removed` per cascaded review, each on its owner's learning-fact stream (dependents first).
+      await emitLearningRemovalsByOwner(
+        tx,
+        [
+          ...srReviewRemovals(removedReviews),
+          ...srItemRemovals(removed),
+          ...removedWrongAnswers.map((r) => wrongAnswerTombstone(userId, String(r.id))),
+        ],
+        eventContext,
+        occurredAt,
+      );
       // W4-R — only the CALLER's own tombstones are its causal position (a foreign owner's stream is not this
       // session's); a wrong answer without linked items emits nothing and reports nothing. Recorded after every
       // emission step of the attempt, so a retried attempt records the committed attempt's position.
@@ -591,6 +714,8 @@ export class PostgresProgressRepository
     return this.sql.begin(async (tx) => {
       // W4-N LOCK ORDER: the learner's review-item stream row FIRST.
       await lockReviewItemStream(tx, userId);
+      // W7-P LOCK ORDER (T4): then the learner's learning-fact stream row, before any table row.
+      await lockLearningFactStream(tx, userId);
       return this.createSrItemInTransaction(tx, userId, input, eventContext, occurredAt);
     });
   }
@@ -600,6 +725,8 @@ export class PostgresProgressRepository
    * setTopicCompleted, createWrongAnswer). The caller has already locked the learner's review-item stream row.
    * W4-R: `causal` (setTopicCompleted, createWrongAnswer) receives the emitted event's position — always the caller's
    * own stream, since the item is inserted for `userId`.
+   * W7-P: the caller has also locked the learner's learning-fact stream row; the item's full row state
+   * (`sr.item.state.changed`) is emitted here too.
    */
   private async createSrItemInTransaction(
     tx: postgres.TransactionSql,
@@ -629,6 +756,7 @@ export class PostgresProgressRepository
       occurredAt,
     });
     causal?.recordEvents(REVIEW_ITEMS_CAUSAL_STREAM, events);
+    await emitLearningFacts(tx, userId, (await srItemStateFacts(tx, { ids: [String(rows[0].id)] })).map((d) => d.draft), eventContext, occurredAt);
 
     return mapSrItemRow(rows[0]);
   }
@@ -645,9 +773,24 @@ export class PostgresProgressRepository
 
     // W4-N — the review history row, the SR item transition, the wrong-answer counter and the item's
     // `review.item.changed` event commit in ONE transaction; the item is read under its row lock.
-    return this.sql.begin(async (tx) => {
+    // W7-P — plus the item's, the review's and (when touched) the wrong answer's learning facts. A wrong answer linked
+    // to the item may belong to ANOTHER learner (a legacy cross-learner link): its fact goes to that learner's stream,
+    // locked up front; an owner learned only under the row lock retries the whole transaction (T4).
+    return withReviewItemOwnerRetry((knownOwners) => this.sql.begin(async (tx) => {
       // W4-N LOCK ORDER: the learner's review-item stream row FIRST, then the item row.
       await lockReviewItemStream(tx, userId);
+      // W7-P LOCK ORDER (T4): then the learning-fact stream rows of the caller and of the linked wrong answer's owner
+      // (a plain read, no lock), ascending, before any table row lock.
+      const linkedWrongAnswerOwners = await tx<{ user_id: string }[]>`
+        SELECT w.user_id FROM sr_items s
+        JOIN wrong_answers w ON w.id = s.wrong_answer_id
+        WHERE s.id = ${srItemId}::uuid AND s.user_id = ${userId}::uuid
+      `;
+      const lockedLearningStreams = await lockLearningFactStreams(tx, [
+        userId,
+        ...knownOwners,
+        ...linkedWrongAnswerOwners.map((r) => String(r.user_id)),
+      ]);
 
       const [itemRow] = await tx`
         SELECT * FROM sr_items
@@ -673,12 +816,13 @@ export class PostgresProgressRepository
       });
 
       // 1. Insert review history
-      await tx`
+      const insertedReviews = await tx<{ id: string }[]>`
         INSERT INTO sr_reviews (
           user_id, sr_item_id, result, step_before, step_after, reviewed_at
         ) VALUES (
           ${userId}::uuid, ${srItemId}::uuid, ${result}, ${item.currentStep}, ${transition.stepAfter}, NOW()
         )
+        RETURNING id
       `;
 
       // 2. Update SR item
@@ -693,25 +837,29 @@ export class PostgresProgressRepository
       `;
 
       // 3. If wrong answer, update consecutive correct count
+      let touchedWrongAnswers: { id: string; user_id: string }[] = [];
       if (item.refType === "yanlis" && item.wrongAnswerId) {
         if (result === "hatirladim") {
-          await tx`
+          touchedWrongAnswers = await tx<{ id: string; user_id: string }[]>`
             UPDATE wrong_answers SET
               consecutive_correct = wrong_answers.consecutive_correct + 1,
               status = CASE WHEN wrong_answers.consecutive_correct + 1 >= 2 THEN 'cozuldu' ELSE wrong_answers.status END,
               updated_at = NOW()
             WHERE id = ${item.wrongAnswerId}::uuid
+            RETURNING id, user_id
           `;
         } else if (result === "unuttum") {
-          await tx`
+          touchedWrongAnswers = await tx<{ id: string; user_id: string }[]>`
             UPDATE wrong_answers SET
               consecutive_correct = 0,
               status = 'acik',
               updated_at = NOW()
             WHERE id = ${item.wrongAnswerId}::uuid
+            RETURNING id, user_id
           `;
         }
       }
+      assertReviewItemOwnersLocked(lockedLearningStreams, touchedWrongAnswers.map((r) => String(r.user_id)));
 
       // 4. W4-N — the item's state after the transition.
       const events = await emitReviewItemChanges(tx, {
@@ -722,6 +870,20 @@ export class PostgresProgressRepository
       });
       options?.causal?.recordEvents(REVIEW_ITEMS_CAUSAL_STREAM, events);
 
+      // 5. W7-P — `sr.item.state.changed` + `sr.review.recorded recorded` + `wrong.answer.changed` (whenever the
+      // counter UPDATE wrote the row: it always moves `updated_at`, part of the canonical mirror form, and usually
+      // `consecutive_correct` / `status`), each on its owner's learning-fact stream.
+      const learningFacts: KeyedLearningFactDraft[] = [
+        ...(await srItemStateFacts(tx, { ids: [String(itemRow.id)] })),
+        ...(await srReviewRecordedFacts(tx, { ids: insertedReviews.map((r) => String(r.id)) })),
+        ...(await wrongAnswerStateFacts(tx, { ids: touchedWrongAnswers.map((r) => String(r.id)) })),
+      ];
+      const caller = userId.toLowerCase();
+      await emitLearningFacts(tx, caller, learningFacts.filter((d) => d.draft.payload.userId === caller).map((d) => d.draft), eventContext, occurredAt);
+      for (const foreign of learningFacts.filter((d) => d.draft.payload.userId !== caller)) {
+        await emitLearningFacts(tx, foreign.draft.payload.userId, [foreign.draft], eventContext, occurredAt);
+      }
+
       const response: SubmitSrReviewResponse = {
         srItemId,
         stepBefore: item.currentStep,
@@ -730,7 +892,7 @@ export class PostgresProgressRepository
         nextReviewDate: transition.nextReviewDate,
       };
       return response;
-    });
+    }));
   }
 
   // ==========================================
@@ -884,6 +1046,9 @@ export class PostgresProgressRepository
     const row = await this.sql.begin(async (tx) => {
       // W4-A LOCK ORDER: the learner's stream row FIRST, then `study_sessions` rows.
       const sequence = await allocateStudySessionStreamSequences(tx, userId, 1);
+      // W7-P LOCK ORDER (T4): then the learner's learning-fact stream row (upsert-then-lock), before any table row —
+      // the row the mastery cron holds while it reads its inputs (T20).
+      await lockLearningFactStream(tx, userId);
 
       const inserted = await tx`
         INSERT INTO study_sessions (
@@ -934,6 +1099,8 @@ export class PostgresProgressRepository
       );
       await insertProgressOutboxEvent(tx, changed);
       options?.causal?.recordEvents(STUDY_SESSIONS_CAUSAL_STREAM, [changed]);
+      // W7-P — the session's full row state on the learning-fact stream (next to the W4-A facts above).
+      await emitLearningFacts(tx, userId, (await studySessionStateFacts(tx, { ids: [String(sessionRow.id)] })).map((d) => d.draft), eventContext, occurredAt);
 
       return sessionRow;
     });
@@ -972,6 +1139,8 @@ export class PostgresProgressRepository
     return this.sql.begin(async (tx) => {
       // W4-A LOCK ORDER: the learner's stream row FIRST, then the session row.
       const sequence = await allocateStudySessionStreamSequences(tx, userId, 1);
+      // W7-P LOCK ORDER (T4): then the learner's learning-fact stream row, before any table row.
+      await lockLearningFactStream(tx, userId);
 
       const [existing] = await tx<{ date: string; task_id: string | null }[]>`
         SELECT date::text as date, task_id
@@ -1015,6 +1184,8 @@ export class PostgresProgressRepository
       );
       await insertProgressOutboxEvent(tx, changed);
       options?.causal?.recordEvents(STUDY_SESSIONS_CAUSAL_STREAM, [changed]);
+      // W7-P — the session's full row state after the edit (a re-topic included) on the learning-fact stream.
+      await emitLearningFacts(tx, userId, (await studySessionStateFacts(tx, { ids: [String(updated.id)] })).map((d) => d.draft), eventContext, occurredAt);
 
       const updatedTaskId = updated.task_id ? String(updated.task_id) : null;
       const updatedDate = String(updated.date);
@@ -1043,6 +1214,8 @@ export class PostgresProgressRepository
     return this.sql.begin(async (tx) => {
       // W4-A LOCK ORDER: the learner's stream row FIRST, then the session row.
       const sequence = await allocateStudySessionStreamSequences(tx, userId, 1);
+      // W7-P LOCK ORDER (T4): then the learner's learning-fact stream row, before any table row.
+      await lockLearningFactStream(tx, userId);
 
       const [existing] = await tx`
         SELECT id, date::text AS date, subject_id, topic_id, task_id,
@@ -1074,6 +1247,8 @@ export class PostgresProgressRepository
       );
       await insertProgressOutboxEvent(tx, changed);
       options?.causal?.recordEvents(STUDY_SESSIONS_CAUSAL_STREAM, [changed]);
+      // W7-P — the session's tombstone on the learning-fact stream.
+      await emitLearningFacts(tx, userId, [studySessionTombstone(userId, String(existing.id)).draft], eventContext, occurredAt);
 
       const affectedTaskIds = existing.task_id ? [String(existing.task_id)] : [];
       const affectedDates = existing.date ? [String(existing.date)] : [];
@@ -1234,55 +1409,76 @@ export class PostgresProgressRepository
     const topicIds = Array.from(new Set(dirtyTopicRows.map((r) => r.topic_id)));
     const results: ProgressCronMasteryTopicResultDto[] = [];
 
+    const occurredAt = new Date().toISOString();
+    // A scheduled run is a genuine new root operation (never the aggregate id); every fact of this run shares it.
+    const eventContext = createRootStudySessionEventContext();
+
     for (const topicId of topicIds) {
-      const sessionRows = await this.sql<{ correct: number; wrong: number; question_count: number }[]>`
-        SELECT correct, wrong, question_count
-        FROM study_sessions
-        WHERE user_id = ${userId}::uuid AND topic_id = ${topicId}
-        ORDER BY date DESC, created_at DESC
-        LIMIT 50
-      `;
+      // W7-P (T20) — each topic's step is ONE READ COMMITTED transaction that locks the learner's learning-fact stream
+      // row (upsert-then-lock) BEFORE its input SELECTs. Every study-session / review-item writer takes the same row
+      // lock, so an input write is either visible to the SELECTs below or ordered after this step's fact.
+      const result = await this.sql.begin(async (tx) => {
+        await lockLearningFactStream(tx, userId);
+        const [before] = await readTopicProgressRows(tx, userId, [topicId]);
 
-      let totalQuestions = 0;
-      let totalCorrect = 0;
-      for (const s of sessionRows) {
-        totalQuestions += Number(s.question_count ?? 0);
-        totalCorrect += Number(s.correct ?? 0);
-      }
-      const last50AccuracyPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+        const sessionRows = await tx<{ correct: number; wrong: number; question_count: number }[]>`
+          SELECT correct, wrong, question_count
+          FROM study_sessions
+          WHERE user_id = ${userId}::uuid AND topic_id = ${topicId}
+          ORDER BY date DESC, created_at DESC
+          LIMIT 50
+        `;
 
-      const srRows = await this.sql<{ current_step: number; status: string }[]>`
-        SELECT current_step, status
-        FROM sr_items
-        WHERE user_id = ${userId}::uuid AND ref_type = 'konu' AND topic_id = ${topicId}
-        ORDER BY updated_at DESC
-        LIMIT 1
-      `;
-      const srLevelScore = srRows[0]
-        ? srStepToLevelScore(Number(srRows[0].current_step) as SrStep, srRows[0].status as SrItemDto["status"])
-        : 0;
+        let totalQuestions = 0;
+        let totalCorrect = 0;
+        for (const s of sessionRows) {
+          totalQuestions += Number(s.question_count ?? 0);
+          totalCorrect += Number(s.correct ?? 0);
+        }
+        const last50AccuracyPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+
+        const srRows = await tx<{ current_step: number; status: string }[]>`
+          SELECT current_step, status
+          FROM sr_items
+          WHERE user_id = ${userId}::uuid AND ref_type = 'konu' AND topic_id = ${topicId}
+          ORDER BY updated_at DESC
+          LIMIT 1
+        `;
+        const srLevelScore = srRows[0]
+          ? srStepToLevelScore(Number(srRows[0].current_step) as SrStep, srRows[0].status as SrItemDto["status"])
+          : 0;
 
 
-      const { score, components } = calculateMasteryScore({
-        last50AccuracyPct,
-        srLevelScore,
-        examNormPerf: null,
+        const { score, components } = calculateMasteryScore({
+          last50AccuracyPct,
+          srLevelScore,
+          examNormPerf: null,
+        });
+
+        await tx`
+          INSERT INTO user_topic_progress (
+            user_id, topic_id, is_completed, mastery_score, mastery_components, mastery_calculated_at, mastery_input_version
+          ) VALUES (
+            ${userId}::uuid, ${topicId}, false, ${score}, ${tx.json(components as never)}::jsonb, NOW(), 1
+          )
+          ON CONFLICT (user_id, topic_id) DO UPDATE SET
+            mastery_score = EXCLUDED.mastery_score,
+            mastery_components = EXCLUDED.mastery_components,
+            mastery_calculated_at = NOW(),
+            mastery_input_version = user_topic_progress.mastery_input_version + 1
+        `;
+
+        // W7-P (D-W7-14) — `cause = cron_mastery`, only when the canonical mirror form changed.
+        const [after] = await readTopicProgressRows(tx, userId, [topicId]);
+        if (after === undefined) throw new Error("runCronMastery: the upserted user_topic_progress row is missing");
+        if (cronMasteryChanged(before, after)) {
+          await emitLearningFacts(tx, userId, [topicProgressStateFact(userId, after, "cron_mastery").draft], eventContext, occurredAt);
+        }
+
+        return { topicId, masteryScore: score, accumulatedQuestions: totalQuestions, last50AccuracyPct };
       });
 
-      await this.sql`
-        INSERT INTO user_topic_progress (
-          user_id, topic_id, is_completed, mastery_score, mastery_components, mastery_calculated_at, mastery_input_version
-        ) VALUES (
-          ${userId}::uuid, ${topicId}, false, ${score}, ${JSON.stringify(components)}::jsonb, NOW(), 1
-        )
-        ON CONFLICT (user_id, topic_id) DO UPDATE SET
-          mastery_score = EXCLUDED.mastery_score,
-          mastery_components = EXCLUDED.mastery_components,
-          mastery_calculated_at = NOW(),
-          mastery_input_version = user_topic_progress.mastery_input_version + 1
-      `;
-
-      results.push({ topicId, masteryScore: score, accumulatedQuestions: totalQuestions, last50AccuracyPct });
+      results.push(result as ProgressCronMasteryTopicResultDto);
     }
 
     return { evaluatedTopicIds: topicIds, results };
@@ -1426,6 +1622,30 @@ export class PostgresProgressRepository
         ...knownOwners,
         ...linkedForeignOwners.map((r) => String(r.user_id)),
       ]);
+      // W7-P LOCK ORDER (T4): after every W4-N lock and before any row lock, the learning-fact stream rows of every
+      // learner this replacement can reach — the review-item owners above, the owners of the reviews on the removed
+      // items (this learner's and the foreign linked ones) and the owners of the imported review ids an upsert would
+      // take over — learned by plain reads, upsert-then-lock, ascending; re-checked under the row locks below.
+      const reachedReviewOwners = await tx<{ user_id: string }[]>`
+        SELECT DISTINCT r.user_id FROM sr_reviews r
+        JOIN sr_items s ON s.id = r.sr_item_id
+        LEFT JOIN wrong_answers w ON w.id = s.wrong_answer_id
+        WHERE s.user_id = ${userId}::uuid OR w.user_id = ${userId}::uuid
+      `;
+      const importedReviewIds = (data.srReviews ?? []).map((sr) => sr.id).filter((id): id is string => Boolean(id)).map(String);
+      const takenOverReviewOwners =
+        importedReviewIds.length === 0
+          ? []
+          : await tx<{ user_id: string }[]>`
+              SELECT DISTINCT user_id FROM sr_reviews
+              WHERE user_id <> ${userId}::uuid
+                AND id IN (SELECT jsonb_array_elements_text(${tx.json(importedReviewIds)}::jsonb)::uuid)
+            `;
+      const lockedLearningStreams = await lockLearningFactStreams(tx, [
+        ...lockedReviewStreams,
+        ...reachedReviewOwners.map((r) => String(r.user_id)),
+        ...takenOverReviewOwners.map((r) => String(r.user_id)),
+      ]);
 
       // W4-A OWNER IMMUTABILITY: a session id that belongs to ANOTHER learner rejects the
       // WHOLE import — no delete, no insert, no owner change, no sequence, no outbox row
@@ -1451,7 +1671,21 @@ export class PostgresProgressRepository
       `;
 
       // 1. Delete in safe cascade order
-      await tx`DELETE FROM sr_reviews WHERE user_id = ${userId}::uuid`;
+      // W7-P — every removed review comes from its removing statement (`sr.review.recorded removed` per row): this
+      // learner's own, then the reviews of OTHER learners on this learner's items, which the item delete below would
+      // cascade away. The items are row-locked first (FOR UPDATE conflicts with the KEY SHARE of a concurrent FK
+      // insert of a new review), so the set is complete.
+      const removedReviews: RemovedSrReviewRow[] = [
+        ...(await tx<RemovedSrReviewRow[]>`DELETE FROM sr_reviews WHERE user_id = ${userId}::uuid RETURNING id, user_id, sr_item_id`),
+      ];
+      await tx`SELECT id FROM sr_items WHERE user_id = ${userId}::uuid ORDER BY id FOR UPDATE`;
+      const removedReviewsOnOwnItems = await tx<RemovedSrReviewRow[]>`
+        DELETE FROM sr_reviews
+        WHERE sr_item_id IN (SELECT id FROM sr_items WHERE user_id = ${userId}::uuid)
+        RETURNING id, user_id, sr_item_id
+      `;
+      assertReviewItemOwnersLocked(lockedLearningStreams, removedReviewsOnOwnItems.map((r) => String(r.user_id)));
+      removedReviews.push(...removedReviewsOnOwnItems);
       // W4-N — the learner's review items BEFORE the replacement, taken from the statement that removed them
       // (lessons h / i), with the shared state columns (see events/review-item-state.ts).
       const removedReviewItems = await tx`
@@ -1473,15 +1707,30 @@ export class PostgresProgressRepository
         WHERE w.user_id = ${userId}::uuid
       `;
       assertReviewItemOwnersLocked(lockedReviewStreams, foreignOwnersNow.map((r) => String(r.user_id)));
+      // W7-P — the reviews on those foreign items (any owner), removed explicitly before them, as above.
+      await tx`
+        SELECT id FROM sr_items
+        WHERE wrong_answer_id IN (SELECT id FROM wrong_answers WHERE user_id = ${userId}::uuid)
+        ORDER BY id FOR UPDATE
+      `;
+      const removedReviewsOnForeignItems = await tx<RemovedSrReviewRow[]>`
+        DELETE FROM sr_reviews
+        WHERE sr_item_id IN (
+          SELECT id FROM sr_items WHERE wrong_answer_id IN (SELECT id FROM wrong_answers WHERE user_id = ${userId}::uuid)
+        )
+        RETURNING id, user_id, sr_item_id
+      `;
+      assertReviewItemOwnersLocked(lockedLearningStreams, removedReviewsOnForeignItems.map((r) => String(r.user_id)));
+      removedReviews.push(...removedReviewsOnForeignItems);
       const removedForeignReviewItems = await tx<{ id: string; user_id: string }[]>`
         DELETE FROM sr_items
         WHERE wrong_answer_id IN (SELECT id FROM wrong_answers WHERE user_id = ${userId}::uuid)
         RETURNING id, user_id
       `;
       assertReviewItemOwnersLocked(lockedReviewStreams, removedForeignReviewItems.map((r) => String(r.user_id)));
-      await tx`DELETE FROM wrong_answers WHERE user_id = ${userId}::uuid`;
-      await tx`DELETE FROM study_sessions WHERE user_id = ${userId}::uuid`;
-      await tx`DELETE FROM user_topic_progress WHERE user_id = ${userId}::uuid`;
+      const removedWrongAnswers = await tx<{ id: string }[]>`DELETE FROM wrong_answers WHERE user_id = ${userId}::uuid RETURNING id`;
+      const removedStudySessions = await tx<{ id: string }[]>`DELETE FROM study_sessions WHERE user_id = ${userId}::uuid RETURNING id`;
+      const removedTopicProgress = await tx<{ topic_id: string }[]>`DELETE FROM user_topic_progress WHERE user_id = ${userId}::uuid RETURNING topic_id`;
 
       // 2. user_topic_progress
       if (data.userTopicProgress && data.userTopicProgress.length > 0) {
@@ -1494,7 +1743,7 @@ export class PostgresProgressRepository
               ${utp.topicId},
               ${utp.isCompleted},
               ${utp.masteryScore ?? 0},
-              ${utp.masteryComponents ? JSON.stringify(utp.masteryComponents) : null}::jsonb,
+              ${utp.masteryComponents ? tx.json(utp.masteryComponents as never) : null}::jsonb,
               ${utp.masteryCalculatedAt ? new Date(utp.masteryCalculatedAt) : null},
               ${utp.masteryInputVersion ?? 1}
             )
@@ -1647,6 +1896,20 @@ export class PostgresProgressRepository
       }
 
       // 6. sr_reviews
+      // W7-P — the review upsert below keeps its legacy `user_id = EXCLUDED.user_id`: an imported id that names
+      // ANOTHER learner's review moves that row to this learner. That learner's stream gets the row's `removed` fact
+      // (taken under the row lock; an owner not locked up front retries the attempt), this learner's the new state.
+      const takenOverReviews =
+        importedReviewIds.length === 0
+          ? []
+          : await tx<RemovedSrReviewRow[]>`
+              SELECT id, user_id, sr_item_id FROM sr_reviews
+              WHERE user_id <> ${userId}::uuid
+                AND id IN (SELECT jsonb_array_elements_text(${tx.json(importedReviewIds)}::jsonb)::uuid)
+              ORDER BY id
+              FOR UPDATE
+            `;
+      assertReviewItemOwnersLocked(lockedLearningStreams, takenOverReviews.map((r) => String(r.user_id)));
       if (data.srReviews && data.srReviews.length > 0) {
         for (const sr of data.srReviews) {
           await tx`
@@ -1731,6 +1994,38 @@ export class PostgresProgressRepository
         occurredAt,
       });
       await emitForeignReviewItemTombstones(tx, userId, removedForeignReviewItems, eventContext, occurredAt);
+
+      // W7-P — `import_backup`: a tombstone / `removed` fact for EVERY row the replacement removed and the full state of
+      // EVERY row it wrote (not a net difference). On this learner's stream: removals of rows not written again first,
+      // then each written row's state, immediately preceded by its own removal when its id (topic key) was removed
+      // first (an export → import round trip: per row, tombstone then state, at consecutive positions). Removals that
+      // reached OTHER learners' rows go to their streams.
+      const removals: KeyedLearningFactDraft[] = [
+        ...srReviewRemovals([...removedReviews, ...takenOverReviews]),
+        ...srItemRemovals([
+          ...removedReviewItems.map((r) => ({ id: r.id, user_id: r.user_id })),
+          ...removedForeignReviewItems,
+        ]),
+        ...removedWrongAnswers.map((r) => wrongAnswerTombstone(userId, String(r.id))),
+        ...removedStudySessions.map((r) => studySessionTombstone(userId, String(r.id))),
+        ...removedTopicProgress.map((r) => topicProgressTombstone(userId, String(r.topic_id), "import_backup")),
+      ];
+      const states: KeyedLearningFactDraft[] = [
+        ...(await readTopicProgressRows(tx, userId)).map((r) => topicProgressStateFact(userId, r, "import_backup")),
+        ...(await studySessionStateFacts(tx, { userId })),
+        ...(await wrongAnswerStateFacts(tx, { userId })),
+        ...(await srItemStateFacts(tx, { userId })),
+        ...(await srReviewRecordedFacts(tx, { userId })),
+      ];
+      const self = userId.toLowerCase();
+      await emitLearningFacts(
+        tx,
+        self,
+        orderReplacementFacts(removals.filter((d) => d.draft.payload.userId === self), states),
+        eventContext,
+        occurredAt,
+      );
+      await emitLearningRemovalsByOwner(tx, removals, eventContext, occurredAt, self);
     }));
 
     return { success: true, counts };

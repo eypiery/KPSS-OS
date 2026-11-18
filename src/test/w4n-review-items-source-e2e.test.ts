@@ -131,6 +131,9 @@ afterAll(async () => {
 /** Drain the progress outbox to the backbone until nothing is pending. Returns the number published. */
 async function relayAll(): Promise<number> {
   let published = 0;
+  // W7-P isolation (W4-A precedent): the review-item writes also commit `learner_learning_facts` rows (the Learning
+  // facts, pinned in progress-api `learning-fact-producer.test.ts`); this file pins the review-item relay counts only.
+  await progressDb.sql`DELETE FROM domain_outbox WHERE aggregate_type = 'learner_learning_facts'`;
   for (let i = 0; i < 50; i++) {
     const r = await relayDrainOnce(progressDb.sql, backbone, { batchSize: 200 });
     expect(r.failed, "relay failures").toBe(0);

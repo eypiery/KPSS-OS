@@ -7,7 +7,8 @@
  * closed set of approved producer contracts — `study.session.completed` v2 (the
  * M9.3 pilot), since W4-A `study.session.changed` v1 (the study-session projection
  * source fact) and, since W4-N, `review.item.changed` v1 (the review-item projection
- * source fact, the SECOND Progress aggregate on the same outbox) — so the relay validates every claimed source row against an explicit
+ * source fact, the SECOND Progress aggregate on the same outbox) and, since W7-P, the five Learning facts on the
+ * `learner_learning_facts` stream — so the relay validates every claimed source row against an explicit
  * CONTRACT REGISTRY BEFORE handing it to the backbone. An unsupported / corrupt / metadata-
  * inconsistent row is never transported; it stays unprocessed for remediation.
  *
@@ -29,6 +30,19 @@ import {
   STUDY_SESSION_CHANGED_AGGREGATE_TYPE,
   STUDY_SESSION_CHANGED_EVENT_TYPE,
   STUDY_SESSION_COMPLETED_EVENT_TYPE,
+  hasLearningFactAggregateIdentity,
+  LEARNER_LEARNING_FACTS_AGGREGATE_TYPE,
+  LEARNING_FACT_PRODUCER,
+  SR_ITEM_STATE_CHANGED_EVENT_TYPE,
+  SR_REVIEW_RECORDED_EVENT_TYPE,
+  STUDY_SESSION_STATE_CHANGED_EVENT_TYPE,
+  TOPIC_PROGRESS_CHANGED_EVENT_TYPE,
+  WRONG_ANSWER_CHANGED_EVENT_TYPE,
+  validateSrItemStateChangedEvent,
+  validateSrReviewRecordedEvent,
+  validateStudySessionStateChangedEvent,
+  validateTopicProgressChangedEvent,
+  validateWrongAnswerChangedEvent,
 } from "@kpss/contracts";
 import { PROGRESS_EVENT_PRODUCER, STUDY_SESSION_AGGREGATE_TYPE } from "./materialize-study-session-completed.js";
 import type { OutboxRow } from "./progress-outbox-store.js";
@@ -83,11 +97,40 @@ const REVIEW_ITEM_CHANGED_V1: ProgressSourceContract = {
   validateEnvelope: (e) => validateReviewItemChangedEvent(e) && e.aggregateId === e.payload.userId,
 };
 
+/**
+ * W7-P — the five Learning producer facts (WAVE7_EXECUTION_BRIEF T4, §4 W7-C): the full row state of the five learner
+ * datasets on the ONE per-learner `learner_learning_facts` stream. Each is validated against its concrete v1 contract
+ * plus the cross-field rule JSON Schema cannot express: the stream key (`aggregateId`) is the owning learner
+ * (`payload.userId`), for a live state and a tombstone / `removed` fact alike.
+ */
+function learningFactV1(eventType: string, validate: (e: unknown) => boolean): ProgressSourceContract {
+  return {
+    eventType,
+    isApprovedVersion: (v) => /^1\.\d+\.\d+$/.test(v),
+    approvedMajorLabel: "v1",
+    expectedProducer: LEARNING_FACT_PRODUCER,
+    expectedAggregateType: LEARNER_LEARNING_FACTS_AGGREGATE_TYPE,
+    validateEnvelope: (e) =>
+      validate(e) && hasLearningFactAggregateIdentity(e as { aggregateId: string; payload: { userId: string } }),
+  };
+}
+
+const TOPIC_PROGRESS_CHANGED_V1 = learningFactV1(TOPIC_PROGRESS_CHANGED_EVENT_TYPE, validateTopicProgressChangedEvent);
+const WRONG_ANSWER_CHANGED_V1 = learningFactV1(WRONG_ANSWER_CHANGED_EVENT_TYPE, validateWrongAnswerChangedEvent);
+const SR_REVIEW_RECORDED_V1 = learningFactV1(SR_REVIEW_RECORDED_EVENT_TYPE, validateSrReviewRecordedEvent);
+const STUDY_SESSION_STATE_CHANGED_V1 = learningFactV1(STUDY_SESSION_STATE_CHANGED_EVENT_TYPE, validateStudySessionStateChangedEvent);
+const SR_ITEM_STATE_CHANGED_V1 = learningFactV1(SR_ITEM_STATE_CHANGED_EVENT_TYPE, validateSrItemStateChangedEvent);
+
 /** The approved Progress source contracts. Add new ones HERE — never loosen the fence. */
 export const SOURCE_CONTRACTS: readonly ProgressSourceContract[] = [
   STUDY_SESSION_COMPLETED_V2,
   STUDY_SESSION_CHANGED_V1,
   REVIEW_ITEM_CHANGED_V1,
+  TOPIC_PROGRESS_CHANGED_V1,
+  WRONG_ANSWER_CHANGED_V1,
+  SR_REVIEW_RECORDED_V1,
+  STUDY_SESSION_STATE_CHANGED_V1,
+  SR_ITEM_STATE_CHANGED_V1,
 ];
 
 export type SourceRowCheck = { ok: true } | { ok: false; reason: string };
