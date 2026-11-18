@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@kpss/contracts": "*",
+    "@kpss/curriculum": "*",
     "@kpss/service-core": "*",
     "dotenv": "^16.4.7",
     "postgres": "^3.4.5",

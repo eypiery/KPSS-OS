@@ -13,6 +13,10 @@ export interface NvidiaNimProviderOptions {
   chatTemplateKwargs?: Record<string, unknown>;
   topLevelExtra?: Record<string, unknown>;
   defaultMaxTokens?: number;
+  /** W10-A1 — optional default temperature (Core's coach providers use 0.6); unset keeps the transport default. */
+  defaultTemperature?: number;
+  /** W10-A1 — request and return streamed usage (Core's coach behaviour); unset keeps the original stream call. */
+  includeStreamUsage?: boolean;
 }
 
 export class NvidiaNimProvider implements AiProvider {
@@ -24,6 +28,8 @@ export class NvidiaNimProvider implements AiProvider {
   private readonly chatTemplateKwargs?: Record<string, unknown>;
   private readonly topLevelExtra?: Record<string, unknown>;
   private readonly defaultMaxTokens?: number;
+  private readonly defaultTemperature?: number;
+  private readonly includeStreamUsage?: boolean;
 
   constructor(options: NvidiaNimProviderOptions) {
     this.apiKey = options.apiKey ?? process.env.NVIDIA_NIM_API_KEY;
@@ -33,6 +39,8 @@ export class NvidiaNimProvider implements AiProvider {
     this.chatTemplateKwargs = options.chatTemplateKwargs;
     this.topLevelExtra = options.topLevelExtra;
     this.defaultMaxTokens = options.defaultMaxTokens;
+    this.defaultTemperature = options.defaultTemperature;
+    this.includeStreamUsage = options.includeStreamUsage;
   }
 
   private buildMessages(input: AiProviderInput) {
@@ -55,7 +63,7 @@ export class NvidiaNimProvider implements AiProvider {
       {
         messages: this.buildMessages(input),
         maxTokens: input.maxTokens ?? this.defaultMaxTokens,
-        temperature: input.temperature,
+        temperature: input.temperature ?? this.defaultTemperature,
         signal: input.signal,
       }
     );
@@ -81,11 +89,12 @@ export class NvidiaNimProvider implements AiProvider {
         timeoutMs: this.timeoutMs,
         chatTemplateKwargs: this.chatTemplateKwargs,
         topLevelExtra: this.topLevelExtra,
+        ...(this.includeStreamUsage ? { includeStreamUsage: true } : {}),
       },
       {
         messages: this.buildMessages(input),
         maxTokens: input.maxTokens ?? this.defaultMaxTokens,
-        temperature: input.temperature,
+        temperature: input.temperature ?? this.defaultTemperature,
         signal: input.signal,
       },
       onToken

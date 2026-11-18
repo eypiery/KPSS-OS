@@ -12,12 +12,19 @@ export interface NvidiaClientOptions {
   timeoutMs: number;
   chatTemplateKwargs?: Record<string, unknown>;
   topLevelExtra?: Record<string, unknown>;
+  /**
+   * W10-A1 — coach path only: on a streamed call, ask for the final usage chunk (`stream_options.include_usage`, Core
+   * `src/lib/ai/nvidia-chat-client.ts`) and return it. Unset keeps the original stream body and result (`/v1/chat`).
+   */
+  includeStreamUsage?: boolean;
 }
 
 export interface NvidiaChatPayload {
   messages: Array<{ role: string; content: string | Array<Record<string, unknown>> }>;
   maxTokens?: number;
   temperature?: number;
+  /** W10-A1 — optional `top_p` (Core's vision provider sends 1.0); unset sends no `top_p` (original body). */
+  topP?: number;
   signal?: AbortSignal;
 }
 
@@ -52,6 +59,7 @@ export async function callNvidiaChatCompletions(
       max_tokens: payload.maxTokens ?? 1024,
       temperature: payload.temperature ?? 0.7,
       stream: false,
+      ...(payload.topP !== undefined ? { top_p: payload.topP } : {}),
       ...(options.chatTemplateKwargs ? { chat_template_kwargs: options.chatTemplateKwargs } : {}),
       ...(options.topLevelExtra ?? {}),
     };
@@ -135,6 +143,8 @@ export async function streamNvidiaChatCompletion(
       max_tokens: payload.maxTokens ?? 1024,
       temperature: payload.temperature ?? 0.7,
       stream: true,
+      ...(options.includeStreamUsage ? { stream_options: { include_usage: true } } : {}),
+      ...(payload.topP !== undefined ? { top_p: payload.topP } : {}),
       ...(options.chatTemplateKwargs ? { chat_template_kwargs: options.chatTemplateKwargs } : {}),
       ...(options.topLevelExtra ?? {}),
     };
@@ -170,6 +180,7 @@ export async function streamNvidiaChatCompletion(
     const decoder = new TextDecoder();
     let accumulatedContent = "";
     let buffer = "";
+    let usage: NvidiaChatResult["usage"];
 
     while (true) {
       const { done, value } = await reader.read();
@@ -193,6 +204,13 @@ export async function streamNvidiaChatCompletion(
             accumulatedContent += delta;
             onToken(delta);
           }
+          if (options.includeStreamUsage && parsed.usage) {
+            usage = {
+              promptTokens: parsed.usage.prompt_tokens ?? 0,
+              completionTokens: parsed.usage.completion_tokens ?? 0,
+              totalTokens: parsed.usage.total_tokens ?? 0,
+            };
+          }
         } catch {
           // Ignore partial frame parse error
         }
@@ -200,7 +218,7 @@ export async function streamNvidiaChatCompletion(
     }
 
     const latencyMs = Math.round(performance.now() - start);
-    return { content: accumulatedContent, latencyMs };
+    return options.includeStreamUsage ? { content: accumulatedContent, usage, latencyMs } : { content: accumulatedContent, latencyMs };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
       throw new ServiceError({

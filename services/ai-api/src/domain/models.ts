@@ -92,3 +92,13 @@ export function resolveModelId(role: AiModelRole): string {
 export function resolveTimeoutMs(role: AiModelRole): number {
   return AI_MODEL_CATALOG[role].timeoutMs;
 }
+
+/**
+ * W10-A1 — merged in place from Core `src/application/ai/models.ts` (additive; C13 keeps the catalog at this path).
+ * The role set, model ids, env override names, token budgets and timeouts already equal Core's catalog
+ * (`src/test/w10-orchestration-parity.test.ts` pins it). The one Core difference, the text temperature, is applied by
+ * the coach provider factory (`AI_COACH_DEFAULT_TEMPERATURE`), so `/v1/chat` keeps its current behaviour.
+ */
+export function listAiModelRoles(): AiModelRole[] {
+  return Object.keys(AI_MODEL_CATALOG) as AiModelRole[];
+}

@@ -12,7 +12,9 @@
       "@kpss/contracts": ["../../packages/contracts/src/index.ts"],
       "@kpss/contracts/*": ["../../packages/contracts/src/*"],
       "@kpss/service-core": ["../../packages/service-core/src/index.ts"],
-      "@kpss/service-core/*": ["../../packages/service-core/src/*"]
+      "@kpss/service-core/*": ["../../packages/service-core/src/*"],
+      "@kpss/curriculum": ["../../packages/curriculum/src/index.ts"],
+      "@kpss/curriculum/*": ["../../packages/curriculum/src/*"]
     }
   },
   "include": ["src/**/*"],
