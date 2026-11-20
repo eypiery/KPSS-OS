@@ -2233,6 +2233,40 @@ data class PlannerTaskReconcileInput(
     val progressTotal: Long // required
 )
 
+// One tool invocation as sent to an owner Command. Every field is required.
+data class AiToolInvocation(
+    val toolName: String, // required
+    val toolVersion: Long, // required
+    val operationId: String, // required
+    val scope: AiToolInvocationScope, // required
+    val args: Any?, // required
+    val confirmation: AiToolInvocationConfirmation // required
+)
+
+// The server-derived scope of the invocation: the authenticated learner and, when resolved, the Preparation. Both keys are required; `preparationId` is `null` when no Preparation is resolved.
+data class AiToolInvocationScope(
+    val userId: String, // required
+    val preparationId: String? // required, nullable
+)
+
+// `confirm_required` (default, D-W10-10): the owner is called only after a confirmation by the same principal. `suggest_only`: the proposal is shown and the owner is never called.
+enum class AiToolConfirmationMode(val wireValue: String) {
+    ConfirmRequired("confirm_required"),
+    SuggestOnly("suggest_only");
+
+    companion object {
+        fun fromWire(value: String): AiToolConfirmationMode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AiToolConfirmationMode wire value: $value")
+    }
+}
+
+// The confirmation record. An invocation the gateway EXECUTES has `mode: confirm_required` and a non-null `confirmedAt` (`isExecutableAiToolInvocation`); a `suggest_only` invocation is never executed.
+data class AiToolInvocationConfirmation(
+    val mode: AiToolConfirmationMode, // required
+    val confirmedAt: String? // required, nullable
+)
+
 // The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
 data class LearnerQuestionArtifact(
     val questionVersionId: String, // required
@@ -3643,6 +3677,96 @@ data class LearnerHomeTiles(
     val activeInsight: LearnerHomeActiveInsightTile, // required
     val disciplineScore: LearnerHomeDisciplineScoreTile, // required
     val streak: LearnerHomeStreakTile // required
+)
+
+// The learner whose AI learner context is requested. `userId` is accepted only from the authenticated internal caller `ai-api`. The Preparation is NOT a request field: read-api resolves the learner's selected Preparation itself (§R5.2) — a caller can never point the read at another Preparation. CLOSED: no other selector.
+data class GetAiLearnerContextRequest(
+    val userId: String // required
+)
+
+// The learner's AI learner context for ONE Preparation (§R5.2 — never an aggregate across Preparations) with its freshness metadata (§R7). `status` is `warming` exactly when the Preparation is not yet resolved (`preparationId` null) or any source is still WARMING; then NO data field is present (never a guess) and the caller falls back to its owner Queries. `status` is `ready` exactly when the Preparation is resolved and no source is warming; then `dueReviewsCount`, `todayProgram` and `recentExams` are present and `todayActivity` / `studySummary` are present unless W10-P left them out of v1 (§7). `sources` lists every `AiLearnerContextSourceName` exactly once, in that enum's order (a predicate-level rule: `isGetAiLearnerContextResponse`).
+data class GetAiLearnerContextResponse(
+    val status: String, // required
+    val preparationId: String?, // required, nullable
+    val projectionVersion: Long, // required
+    val today: String, // required
+    val sources: List<AiLearnerContextSourceFreshness>, // required
+    val todayActivity: AiLearnerContextTodayActivity? = null, // optional
+    val studySummary: AiLearnerContextStudySummary? = null, // optional
+    val dueReviewsCount: Long? = null, // optional
+    val todayProgram: AiLearnerContextTodayProgram? = null, // optional
+    val recentExams: List<AiLearnerContextExam>? = null // optional
+)
+
+// The ordered L4 sources the AI learner context is composed from — exactly the read-api source names (`services/read-api/src/projection/*-source.ts`) of the tables it reads (the insight source is not read).
+enum class AiLearnerContextSourceName(val wireValue: String) {
+    ProgressStudySessions("progress.study_sessions"),
+    PlannerDays("planner.days"),
+    AssessmentExams("assessment.exams"),
+    ProgressReviewItems("progress.review_items");
+
+    companion object {
+        fun fromWire(value: String): AiLearnerContextSourceName =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AiLearnerContextSourceName wire value: $value")
+    }
+}
+
+// The freshness of one source for this learner, mapped from `projection_checkpoints.stream_state`: `LIVE` → `fresh`; `GAP` / `QUARANTINED` → `stale` (the last applied state is served, §R5.1); `WARMING` → `warming` (no baseline applied yet).
+enum class AiLearnerContextFreshness(val wireValue: String) {
+    Fresh("fresh"),
+    Stale("stale"),
+    Warming("warming");
+
+    companion object {
+        fun fromWire(value: String): AiLearnerContextFreshness =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AiLearnerContextFreshness wire value: $value")
+    }
+}
+
+// The freshness of one source for this learner (§R7), read in the same snapshot as the data.
+data class AiLearnerContextSourceFreshness(
+    val source: AiLearnerContextSourceName, // required
+    val watermark: Long, // required
+    val freshness: AiLearnerContextFreshness // required
+)
+
+// Today's study activity — the legacy `todayQuestions` / `todayStudyMinutes` of progress `ai-context` (sums over the learner's sessions dated `today`, same rounding).
+data class AiLearnerContextTodayActivity(
+    val questions: Long, // required
+    val studyMinutes: Long // required
+)
+
+// The legacy recent study summary of progress `ai-context`: ALL-TIME sums over every session of the learner (no date window), labelled `periodDays: 14` exactly as Core labels them (D-W10-19). `successRatePercentage` is derived by the consumer, not carried.
+data class AiLearnerContextStudySummary(
+    val periodDays: Long, // required
+    val totalQuestions: Long, // required
+    val correct: Long, // required
+    val wrong: Long, // required
+    val blank: Long, // required
+    val studyMinutes: Long // required
+)
+
+// Today's program day (legacy planner today read): `dayNumber` null, `isRestDay` false and no task when the learner has no program day dated `today`.
+data class AiLearnerContextTodayProgram(
+    val dayNumber: Long?, // required, nullable
+    val isRestDay: Boolean, // required
+    val tasks: List<AiLearnerContextTask> // required
+)
+
+// One task of today's program day. The title is the ONLY free text of this contract.
+data class AiLearnerContextTask(
+    val title: String, // required
+    val subjectKey: String?, // required, nullable
+    val status: String // required
+)
+
+// One recent practice exam: type, date and net only (L4 holds no exam name or duration, D-W10-15).
+data class AiLearnerContextExam(
+    val examDate: String, // required
+    val examType: String, // required
+    val totalNet: Double // required
 )
 
 // The page position and size. Nothing names a learner: the query enumerates; it never answers for one specific user.

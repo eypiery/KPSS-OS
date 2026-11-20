@@ -479,6 +479,38 @@ in 4-byte UTF-8 code points; its serialized size stays <= 8 192 bytes (T4; measu
 Tests: `packages/contracts/src/__tests__/{planner-program-day-state-changed-contract,planner-task-state-changed-contract,planner-row-digest,planner-baseline-snapshot,neutral-contracts}.test.ts`
 (shared harness `planner-fact-contract-harness.ts`) and the compile-time locks in `neutral-parity.ts`.
 
+## Wave 10 W10-C — the AI Learner-Context read model, the tool invocation and the coach-ask transport
+
+`docs/architecture/WAVE10_EXECUTION_BRIEF.md` §4 "W10-C" (D-W10-2, D-W10-5, D-W10-8, D-W10-10, D-W10-13,
+D-W10-15, D-W10-19). Two modules and two goldens, one registration commit (the contract registry holder, agent CT,
+before W10-T). CONTRACT ONLY here: the read model and its route are W10-P (off by default), the projection source
+W10-A2, the tool gateway W10-T, the coach route W10-A2 and the Core forwarding W10-B (off by default).
+
+| Module | Kind | What it pins |
+|---|---|---|
+| `queries/read-api.get-ai-learner-context.v1.json` | query | `readApi.getAiLearnerContext` v1: request `{userId}` -> `{status: ready / warming, preparationId, projectionVersion, today, sources[4]: {source, watermark, freshness}, todayActivity?, studySummary? (periodDays const 14, all-time sums), dueReviewsCount, todayProgram: {dayNumber, isRestDay, tasks: [{title, subjectKey, status}]}, recentExams: [{examDate, examType, totalNet}] (<= 5)}`; every property names its L4 table/columns in `x-field-source`; internal GET `/v1/internal/ai-learner-context`, caller `ai-api` only |
+| `shared/ai-tool-invocation.v1.json` | shared | `ai.toolInvocation` v1: `{toolName, toolVersion >= 1, operationId (uuid), scope: {userId, preparationId or null}, args (open object), confirmation: {mode: confirm_required / suggest_only, confirmedAt or null}}`; "scope is server-derived; model-supplied scope keys are rejected (§AI19)"; no transport bound |
+
+**Ready / warming.** `warming` exactly when the Preparation is unresolved or a source is `WARMING`; then no data
+field is present (never a guess). `ready` requires a resolved Preparation, no warming source, and
+`dueReviewsCount` / `todayProgram` / `recentExams`; `todayActivity` / `studySummary` may be left out of v1
+by W10-P (WAVE10 §3.7 risk 4). Freshness maps `projection_checkpoints.stream_state`: LIVE -> fresh, GAP /
+QUARANTINED -> stale, WARMING -> warming.
+
+**Legacy parity (D-W10-13, D-W10-19).** `studySummary` mirrors the progress `ai-context` sums, which are all-time;
+`periodDays: 14` is only Core's label. The exam line carries type, date and net (L4 has no exam name or duration,
+D-W10-15). The task status and exam type sets equal `PlannerTaskStatus` / `AssessmentExamType`.
+
+**Coach-ask transport (TS only).** `packages/contracts/src/ai-coach-orchestration.ts`: `POST /v1/internal/ai/coach/ask`,
+caller `core`, closed body `{userId, threadId?, message (1..1000), image?}`, NDJSON `token`* then exactly one
+`done {threadId, message, usage?}` or `error {message}` (the browser stream's shapes).
+
+**Golden vectors** (synthetic): `contracts/conformance/read-api.get-ai-learner-context.v1.golden.json`,
+`contracts/conformance/ai-tool-invocation.v1.golden.json`. TS mirrors:
+`packages/contracts/src/{ai-learner-context,ai-tool-invocation,ai-coach-orchestration}.ts`.
+Tests: `packages/contracts/src/__tests__/{ai-learner-context-contract,ai-tool-invocation-contract,ai-coach-orchestration-contract,answer-key-leak,neutral-contracts}.test.ts`
+and the compile-time locks in `neutral-parity.ts`.
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any

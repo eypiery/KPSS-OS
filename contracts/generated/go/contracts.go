@@ -1919,6 +1919,36 @@ type PlannerTaskReconcileInput struct {
 	ProgressTotal int64 `json:"progressTotal"` // required
 }
 
+// One tool invocation as sent to an owner Command. Every field is required.
+type AiToolInvocation struct {
+	ToolName     string                       `json:"toolName"`     // required
+	ToolVersion  int64                        `json:"toolVersion"`  // required
+	OperationID  string                       `json:"operationId"`  // required
+	Scope        AiToolInvocationScope        `json:"scope"`        // required
+	Args         interface{}                  `json:"args"`         // required
+	Confirmation AiToolInvocationConfirmation `json:"confirmation"` // required
+}
+
+// The server-derived scope of the invocation: the authenticated learner and, when resolved, the Preparation. Both keys are required; `preparationId` is `null` when no Preparation is resolved.
+type AiToolInvocationScope struct {
+	UserID        string  `json:"userId"`        // required
+	PreparationID *string `json:"preparationId"` // required, nullable
+}
+
+// `confirm_required` (default, D-W10-10): the owner is called only after a confirmation by the same principal. `suggest_only`: the proposal is shown and the owner is never called.
+type AiToolConfirmationMode string
+
+const (
+	AiToolConfirmationModeConfirmRequired AiToolConfirmationMode = "confirm_required"
+	AiToolConfirmationModeSuggestOnly     AiToolConfirmationMode = "suggest_only"
+)
+
+// The confirmation record. An invocation the gateway EXECUTES has `mode: confirm_required` and a non-null `confirmedAt` (`isExecutableAiToolInvocation`); a `suggest_only` invocation is never executed.
+type AiToolInvocationConfirmation struct {
+	Mode        AiToolConfirmationMode `json:"mode"`        // required
+	ConfirmedAt *string                `json:"confirmedAt"` // required, nullable
+}
+
 // The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
 type LearnerQuestionArtifact struct {
 	QuestionVersionID string                        `json:"questionVersionId"` // required
@@ -3191,6 +3221,88 @@ type LearnerHomeTiles struct {
 	ActiveInsight    LearnerHomeActiveInsightTile    `json:"activeInsight"`    // required
 	DisciplineScore  LearnerHomeDisciplineScoreTile  `json:"disciplineScore"`  // required
 	Streak           LearnerHomeStreakTile           `json:"streak"`           // required
+}
+
+// The learner whose AI learner context is requested. `userId` is accepted only from the authenticated internal caller `ai-api`. The Preparation is NOT a request field: read-api resolves the learner's selected Preparation itself (§R5.2) — a caller can never point the read at another Preparation. CLOSED: no other selector.
+type GetAiLearnerContextRequest struct {
+	UserID string `json:"userId"` // required
+}
+
+// The learner's AI learner context for ONE Preparation (§R5.2 — never an aggregate across Preparations) with its freshness metadata (§R7). `status` is `warming` exactly when the Preparation is not yet resolved (`preparationId` null) or any source is still WARMING; then NO data field is present (never a guess) and the caller falls back to its owner Queries. `status` is `ready` exactly when the Preparation is resolved and no source is warming; then `dueReviewsCount`, `todayProgram` and `recentExams` are present and `todayActivity` / `studySummary` are present unless W10-P left them out of v1 (§7). `sources` lists every `AiLearnerContextSourceName` exactly once, in that enum's order (a predicate-level rule: `isGetAiLearnerContextResponse`).
+type GetAiLearnerContextResponse struct {
+	Status            string                            `json:"status"`                    // required
+	PreparationID     *string                           `json:"preparationId"`             // required, nullable
+	ProjectionVersion int64                             `json:"projectionVersion"`         // required
+	Today             string                            `json:"today"`                     // required
+	Sources           []AiLearnerContextSourceFreshness `json:"sources"`                   // required
+	TodayActivity     *AiLearnerContextTodayActivity    `json:"todayActivity,omitempty"`   // optional
+	StudySummary      *AiLearnerContextStudySummary     `json:"studySummary,omitempty"`    // optional
+	DueReviewsCount   *int64                            `json:"dueReviewsCount,omitempty"` // optional
+	TodayProgram      *AiLearnerContextTodayProgram     `json:"todayProgram,omitempty"`    // optional
+	RecentExams       *[]AiLearnerContextExam           `json:"recentExams,omitempty"`     // optional
+}
+
+// The ordered L4 sources the AI learner context is composed from — exactly the read-api source names (`services/read-api/src/projection/*-source.ts`) of the tables it reads (the insight source is not read).
+type AiLearnerContextSourceName string
+
+const (
+	AiLearnerContextSourceNameProgressStudySessions AiLearnerContextSourceName = "progress.study_sessions"
+	AiLearnerContextSourceNamePlannerDays           AiLearnerContextSourceName = "planner.days"
+	AiLearnerContextSourceNameAssessmentExams       AiLearnerContextSourceName = "assessment.exams"
+	AiLearnerContextSourceNameProgressReviewItems   AiLearnerContextSourceName = "progress.review_items"
+)
+
+// The freshness of one source for this learner, mapped from `projection_checkpoints.stream_state`: `LIVE` → `fresh`; `GAP` / `QUARANTINED` → `stale` (the last applied state is served, §R5.1); `WARMING` → `warming` (no baseline applied yet).
+type AiLearnerContextFreshness string
+
+const (
+	AiLearnerContextFreshnessFresh   AiLearnerContextFreshness = "fresh"
+	AiLearnerContextFreshnessStale   AiLearnerContextFreshness = "stale"
+	AiLearnerContextFreshnessWarming AiLearnerContextFreshness = "warming"
+)
+
+// The freshness of one source for this learner (§R7), read in the same snapshot as the data.
+type AiLearnerContextSourceFreshness struct {
+	Source    AiLearnerContextSourceName `json:"source"`    // required
+	Watermark int64                      `json:"watermark"` // required
+	Freshness AiLearnerContextFreshness  `json:"freshness"` // required
+}
+
+// Today's study activity — the legacy `todayQuestions` / `todayStudyMinutes` of progress `ai-context` (sums over the learner's sessions dated `today`, same rounding).
+type AiLearnerContextTodayActivity struct {
+	Questions    int64 `json:"questions"`    // required
+	StudyMinutes int64 `json:"studyMinutes"` // required
+}
+
+// The legacy recent study summary of progress `ai-context`: ALL-TIME sums over every session of the learner (no date window), labelled `periodDays: 14` exactly as Core labels them (D-W10-19). `successRatePercentage` is derived by the consumer, not carried.
+type AiLearnerContextStudySummary struct {
+	PeriodDays     int64 `json:"periodDays"`     // required
+	TotalQuestions int64 `json:"totalQuestions"` // required
+	Correct        int64 `json:"correct"`        // required
+	Wrong          int64 `json:"wrong"`          // required
+	Blank          int64 `json:"blank"`          // required
+	StudyMinutes   int64 `json:"studyMinutes"`   // required
+}
+
+// Today's program day (legacy planner today read): `dayNumber` null, `isRestDay` false and no task when the learner has no program day dated `today`.
+type AiLearnerContextTodayProgram struct {
+	DayNumber *int64                 `json:"dayNumber"` // required, nullable
+	IsRestDay bool                   `json:"isRestDay"` // required
+	Tasks     []AiLearnerContextTask `json:"tasks"`     // required
+}
+
+// One task of today's program day. The title is the ONLY free text of this contract.
+type AiLearnerContextTask struct {
+	Title      string  `json:"title"`      // required
+	SubjectKey *string `json:"subjectKey"` // required, nullable
+	Status     string  `json:"status"`     // required
+}
+
+// One recent practice exam: type, date and net only (L4 holds no exam name or duration, D-W10-15).
+type AiLearnerContextExam struct {
+	ExamDate string  `json:"examDate"` // required
+	ExamType string  `json:"examType"` // required
+	TotalNet float64 `json:"totalNet"` // required
 }
 
 // The page position and size. Nothing names a learner: the query enumerates; it never answers for one specific user.

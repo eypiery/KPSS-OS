@@ -1531,3 +1531,60 @@ export type _NegW8cPreparationKey = Expect<Equal<keyof neutral.PlannerTaskStateC
 // prettier-ignore
 // @ts-expect-error — `edited` is not a v1 Planner fact cause (closed vocabulary; a new cause is a new version)
 export type _NegW8cEditedCause = Expect<Assignable<"edited", neutral.PlannerFactCause>>;
+
+// --- W10-C (WAVE10_EXECUTION_BRIEF §4 "W10-C"): the AI Learner-Context read model and the tool invocation document ---------
+// The hand-written request / response / nested objects EQUAL the generated neutral types; the enum vocabularies equal the
+// generated unions (and the task status / exam type sets equal the Wave 4 planner / assessment ones); every predicate
+// narrows to its mirror type.
+import type {
+  AI_LEARNER_CONTEXT_FRESHNESS_VALUES as W10cFreshnessValues,
+  AI_LEARNER_CONTEXT_SOURCE_NAMES as W10cSourceNames,
+  AI_LEARNER_CONTEXT_STATUSES as W10cStatuses,
+  AiLearnerContextExam as W10cExam,
+  AiLearnerContextSourceFreshness as W10cSourceFreshness,
+  AiLearnerContextStudySummary as W10cStudySummary,
+  AiLearnerContextTask as W10cTask,
+  AiLearnerContextTodayActivity as W10cTodayActivity,
+  AiLearnerContextTodayProgram as W10cTodayProgram,
+  GetAiLearnerContextRequest as W10cRequest,
+  GetAiLearnerContextResponse as W10cResponse,
+  isGetAiLearnerContextRequest as W10cRequestGuard,
+  isGetAiLearnerContextResponse as W10cResponseGuard,
+} from "./ai-learner-context.js";
+import type {
+  AI_TOOL_CONFIRMATION_MODES as W10cModes,
+  AiToolInvocation as W10cInvocation,
+  AiToolInvocationConfirmation as W10cConfirmation,
+  AiToolInvocationScope as W10cScope,
+  isAiToolInvocation as W10cInvocationGuard,
+} from "./ai-tool-invocation.js";
+
+export type _W10cStatuses = Expect<Equal<(typeof W10cStatuses)[number], neutral.GetAiLearnerContextResponse["status"]>>;
+export type _W10cSourceNames = Expect<Equal<(typeof W10cSourceNames)[number], neutral.AiLearnerContextSourceName>>;
+export type _W10cFreshnessValues = Expect<Equal<(typeof W10cFreshnessValues)[number], neutral.AiLearnerContextFreshness>>;
+export type _W10cTaskStatus = Expect<Equal<neutral.AiLearnerContextTask["status"], neutral.PlannerTaskStatus>>;
+export type _W10cExamType = Expect<Equal<neutral.AiLearnerContextExam["examType"], neutral.AssessmentExamType>>;
+export type _W10cRequest = Expect<Equal<W10cRequest, neutral.GetAiLearnerContextRequest>>;
+export type _W10cResponse = Expect<Equal<W10cResponse, neutral.GetAiLearnerContextResponse>>;
+export type _W10cSourceFreshness = Expect<Equal<W10cSourceFreshness, neutral.AiLearnerContextSourceFreshness>>;
+export type _W10cTodayActivity = Expect<Equal<W10cTodayActivity, neutral.AiLearnerContextTodayActivity>>;
+export type _W10cStudySummary = Expect<Equal<W10cStudySummary, neutral.AiLearnerContextStudySummary>>;
+export type _W10cTodayProgram = Expect<Equal<W10cTodayProgram, neutral.AiLearnerContextTodayProgram>>;
+export type _W10cTask = Expect<Equal<W10cTask, neutral.AiLearnerContextTask>>;
+export type _W10cExam = Expect<Equal<W10cExam, neutral.AiLearnerContextExam>>;
+export type _W10cModes = Expect<Equal<(typeof W10cModes)[number], neutral.AiToolConfirmationMode>>;
+export type _W10cInvocation = Expect<Equal<W10cInvocation, neutral.AiToolInvocation>>;
+export type _W10cScope = Expect<Equal<W10cScope, neutral.AiToolInvocationScope>>;
+export type _W10cConfirmation = Expect<Equal<W10cConfirmation, neutral.AiToolInvocationConfirmation>>;
+export type _W10cRequestGuardNarrows = Expect<Equal<W5lGuarded<typeof W10cRequestGuard>, W10cRequest>>;
+export type _W10cResponseGuardNarrows = Expect<Equal<W5lGuarded<typeof W10cResponseGuard>, W10cResponse>>;
+export type _W10cInvocationGuardNarrows = Expect<Equal<W5lGuarded<typeof W10cInvocationGuard>, W10cInvocation>>;
+// prettier-ignore
+// @ts-expect-error — `periodDays` is the legacy label 14 only (D-W10-19); any other window is not a v1 value
+export type _NegW10cPeriodDays = Expect<Assignable<7, neutral.AiLearnerContextStudySummary["periodDays"]>>;
+// prettier-ignore
+// @ts-expect-error — the AI learner-context request names the learner only: no Preparation key (§R5.2)
+export type _NegW10cRequestPreparationKey = Expect<Equal<keyof neutral.GetAiLearnerContextRequest, keyof neutral.GetAiLearnerContextRequest | "preparationId">>;
+// prettier-ignore
+// @ts-expect-error — a tool invocation's scope is closed: no model-supplied key beyond userId / preparationId (§AI19)
+export type _NegW10cScopeExtraKey = Expect<Equal<keyof neutral.AiToolInvocationScope, keyof neutral.AiToolInvocationScope | "examId">>;

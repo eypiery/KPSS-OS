@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/ai-tool-invocation.v1.json",
+  "title": "AiToolInvocation (v1)",
+  "description": "W10-C (WAVE10_EXECUTION_BRIEF §4 'W10-C' / 'W10-T', D-W10-8, D-W10-10; PLATFORM_ARCHITECTURE §AI4, §AI18, §AI19, §AI28). The ONE invocation document the ai-api tool gateway (W10-T, `services/ai-api/src/tools/**`) hands to an owner Command through its `OwnerCommandPort.execute`: the versioned tool, the stable operation identity the owner deduplicates by, the SERVER-DERIVED scope and the validated model-proposed arguments, plus how the call was confirmed. `scope` is never taken from the model: the gateway derives it from the authenticated principal and rejects any model-supplied scope key (`userId`, `user_id`, `preparationId`, `preparation_id` or any undeclared UUID-valued key) with `FOREIGN_SCOPE_REJECTED` before an invocation exists. `operationId` is an RFC 9562 §5.5 name-based (v5, SHA-1) UUID of `threadId:assistantTurnId:callIndex` under a fixed namespace (W10-T `tools/operation-identity.ts`); a retry after an ambiguous timeout re-sends the SAME `operationId` exactly once, so the owner commits at most once. `args` is the tool's own argument object, validated by the tool's versioned zod schema in the gateway registry before the invocation is built; its shape belongs to the owner Command, never to this envelope. `confirmation.mode` `confirm_required` (the default, D-W10-10): the owner is called only after a confirmation by the SAME principal, recorded in `confirmedAt`; `suggest_only`: the proposal is shown and the owner is NEVER called. The final policy per tool is NEEDS_HUMAN (`W10-HUM-TOOL-CONFIRMATION-POLICY`). The registry ships EMPTY in every configuration until a real owner Command exists (W10-K); no transport is bound by this contract. CLOSED (`additionalProperties: false`) except the `args` slot; no answer-key field.",
+  "x-contract": {
+    "kind": "shared",
+    "name": "ai.toolInvocation",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W10-C",
+    "note": "scope is server-derived; model-supplied scope keys are rejected (§AI19)",
+    "source": "Built by the ai-api tool gateway (W10-T) after parse → registry lookup → args validation → scope guard → operationId, and sent to an owner Command only after the confirmation its mode requires; the owner commits idempotently by `operationId`. Golden vectors: contracts/conformance/ai-tool-invocation.v1.golden.json."
+  },
+  "$defs": {
+    "AiToolInvocation": {
+      "title": "AiToolInvocation",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One tool invocation as sent to an owner Command. Every field is required.",
+      "properties": {
+        "toolName": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{2,63}$",
+          "description": "The registered tool name: 3–64 characters, lowercase ASCII letter first, then lowercase letters, digits, `_`, `.` or `-`."
+        },
+        "toolVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The registered tool version (≥ 1); a proposal for an unknown version is refused with `UNKNOWN_TOOL_VERSION`."
+        },
+        "operationId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The stable operation identity (RFC 9562 v5 UUID of `threadId:assistantTurnId:callIndex`); the owner deduplicates by it."
+        },
+        "scope": {
+          "$ref": "#/$defs/AiToolInvocationScope",
+          "description": "The SERVER-DERIVED scope; never model-supplied (§AI19)."
+        },
+        "args": {
+          "description": "The tool's validated argument object (its shape is the owner Command's, validated by the tool's versioned schema in the gateway registry). Never carries a scope key.",
+          "$comment": "A JSON object slot: `not` refuses every non-object value. tsType pins the TS target to a string-keyed record; other targets render an open value.",
+          "not": {
+            "type": [
+              "array",
+              "string",
+              "number",
+              "integer",
+              "boolean",
+              "null"
+            ]
+          },
+          "tsType": "{ [key: string]: unknown }"
+        },
+        "confirmation": {
+          "$ref": "#/$defs/AiToolInvocationConfirmation",
+          "description": "How the invocation was (or must be) confirmed."
+        }
+      },
+      "required": [
+        "toolName",
+        "toolVersion",
+        "operationId",
+        "scope",
+        "args",
+        "confirmation"
+      ]
+    },
+    "AiToolInvocationScope": {
+      "title": "AiToolInvocationScope",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The server-derived scope of the invocation: the authenticated learner and, when resolved, the Preparation. Both keys are required; `preparationId` is `null` when no Preparation is resolved.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The authenticated learner (from the service-authenticated request context, never from the model)."
+        },
+        "preparationId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "The learner's resolved Preparation, or `null` when none is resolved."
+        }
+      },
+      "required": [
+        "userId",
+        "preparationId"
+      ]
+    },
+    "AiToolConfirmationMode": {
+      "title": "AiToolConfirmationMode",
+      "type": "string",
+      "enum": [
+        "confirm_required",
+        "suggest_only"
+      ],
+      "description": "`confirm_required` (default, D-W10-10): the owner is called only after a confirmation by the same principal. `suggest_only`: the proposal is shown and the owner is never called."
+    },
+    "AiToolInvocationConfirmation": {
+      "title": "AiToolInvocationConfirmation",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The confirmation record. An invocation the gateway EXECUTES has `mode: confirm_required` and a non-null `confirmedAt` (`isExecutableAiToolInvocation`); a `suggest_only` invocation is never executed.",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/AiToolConfirmationMode",
+          "description": "The confirmation mode of the tool."
+        },
+        "confirmedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?Z$",
+          "description": "The instant the same principal confirmed, as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision), or `null` while unconfirmed (always `null` for `suggest_only`)."
+        }
+      },
+      "required": [
+        "mode",
+        "confirmedAt"
+      ],
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "suggest_only"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "confirmedAt": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  }
+}

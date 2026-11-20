@@ -1,0 +1,455 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json",
+  "title": "readApi.getAiLearnerContext query (v1)",
+  "description": "W10-C (WAVE10_EXECUTION_BRIEF §4 'W10-C', D-W10-2, D-W10-13, D-W10-15, D-W10-19; precedent `read-api.get-learner-home.v1`). Query: the AI Learner-Context READ MODEL of ONE learner — the learner-context fields the ai-api coach orchestration reads in `AI_CONTEXT_SOURCE=projection` mode, composed by read-api (W10-P) SELECT-only from its EXISTING event-fed L4 `learner_home_*` tables for the learner's selected (today: migrated-baseline) Preparation, in one `REPEATABLE READ READ ONLY` snapshot at the active projection version, together with per-source watermark and freshness. Every property names its L4 source in `x-field-source` (a `$ref` property inherits it from the referenced definition, which carries it; the codegen IR admits no `x-` sibling on a `$ref`). Field semantics mirror the legacy owner reads verbatim (D-W10-13): `studySummary` sums are ALL-TIME (no date window) and `studySummary.periodDays` is only the legacy label 14 (`AI_COACH_CONTEXT_DAYS`, D-W10-19); `todayActivity` sums are filtered on `today`. A field L4 cannot support exactly is LEFT OUT of v1, never defaulted: `todayActivity` and `studySummary` are optional because W10-P may leave them out (WAVE10 §3.7 risk 4), and the Learning fields (`weakTopics`, `priorityTopics`, the WA/SR backlogs) and the exam date are not here at all (owner Queries, D-W10-3). The exam line carries type, date and net only (L4 has no exam name or duration, D-W10-15). CLOSED at every level (`additionalProperties: false`, contracts/VERSIONING.md 'closed Wave 10 AI contracts'): no free text beyond task titles, no answer-key field, no Preparation key in the request. It is NOT an owner (authoritative) read, NOT a rebuild source and NOT a browser endpoint. INTERNAL / service-caller only: caller `ai-api` only; the request names the learner explicitly because ai-api asks on behalf of the learner Core already authenticated (`x-service-auth` caller `core` → ai-api, D-W10-5), and that identity is only ever accepted from an authenticated internal service caller.",
+  "x-contract": {
+    "kind": "query",
+    "name": "readApi.getAiLearnerContext",
+    "version": 1,
+    "transport": "GET /v1/internal/ai-learner-context?userId= — internal service-authenticated caller `ai-api` only (read-api `AI_LEARNER_CONTEXT_CALLER`, `requireServiceAuth` then an allowlist of exactly that caller; every other caller gets the same 403 as an invalid credential); registered only when `READ_API_AI_LEARNER_CONTEXT_ENABLED` is on (off by default); exactly one UUID `userId` (else 400); `Cache-Control: no-store`; a fenced learner maps to 404; errors never echo the learner id. Never a browser, BFF or end-user route.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W10-C"
+  },
+  "$defs": {
+    "GetAiLearnerContextRequest": {
+      "title": "GetAiLearnerContextRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The learner whose AI learner context is requested. `userId` is accepted only from the authenticated internal caller `ai-api`. The Preparation is NOT a request field: read-api resolves the learner's selected Preparation itself (§R5.2) — a caller can never point the read at another Preparation. CLOSED: no other selector.",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "The learner. Strict UUID.",
+          "x-field-source": "request parameter `userId` (the L4 `user_id` key of every table read)"
+        }
+      },
+      "required": [
+        "userId"
+      ]
+    },
+    "GetAiLearnerContextResponse": {
+      "title": "GetAiLearnerContextResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The learner's AI learner context for ONE Preparation (§R5.2 — never an aggregate across Preparations) with its freshness metadata (§R7). `status` is `warming` exactly when the Preparation is not yet resolved (`preparationId` null) or any source is still WARMING; then NO data field is present (never a guess) and the caller falls back to its owner Queries. `status` is `ready` exactly when the Preparation is resolved and no source is warming; then `dueReviewsCount`, `todayProgram` and `recentExams` are present and `todayActivity` / `studySummary` are present unless W10-P left them out of v1 (§7). `sources` lists every `AiLearnerContextSourceName` exactly once, in that enum's order (a predicate-level rule: `isGetAiLearnerContextResponse`).",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "warming"
+          ],
+          "description": "`ready`: every data field below is served from L4. `warming`: the Preparation is unresolved or a source is WARMING — no data field is present.",
+          "x-field-source": "derived: `learner_home_preparations` (scope cache row present) AND `projection_checkpoints.stream_state` <> 'WARMING' for every source"
+        },
+        "preparationId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "The Preparation the context is scoped to (resolved by read-api from its learner-home scope cache, read only), or `null` while it is not yet resolved (then `status` is `warming`).",
+          "x-field-source": "learner_home_preparations.preparation_id (at the active projection version)"
+        },
+        "projectionVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The projection version every row was read at (`readActiveProjectionVersion`, inside the same snapshot).",
+          "x-field-source": "projection_pointer.active_version (no row = the initial version 1)"
+        },
+        "today": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The Europe/Istanbul calendar date the `today`-filtered fields were computed for (`app_today()` semantics, D-W10-7).",
+          "x-field-source": "computed: the Europe/Istanbul date of the read (no L4 column)"
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "EXACTLY one freshness entry per AI learner-context source (every `AiLearnerContextSourceName` once, in that enum's order), read in the SAME snapshot as the data (§R7).",
+          "items": {
+            "$ref": "#/$defs/AiLearnerContextSourceFreshness"
+          },
+          "x-field-source": "projection_checkpoints (one row per source of this learner)",
+          "tsType": "AiLearnerContextSourceFreshness[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates."
+        },
+        "todayActivity": {
+          "$ref": "#/$defs/AiLearnerContextTodayActivity",
+          "description": "Today's study activity (legacy `today_*` sums of progress `ai-context`). Optional: absent while `warming`, and absent in `ready` when W10-P could not prove the mirror exact (WAVE10 §3.7 risk 4)."
+        },
+        "studySummary": {
+          "$ref": "#/$defs/AiLearnerContextStudySummary",
+          "description": "The legacy recent study summary: ALL-TIME sums under the legacy label `periodDays: 14` (D-W10-19). Optional for the same reason as `todayActivity`."
+        },
+        "dueReviewsCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Active review items due on or before `today`. Present exactly when `status` is `ready`.",
+          "x-field-source": "learner_home_review_items (COUNT of rows with status = 'active' AND next_review_date <= today)"
+        },
+        "todayProgram": {
+          "$ref": "#/$defs/AiLearnerContextTodayProgram",
+          "description": "Today's program day. Present exactly when `status` is `ready`."
+        },
+        "recentExams": {
+          "type": "array",
+          "maxItems": 5,
+          "description": "The learner's most recent practice exams (at most `AI_COACH_CONTEXT_MAX_EXAMS` = 5, newest first: `exam_date` DESC, then `exam_created_at` DESC, then `exam_id`). Present exactly when `status` is `ready`.",
+          "items": {
+            "$ref": "#/$defs/AiLearnerContextExam"
+          },
+          "x-field-source": "learner_home_exams + learner_home_exam_subject_results",
+          "tsType": "AiLearnerContextExam[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates."
+        }
+      },
+      "required": [
+        "status",
+        "preparationId",
+        "projectionVersion",
+        "today",
+        "sources"
+      ],
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ready"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "dueReviewsCount",
+          "todayProgram",
+          "recentExams"
+        ],
+        "properties": {
+          "preparationId": {
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "properties": {
+                "freshness": {
+                  "not": {
+                    "const": "warming"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "anyOf": [
+          {
+            "properties": {
+              "preparationId": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "properties": {
+              "sources": {
+                "contains": {
+                  "properties": {
+                    "freshness": {
+                      "const": "warming"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "todayActivity"
+              ]
+            },
+            {
+              "required": [
+                "studySummary"
+              ]
+            },
+            {
+              "required": [
+                "dueReviewsCount"
+              ]
+            },
+            {
+              "required": [
+                "todayProgram"
+              ]
+            },
+            {
+              "required": [
+                "recentExams"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "AiLearnerContextSourceName": {
+      "title": "AiLearnerContextSourceName",
+      "type": "string",
+      "enum": [
+        "progress.study_sessions",
+        "planner.days",
+        "assessment.exams",
+        "progress.review_items"
+      ],
+      "description": "The ordered L4 sources the AI learner context is composed from — exactly the read-api source names (`services/read-api/src/projection/*-source.ts`) of the tables it reads (the insight source is not read).",
+      "x-field-source": "projection_checkpoints.source_name"
+    },
+    "AiLearnerContextFreshness": {
+      "title": "AiLearnerContextFreshness",
+      "type": "string",
+      "enum": [
+        "fresh",
+        "stale",
+        "warming"
+      ],
+      "description": "The freshness of one source for this learner, mapped from `projection_checkpoints.stream_state`: `LIVE` → `fresh`; `GAP` / `QUARANTINED` → `stale` (the last applied state is served, §R5.1); `WARMING` → `warming` (no baseline applied yet).",
+      "x-field-source": "projection_checkpoints.stream_state (LIVE → fresh, GAP / QUARANTINED → stale, WARMING → warming)"
+    },
+    "AiLearnerContextSourceFreshness": {
+      "title": "AiLearnerContextSourceFreshness",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The freshness of one source for this learner (§R7), read in the same snapshot as the data.",
+      "x-field-source": "projection_checkpoints (one row per source of this learner)",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/AiLearnerContextSourceName",
+          "description": "The source."
+        },
+        "watermark": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The learner's last applied stream sequence of this source; 0 when nothing has been applied.",
+          "x-field-source": "projection_checkpoints.last_applied_sequence"
+        },
+        "freshness": {
+          "$ref": "#/$defs/AiLearnerContextFreshness",
+          "description": "The source freshness."
+        }
+      },
+      "required": [
+        "source",
+        "watermark",
+        "freshness"
+      ]
+    },
+    "AiLearnerContextTodayActivity": {
+      "title": "AiLearnerContextTodayActivity",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Today's study activity — the legacy `todayQuestions` / `todayStudyMinutes` of progress `ai-context` (sums over the learner's sessions dated `today`, same rounding).",
+      "x-field-source": "learner_home_study_sessions (rows whose completed_at falls on `today`)",
+      "properties": {
+        "questions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Questions solved today (legacy Σ `question_count`).",
+          "x-field-source": "learner_home_study_sessions.correct_count + wrong_count + blank_count (summed)"
+        },
+        "studyMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Study minutes today (legacy Σ `duration_min`).",
+          "x-field-source": "learner_home_study_sessions.duration_seconds (summed, legacy rounding to minutes)"
+        }
+      },
+      "required": [
+        "questions",
+        "studyMinutes"
+      ]
+    },
+    "AiLearnerContextStudySummary": {
+      "title": "AiLearnerContextStudySummary",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The legacy recent study summary of progress `ai-context`: ALL-TIME sums over every session of the learner (no date window), labelled `periodDays: 14` exactly as Core labels them (D-W10-19). `successRatePercentage` is derived by the consumer, not carried.",
+      "x-field-source": "learner_home_study_sessions (every row of the learner, no date filter)",
+      "properties": {
+        "periodDays": {
+          "type": "integer",
+          "const": 14,
+          "description": "Legacy label (`AI_COACH_CONTEXT_DAYS`); the sums are all-time. Always 14.",
+          "x-field-source": "constant legacy label (no L4 column)"
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "All-time questions (legacy Σ `question_count`).",
+          "x-field-source": "learner_home_study_sessions.correct_count + wrong_count + blank_count (summed)"
+        },
+        "correct": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "All-time correct answers COUNT (legacy Σ `correct`). A count, never an answer key.",
+          "x-field-source": "learner_home_study_sessions.correct_count (summed)"
+        },
+        "wrong": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "All-time wrong answers count (legacy Σ `wrong`).",
+          "x-field-source": "learner_home_study_sessions.wrong_count (summed)"
+        },
+        "blank": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "All-time blank answers count (legacy Σ `blank`).",
+          "x-field-source": "learner_home_study_sessions.blank_count (summed)"
+        },
+        "studyMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "All-time study minutes (legacy Σ `duration_min`).",
+          "x-field-source": "learner_home_study_sessions.duration_seconds (summed, legacy rounding to minutes)"
+        }
+      },
+      "required": [
+        "periodDays",
+        "totalQuestions",
+        "correct",
+        "wrong",
+        "blank",
+        "studyMinutes"
+      ]
+    },
+    "AiLearnerContextTodayProgram": {
+      "title": "AiLearnerContextTodayProgram",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Today's program day (legacy planner today read): `dayNumber` null, `isRestDay` false and no task when the learner has no program day dated `today`.",
+      "x-field-source": "learner_home_planner_days (the row with day_date = today) + learner_home_planner_tasks (its tasks, sort_order order)",
+      "properties": {
+        "dayNumber": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 82,
+          "description": "The program day number, or `null` when there is no program day today.",
+          "x-field-source": "learner_home_planner_days.day_number"
+        },
+        "isRestDay": {
+          "type": "boolean",
+          "description": "Whether today is a rest day (`false` when there is no program day).",
+          "x-field-source": "learner_home_planner_days.is_rest_day"
+        },
+        "tasks": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "Today's tasks in program order (`sort_order`).",
+          "items": {
+            "$ref": "#/$defs/AiLearnerContextTask"
+          },
+          "x-field-source": "learner_home_planner_tasks (program_day_id = today's day)",
+          "tsType": "AiLearnerContextTask[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates."
+        }
+      },
+      "required": [
+        "dayNumber",
+        "isRestDay",
+        "tasks"
+      ]
+    },
+    "AiLearnerContextTask": {
+      "title": "AiLearnerContextTask",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One task of today's program day. The title is the ONLY free text of this contract.",
+      "x-field-source": "learner_home_planner_tasks",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The task title (1–200 code points).",
+          "x-field-source": "learner_home_planner_tasks.title"
+        },
+        "subjectKey": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "description": "The task's curriculum subject key (the consumer renders the subject name), or `null`.",
+          "x-field-source": "learner_home_planner_tasks.subject_key"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "bekliyor",
+            "tamamlandi",
+            "devredildi",
+            "iptal"
+          ],
+          "description": "The task status — exactly the `PlannerTaskStatus` set (`planner.day.changed` v1); the consumer derives `isCompleted` as `status = 'tamamlandi'`.",
+          "x-field-source": "learner_home_planner_tasks.status"
+        }
+      },
+      "required": [
+        "title",
+        "subjectKey",
+        "status"
+      ]
+    },
+    "AiLearnerContextExam": {
+      "title": "AiLearnerContextExam",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One recent practice exam: type, date and net only (L4 holds no exam name or duration, D-W10-15).",
+      "x-field-source": "learner_home_exams + learner_home_exam_subject_results",
+      "properties": {
+        "examDate": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The exam date.",
+          "x-field-source": "learner_home_exams.exam_date"
+        },
+        "examType": {
+          "type": "string",
+          "enum": [
+            "genel_deneme",
+            "gy_brans",
+            "gk_brans",
+            "konu_denemesi"
+          ],
+          "description": "The practice exam type — exactly the `AssessmentExamType` set (`assessment.exam.changed` v1).",
+          "x-field-source": "learner_home_exams.exam_type"
+        },
+        "totalNet": {
+          "type": "number",
+          "description": "The exam's total net: Σ of its subject nets (each NUMERIC(5,2)); producers round the sum to two decimals.",
+          "x-field-source": "learner_home_exam_subject_results.net (summed per exam)"
+        }
+      },
+      "required": [
+        "examDate",
+        "examType",
+        "totalNet"
+      ]
+    }
+  }
+}

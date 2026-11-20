@@ -396,6 +396,18 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
         "queries/planner.get-planner-baseline.v1.json/$defs/PlannerBaselineLearner=false",
         "queries/planner.get-planner-baseline.v1.json/$defs/PlannerBaselineProgramDay=false",
         "queries/planner.get-planner-baseline.v1.json/$defs/PlannerBaselineTask=false",
+        // W10-C (WAVE10_EXECUTION_BRIEF §3.5 "W10-C" row, §4 "W10-C", contracts/VERSIONING.md "closed Wave 10 AI contracts"): every object of the AI learner-context read model (no free text beyond task titles, no answer-key field, no Preparation key in the request) and the tool invocation document (only its `args` slot stays open; scope is server-derived, §AI19)
+        "queries/read-api.get-ai-learner-context.v1.json/$defs/GetAiLearnerContextRequest=false",
+        "queries/read-api.get-ai-learner-context.v1.json/$defs/GetAiLearnerContextResponse=false",
+        "queries/read-api.get-ai-learner-context.v1.json/$defs/AiLearnerContextSourceFreshness=false",
+        "queries/read-api.get-ai-learner-context.v1.json/$defs/AiLearnerContextTodayActivity=false",
+        "queries/read-api.get-ai-learner-context.v1.json/$defs/AiLearnerContextStudySummary=false",
+        "queries/read-api.get-ai-learner-context.v1.json/$defs/AiLearnerContextTodayProgram=false",
+        "queries/read-api.get-ai-learner-context.v1.json/$defs/AiLearnerContextTask=false",
+        "queries/read-api.get-ai-learner-context.v1.json/$defs/AiLearnerContextExam=false",
+        "shared/ai-tool-invocation.v1.json/$defs/AiToolInvocation=false",
+        "shared/ai-tool-invocation.v1.json/$defs/AiToolInvocationScope=false",
+        "shared/ai-tool-invocation.v1.json/$defs/AiToolInvocationConfirmation=false",
       ].sort(),
     );
   });

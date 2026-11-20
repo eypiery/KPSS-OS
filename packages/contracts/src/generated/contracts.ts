@@ -2175,6 +2175,19 @@ export type PlannerTaskReconcileInput = {
    */
   progressTotal: number;
 } | null;
+/**
+ * The source.
+ */
+export type AiLearnerContextSourceName =
+  'progress.study_sessions' | 'planner.days' | 'assessment.exams' | 'progress.review_items';
+/**
+ * The source freshness.
+ */
+export type AiLearnerContextFreshness = 'fresh' | 'stale' | 'warming';
+/**
+ * The confirmation mode of the tool.
+ */
+export type AiToolConfirmationMode = 'confirm_required' | 'suggest_only';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -2364,6 +2377,12 @@ export interface KpssNeutralContracts {
   plannerTaskStateChangedEvent: PlannerTaskStateChangedEvent;
   getPlannerBaselineRequest: GetPlannerBaselineRequest;
   getPlannerBaselineResponse: GetPlannerBaselineResponse;
+  getAiLearnerContextRequest: GetAiLearnerContextRequest;
+  getAiLearnerContextResponse: GetAiLearnerContextResponse;
+  aiLearnerContextSourceFreshness: AiLearnerContextSourceFreshness;
+  aiLearnerContextTask: AiLearnerContextTask;
+  aiLearnerContextExam: AiLearnerContextExam;
+  aiToolInvocation: AiToolInvocation;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -5972,4 +5991,206 @@ export interface PlannerBaselineTask {
    * The row's `row_sha256` (T6): the SAME value a `planner.task.state.changed` fact of the same legacy row carries, computed over the row state `{userId: <the learner>, taskId, programDayId, subjectKey, topicKey, topicKeyOversize, type, title: titleDigest, targetQuestions, status, carriedFromTaskId, carryCount, sortOrder, completedAt, cancelNote: cancelNoteDigest, createdAt, updatedAt}`.
    */
   rowSha256: string;
+}
+/**
+ * The learner whose AI learner context is requested. `userId` is accepted only from the authenticated internal caller `ai-api`. The Preparation is NOT a request field: read-api resolves the learner's selected Preparation itself (§R5.2) — a caller can never point the read at another Preparation. CLOSED: no other selector.
+ */
+export interface GetAiLearnerContextRequest {
+  /**
+   * The learner. Strict UUID.
+   */
+  userId: string;
+}
+/**
+ * The learner's AI learner context for ONE Preparation (§R5.2 — never an aggregate across Preparations) with its freshness metadata (§R7). `status` is `warming` exactly when the Preparation is not yet resolved (`preparationId` null) or any source is still WARMING; then NO data field is present (never a guess) and the caller falls back to its owner Queries. `status` is `ready` exactly when the Preparation is resolved and no source is warming; then `dueReviewsCount`, `todayProgram` and `recentExams` are present and `todayActivity` / `studySummary` are present unless W10-P left them out of v1 (§7). `sources` lists every `AiLearnerContextSourceName` exactly once, in that enum's order (a predicate-level rule: `isGetAiLearnerContextResponse`).
+ */
+export interface GetAiLearnerContextResponse {
+  /**
+   * `ready`: every data field below is served from L4. `warming`: the Preparation is unresolved or a source is WARMING — no data field is present.
+   */
+  status: 'ready' | 'warming';
+  /**
+   * The Preparation the context is scoped to (resolved by read-api from its learner-home scope cache, read only), or `null` while it is not yet resolved (then `status` is `warming`).
+   */
+  preparationId: string | null;
+  /**
+   * The projection version every row was read at (`readActiveProjectionVersion`, inside the same snapshot).
+   */
+  projectionVersion: number;
+  /**
+   * The Europe/Istanbul calendar date the `today`-filtered fields were computed for (`app_today()` semantics, D-W10-7).
+   */
+  today: string;
+  /**
+   * EXACTLY one freshness entry per AI learner-context source (every `AiLearnerContextSourceName` once, in that enum's order), read in the SAME snapshot as the data (§R7).
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  sources: AiLearnerContextSourceFreshness[];
+  todayActivity?: AiLearnerContextTodayActivity;
+  studySummary?: AiLearnerContextStudySummary;
+  /**
+   * Active review items due on or before `today`. Present exactly when `status` is `ready`.
+   */
+  dueReviewsCount?: number;
+  todayProgram?: AiLearnerContextTodayProgram;
+  /**
+   * The learner's most recent practice exams (at most `AI_COACH_CONTEXT_MAX_EXAMS` = 5, newest first: `exam_date` DESC, then `exam_created_at` DESC, then `exam_id`). Present exactly when `status` is `ready`.
+   *
+   * @maxItems 5
+   */
+  recentExams?: AiLearnerContextExam[];
+}
+/**
+ * Today's study activity (legacy `today_*` sums of progress `ai-context`). Optional: absent while `warming`, and absent in `ready` when W10-P could not prove the mirror exact (WAVE10 §3.7 risk 4).
+ */
+export interface AiLearnerContextTodayActivity {
+  /**
+   * Questions solved today (legacy Σ `question_count`).
+   */
+  questions: number;
+  /**
+   * Study minutes today (legacy Σ `duration_min`).
+   */
+  studyMinutes: number;
+}
+/**
+ * The legacy recent study summary: ALL-TIME sums under the legacy label `periodDays: 14` (D-W10-19). Optional for the same reason as `todayActivity`.
+ */
+export interface AiLearnerContextStudySummary {
+  /**
+   * Legacy label (`AI_COACH_CONTEXT_DAYS`); the sums are all-time. Always 14.
+   */
+  periodDays: 14;
+  /**
+   * All-time questions (legacy Σ `question_count`).
+   */
+  totalQuestions: number;
+  /**
+   * All-time correct answers COUNT (legacy Σ `correct`). A count, never an answer key.
+   */
+  correct: number;
+  /**
+   * All-time wrong answers count (legacy Σ `wrong`).
+   */
+  wrong: number;
+  /**
+   * All-time blank answers count (legacy Σ `blank`).
+   */
+  blank: number;
+  /**
+   * All-time study minutes (legacy Σ `duration_min`).
+   */
+  studyMinutes: number;
+}
+/**
+ * Today's program day. Present exactly when `status` is `ready`.
+ */
+export interface AiLearnerContextTodayProgram {
+  /**
+   * The program day number, or `null` when there is no program day today.
+   */
+  dayNumber: number | null;
+  /**
+   * Whether today is a rest day (`false` when there is no program day).
+   */
+  isRestDay: boolean;
+  /**
+   * Today's tasks in program order (`sort_order`).
+   *
+   * @maxItems 100
+   */
+  tasks: AiLearnerContextTask[];
+}
+/**
+ * The freshness of one source for this learner (§R7), read in the same snapshot as the data.
+ */
+export interface AiLearnerContextSourceFreshness {
+  source: AiLearnerContextSourceName;
+  /**
+   * The learner's last applied stream sequence of this source; 0 when nothing has been applied.
+   */
+  watermark: number;
+  freshness: AiLearnerContextFreshness;
+}
+/**
+ * One task of today's program day. The title is the ONLY free text of this contract.
+ */
+export interface AiLearnerContextTask {
+  /**
+   * The task title (1–200 code points).
+   */
+  title: string;
+  /**
+   * The task's curriculum subject key (the consumer renders the subject name), or `null`.
+   */
+  subjectKey: string | null;
+  /**
+   * The task status — exactly the `PlannerTaskStatus` set (`planner.day.changed` v1); the consumer derives `isCompleted` as `status = 'tamamlandi'`.
+   */
+  status: 'bekliyor' | 'tamamlandi' | 'devredildi' | 'iptal';
+}
+/**
+ * One recent practice exam: type, date and net only (L4 holds no exam name or duration, D-W10-15).
+ */
+export interface AiLearnerContextExam {
+  /**
+   * The exam date.
+   */
+  examDate: string;
+  /**
+   * The practice exam type — exactly the `AssessmentExamType` set (`assessment.exam.changed` v1).
+   */
+  examType: 'genel_deneme' | 'gy_brans' | 'gk_brans' | 'konu_denemesi';
+  /**
+   * The exam's total net: Σ of its subject nets (each NUMERIC(5,2)); producers round the sum to two decimals.
+   */
+  totalNet: number;
+}
+/**
+ * One tool invocation as sent to an owner Command. Every field is required.
+ */
+export interface AiToolInvocation {
+  /**
+   * The registered tool name: 3–64 characters, lowercase ASCII letter first, then lowercase letters, digits, `_`, `.` or `-`.
+   */
+  toolName: string;
+  /**
+   * The registered tool version (≥ 1); a proposal for an unknown version is refused with `UNKNOWN_TOOL_VERSION`.
+   */
+  toolVersion: number;
+  /**
+   * The stable operation identity (RFC 9562 v5 UUID of `threadId:assistantTurnId:callIndex`); the owner deduplicates by it.
+   */
+  operationId: string;
+  scope: AiToolInvocationScope;
+  /**
+   * The tool's validated argument object (its shape is the owner Command's, validated by the tool's versioned schema in the gateway registry). Never carries a scope key.
+   */
+  args: {[key: string]: unknown};
+  confirmation: AiToolInvocationConfirmation;
+}
+/**
+ * The SERVER-DERIVED scope; never model-supplied (§AI19).
+ */
+export interface AiToolInvocationScope {
+  /**
+   * The authenticated learner (from the service-authenticated request context, never from the model).
+   */
+  userId: string;
+  /**
+   * The learner's resolved Preparation, or `null` when none is resolved.
+   */
+  preparationId: string | null;
+}
+/**
+ * How the invocation was (or must be) confirmed.
+ */
+export interface AiToolInvocationConfirmation {
+  mode: AiToolConfirmationMode;
+  /**
+   * The instant the same principal confirmed, as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision), or `null` while unconfirmed (always `null` for `suggest_only`).
+   */
+  confirmedAt: string | null;
 }

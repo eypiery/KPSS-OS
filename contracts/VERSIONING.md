@@ -303,6 +303,27 @@ an additive one; so is a change of the row-state field set or the canonical JSON
 a contract change and never fails a legacy write. `cause` (`PlannerFactCause`) is producer-defined and
 closed; a new value is a new version.
 
+### Explicit exception — the closed Wave 10 AI contracts (W10-C)
+
+`docs/architecture/WAVE10_EXECUTION_BRIEF.md` §4 "W10-C" (D-W10-2, D-W10-8, D-W10-10, D-W10-19) fixes these
+shapes CLOSED (`additionalProperties: false`), so that no free text beyond task titles, no answer-key field, no
+Preparation key in the request and no model-supplied scope can ride them:
+
+- every object `$def` of `queries/read-api.get-ai-learner-context.v1.json` (request, response, source freshness,
+  today activity, study summary, today program, task, exam). The `ready` / `warming` coupling is part of the
+  schema (`if` / `then` / `else` on the response); the source ORDER is a predicate-level rule
+  (`isGetAiLearnerContextResponse`);
+- `AiToolInvocation`, `AiToolInvocationScope` and `AiToolInvocationConfirmation` of
+  `shared/ai-tool-invocation.v1.json`. Its `args` slot stays an OPEN JSON object (its shape is the owner
+  Command's, validated by the tool's versioned schema in the ai-api gateway registry).
+
+A field added to any of these later is a **deliberate contract change** (a new versioned file), never an additive
+one; so is a field a v1 producer starts to default instead of leaving out (a field L4 cannot support exactly is left
+out of v1, never defaulted). `studySummary.periodDays` is the `const` legacy label 14 (its sums are all-time); a
+real date window is a new version. Leaving `todayActivity` / `studySummary` out of a `ready` response is allowed
+in v1 (both are optional). The TS-only coach-ask transport (`packages/contracts/src/ai-coach-orchestration.ts`) is
+not a neutral schema and is versioned with its two consumers (W10-A2, W10-B).
+
 ## Breaking change — NEW versioned file
 
 - remove or rename a field, or make an optional field required;

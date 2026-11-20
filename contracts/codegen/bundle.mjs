@@ -65,6 +65,8 @@ export const MODULE_ORDER = [
   // (planner-api domain_outbox -> platform_event_backbone, relay off by default; W8-P producer, W8-F shadow consumer).
   "events/planner-program-day-state-changed.v1.json",
   "events/planner-task-state-changed.v1.json",
+  // W10-C (WAVE10_EXECUTION_BRIEF §4): the ai-api tool gateway's owner-Command invocation document (no transport bound).
+  "shared/ai-tool-invocation.v1.json",
   "shared/question-delivery.v1.json",
   // W6-C (WAVE6_EXECUTION_BRIEF §4): the KE delivery projection bodies + the content-api generation store.
   "shared/knowledge-engine-delivery.v1.json",
@@ -100,6 +102,8 @@ export const MODULE_ORDER = [
   "queries/preparation.get-migrated-baseline-preparation.v1.json",
   "queries/account.get-materialization-eligibility.v1.json",
   "queries/read-api.get-learner-home.v1.json",
+  // W10-C: the AI Learner-Context read model (read-api internal GET, caller ai-api only, off by default; W10-P).
+  "queries/read-api.get-ai-learner-context.v1.json",
   "queries/migration.get-legacy-learner-state-evidence.v1.json",
   "queries/knowledge-engine.get-authoring-snapshot.v1.json",
   "queries/knowledge-engine.get-concept-usability.v1.json",

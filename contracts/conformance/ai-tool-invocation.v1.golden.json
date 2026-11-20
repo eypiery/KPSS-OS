@@ -1,0 +1,364 @@
+{
+  "contract": "ai.toolInvocation",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W10-C, WAVE10_EXECUTION_BRIEF §4 'W10-C' / 'W10-T') for the `ai.toolInvocation` v1 document the ai-api tool gateway sends to an owner Command. `valid` vectors must validate against the resolved schema AND `isAiToolInvocation`; `executable` names whether `isExecutableAiToolInvocation` holds (confirm_required with a recorded `confirmedAt`; never `suggest_only`). `rejected` vectors must fail both. Scope is server-derived; model-supplied scope keys are rejected (§AI19). The tool name is synthetic (the shipped registry is empty, D-W10-10). Synthetic identifiers only.",
+  "valid": [
+    {
+      "name": "confirmed",
+      "executable": true,
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "pending-confirmation",
+      "executable": false,
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": null
+        }
+      }
+    },
+    {
+      "name": "suggest-only",
+      "executable": false,
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "suggest_only",
+          "confirmedAt": null
+        }
+      }
+    },
+    {
+      "name": "no-preparation-empty-args",
+      "executable": true,
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": null
+        },
+        "args": {},
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "extra-property",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        },
+        "reason": "x"
+      }
+    },
+    {
+      "name": "non-uuid-operation-id",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "op-1",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "missing-confirmation",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        }
+      }
+    },
+    {
+      "name": "missing-scope-preparation-key",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "extra-scope-key",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001",
+          "examId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "tool-name-uppercase",
+      "invocation": {
+        "toolName": "Planner.reschedule",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "tool-name-too-short",
+      "invocation": {
+        "toolName": "ab",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "tool-version-zero",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 0,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "args-not-an-object",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": [
+          "x"
+        ],
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "args-null",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": null,
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "unknown-mode",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "auto",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "suggest-only-with-confirmation",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "suggest_only",
+          "confirmedAt": "2026-03-10T09:15:00.123Z"
+        }
+      }
+    },
+    {
+      "name": "confirmed-at-not-utc",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T12:15:00+03:00"
+        }
+      }
+    },
+    {
+      "name": "extra-confirmation-key",
+      "invocation": {
+        "toolName": "planner.reschedule_task",
+        "toolVersion": 1,
+        "operationId": "6f1c2a9e-3b4d-5e8f-9a0b-1c2d3e4f5a6b",
+        "scope": {
+          "userId": "10a00000-0000-4000-8000-00000000c001",
+          "preparationId": "10a00000-0000-4000-8000-00000000d001"
+        },
+        "args": {
+          "taskId": "10a00000-0000-4000-8000-00000000e001",
+          "targetDate": "2026-03-11"
+        },
+        "confirmation": {
+          "mode": "confirm_required",
+          "confirmedAt": "2026-03-10T09:15:00.123Z",
+          "confirmedBy": "10a00000-0000-4000-8000-00000000c001"
+        }
+      }
+    }
+  ]
+}

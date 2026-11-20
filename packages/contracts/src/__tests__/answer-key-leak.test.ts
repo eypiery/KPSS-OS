@@ -578,3 +578,68 @@ describe("W11-C — the Wave 11 schemas and goldens carry no answer key (correct
     expect(allKeys(smuggled).filter((k) => W11C_ANSWER_KEY.test(k))).toEqual(["correctIndex"]);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+describe("W10-C — the Wave 10 AI contracts carry no answer key (AI learner context + tool invocation, §AI17)", () => {
+  const LC = "queries/read-api.get-ai-learner-context.v1.json";
+  const TI = "shared/ai-tool-invocation.v1.json";
+  // The ONE exempt name: `studySummary.correct` is an all-time INTEGER COUNT (legacy Σ `correct`), never an answer key.
+  const LC_EXEMPT_SCHEMA_PATHS = ["$.studySummary->AiLearnerContextStudySummary.correct"];
+  const LC_EXEMPT_VALUE_PATHS = ["$.studySummary.correct"];
+
+  it("no property name reachable from the request, response and invocation roots is a forbidden learner key (one exact integer-count exemption); every object is closed", () => {
+    const roots: Array<[string, string, string[]]> = [
+      [LC, "GetAiLearnerContextRequest", []],
+      [LC, "GetAiLearnerContextResponse", LC_EXEMPT_SCHEMA_PATHS],
+      [TI, "AiToolInvocation", []],
+    ];
+    for (const [rel, name, exempt] of roots) {
+      const { names, open } = walkSchema(docs.get(id(rel))!.$defs[name]!, id(rel));
+      expect(names.length, name).toBeGreaterThan(0);
+      expect(names.filter((n) => QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY.test(leaf(n))), name).toEqual(exempt);
+      expect(open, name).toEqual([]);
+    }
+    const correct = docs.get(id(LC))!.$defs.AiLearnerContextStudySummary!.properties as Record<string, SchemaNode>;
+    expect(correct.correct!.type).toBe("integer");
+    expect(correct.correct!.minimum).toBe(0);
+    // the invocation's only open slot is `args` (a JSON object whose shape is the owner Command's): it declares no property
+    const args = (docs.get(id(TI))!.$defs.AiToolInvocation!.properties as Record<string, SchemaNode>).args!;
+    expect(args.properties).toBeUndefined();
+  });
+
+  it("the valid golden vectors carry no forbidden learner key at runtime (beyond the integer count)", async () => {
+    const lc = await golden("read-api.get-ai-learner-context.v1.golden.json");
+    for (const vec of lc.validResponses) {
+      const hits = findForbiddenLearnerKeys(vec.response);
+      expect(hits.filter((h: string) => !LC_EXEMPT_VALUE_PATHS.includes(h)), vec.name).toEqual([]);
+      if (hits.length) expect(Number.isSafeInteger(vec.response.studySummary.correct), vec.name).toBe(true);
+    }
+    for (const vec of lc.validRequests) expect(findForbiddenLearnerKeys(vec.request), vec.name).toEqual([]);
+    const ti = await golden("ai-tool-invocation.v1.golden.json");
+    for (const vec of ti.valid) expect(findForbiddenLearnerKeys(vec.invocation), vec.name).toEqual([]);
+  });
+
+  it("BITE: a smuggled answer key in a task is found at runtime and the closed schema refuses it; a planted schema property trips the static scan", async () => {
+    const lc = await golden("read-api.get-ai-learner-context.v1.golden.json");
+    const smuggled = lc.rejectedResponses.find((v: { name: string }) => v.name === "task-answer-key-property");
+    expect(findForbiddenLearnerKeys(smuggled.response)).toContain("$.todayProgram.tasks[0].correctAnswer");
+    const ajv = new Ajv2020({ strict: false, allErrors: true });
+    addFormats(ajv);
+    for (const doc of docs.values()) ajv.addSchema(doc);
+    const validate = ajv.getSchema(`${id(LC)}#/$defs/GetAiLearnerContextResponse`)!;
+    expect(validate(smuggled.response)).toBe(false);
+
+    const planted = JSON.parse(JSON.stringify(docs.get(id(LC)))) as SchemaDoc;
+    (planted.$defs.AiLearnerContextTask!.properties as Record<string, SchemaNode>).answerKey = { type: "string" };
+    const original = docs.get(id(LC))!;
+    docs.set(id(LC), planted);
+    try {
+      const { names } = walkSchema(planted.$defs.GetAiLearnerContextResponse!, id(LC));
+      expect(names.filter((n) => QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY.test(leaf(n)))).toContain(
+        "$.todayProgram->AiLearnerContextTodayProgram.tasks[]->AiLearnerContextTask.answerKey",
+      );
+    } finally {
+      docs.set(id(LC), original);
+    }
+  });
+});

@@ -1,0 +1,1919 @@
+{
+  "contract": "readApi.getAiLearnerContext",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W10-C, WAVE10_EXECUTION_BRIEF §4 'W10-C') for `readApi.getAiLearnerContext` v1 (served by W10-P, consumed by W10-A2's projection source). `validRequests` / `validResponses` must validate against the resolved schema AND the hand-written predicates; `rejectedRequests` / `rejectedResponses` must fail both, except `orderOnly` vectors, which are schema-valid and fail only the source-order rule (`hasAiLearnerContextSourceOrder`). `studySummary.periodDays` is the legacy label 14 (the sums are all-time, D-W10-19). Synthetic identifiers and text only.",
+  "validRequests": [
+    {
+      "name": "one-learner",
+      "request": {
+        "userId": "10a00000-0000-4000-8000-00000000c001"
+      }
+    }
+  ],
+  "rejectedRequests": [
+    {
+      "name": "missing-user",
+      "request": {}
+    },
+    {
+      "name": "non-uuid-user",
+      "request": {
+        "userId": "learner-1"
+      }
+    },
+    {
+      "name": "extra-preparation-key",
+      "request": {
+        "userId": "10a00000-0000-4000-8000-00000000c001",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001"
+      }
+    }
+  ],
+  "validResponses": [
+    {
+      "name": "ready-full",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready-without-the-optional-study-fields",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready-no-program-day-no-exams",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 0,
+        "todayProgram": {
+          "dayNumber": null,
+          "isRestDay": false,
+          "tasks": []
+        },
+        "recentExams": []
+      }
+    },
+    {
+      "name": "warming-preparation-unresolved",
+      "response": {
+        "status": "warming",
+        "preparationId": null,
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "warming"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "warming"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "warming"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "warming"
+          }
+        ]
+      }
+    },
+    {
+      "name": "warming-source-warming",
+      "response": {
+        "status": "warming",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 2,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "warming"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "fresh"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ]
+      }
+    }
+  ],
+  "rejectedResponses": [
+    {
+      "name": "extra-top-level-property",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ],
+        "weakTopics": []
+      }
+    },
+    {
+      "name": "period-days-not-14",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 7,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "extra-study-summary-property",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610,
+          "successRatePercentage": 71
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready-without-preparation",
+      "response": {
+        "status": "ready",
+        "preparationId": null,
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready-with-warming-source",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "warming"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready-missing-today-program",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready-missing-due-reviews",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready-missing-recent-exams",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "warming-with-data-field",
+      "response": {
+        "status": "warming",
+        "preparationId": null,
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "warming"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "warming"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "warming"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "warming"
+          }
+        ],
+        "dueReviewsCount": 0
+      }
+    },
+    {
+      "name": "warming-resolved-and-no-warming-source",
+      "response": {
+        "status": "warming",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 2,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "fresh"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ]
+      }
+    },
+    {
+      "name": "three-sources",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-source",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "analytics.insights",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "negative-watermark",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": -1,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "six-exams",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          }
+        ]
+      }
+    },
+    {
+      "name": "exam-with-name",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25,
+            "examName": "Deneme 1"
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-exam-type",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "tyt",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "task-empty-title",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "task-unknown-status",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "done"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "task-answer-key-property",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi",
+              "correctAnswer": "B"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "day-number-out-of-range",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 83,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "projection-version-zero",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 0,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "today-not-a-date",
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "10.03.2026",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "sources-out-of-order",
+      "orderOnly": true,
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.review_items",
+            "watermark": 0,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate-source",
+      "orderOnly": true,
+      "response": {
+        "status": "ready",
+        "preparationId": "10a00000-0000-4000-8000-00000000d001",
+        "projectionVersion": 1,
+        "today": "2026-03-10",
+        "sources": [
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          },
+          {
+            "source": "planner.days",
+            "watermark": 7,
+            "freshness": "fresh"
+          },
+          {
+            "source": "assessment.exams",
+            "watermark": 3,
+            "freshness": "stale"
+          },
+          {
+            "source": "progress.study_sessions",
+            "watermark": 12,
+            "freshness": "fresh"
+          }
+        ],
+        "todayActivity": {
+          "questions": 40,
+          "studyMinutes": 55
+        },
+        "studySummary": {
+          "periodDays": 14,
+          "totalQuestions": 420,
+          "correct": 300,
+          "wrong": 90,
+          "blank": 30,
+          "studyMinutes": 610
+        },
+        "dueReviewsCount": 4,
+        "todayProgram": {
+          "dayNumber": 12,
+          "isRestDay": false,
+          "tasks": [
+            {
+              "title": "Paragraf soruları",
+              "subjectKey": "turkce",
+              "status": "tamamlandi"
+            },
+            {
+              "title": "Tarih tekrar",
+              "subjectKey": null,
+              "status": "bekliyor"
+            }
+          ]
+        },
+        "recentExams": [
+          {
+            "examDate": "2026-03-08",
+            "examType": "genel_deneme",
+            "totalNet": 78.25
+          },
+          {
+            "examDate": "2026-03-01",
+            "examType": "gy_brans",
+            "totalNet": -1.5
+          }
+        ]
+      }
+    }
+  ]
+}

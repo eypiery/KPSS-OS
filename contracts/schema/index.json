@@ -188,7 +188,13 @@
     "plannerProgramDayStateChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/planner-program-day-state-changed.v1.json#/$defs/PlannerProgramDayStateChangedEvent" },
     "plannerTaskStateChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/planner-task-state-changed.v1.json#/$defs/PlannerTaskStateChangedEvent" },
     "getPlannerBaselineRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-planner-baseline.v1.json#/$defs/GetPlannerBaselineRequest" },
-    "getPlannerBaselineResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-planner-baseline.v1.json#/$defs/GetPlannerBaselineResponse" }
+    "getPlannerBaselineResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-planner-baseline.v1.json#/$defs/GetPlannerBaselineResponse" },
+    "getAiLearnerContextRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json#/$defs/GetAiLearnerContextRequest" },
+    "getAiLearnerContextResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json#/$defs/GetAiLearnerContextResponse" },
+    "aiLearnerContextSourceFreshness": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json#/$defs/AiLearnerContextSourceFreshness" },
+    "aiLearnerContextTask": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json#/$defs/AiLearnerContextTask" },
+    "aiLearnerContextExam": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json#/$defs/AiLearnerContextExam" },
+    "aiToolInvocation": { "$ref": "https://contracts.kpss-os.dev/schema/shared/ai-tool-invocation.v1.json#/$defs/AiToolInvocation" }
   },
   "required": [
     "eventEnvelope",
@@ -374,6 +380,12 @@
     "plannerProgramDayStateChangedEvent",
     "plannerTaskStateChangedEvent",
     "getPlannerBaselineRequest",
-    "getPlannerBaselineResponse"
+    "getPlannerBaselineResponse",
+    "getAiLearnerContextRequest",
+    "getAiLearnerContextResponse",
+    "aiLearnerContextSourceFreshness",
+    "aiLearnerContextTask",
+    "aiLearnerContextExam",
+    "aiToolInvocation"
   ]
 }

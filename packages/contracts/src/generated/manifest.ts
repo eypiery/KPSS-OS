@@ -838,6 +838,27 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "shared/ai-tool-invocation.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/ai-tool-invocation.v1.json",
+    "kind": "shared",
+    "name": "ai.toolInvocation",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W10-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "AiToolConfirmationMode",
+      "AiToolInvocation",
+      "AiToolInvocationConfirmation",
+      "AiToolInvocationScope"
+    ]
+  },
+  {
     "module": "shared/question-delivery.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json",
     "kind": "shared",
@@ -1526,6 +1547,33 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "LearnerHomeWarmingTile",
       "LearnerHomeWeekSummary",
       "LearnerHomeWeekSummaryTile"
+    ]
+  },
+  {
+    "module": "queries/read-api.get-ai-learner-context.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json",
+    "kind": "query",
+    "name": "readApi.getAiLearnerContext",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W10-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "GET /v1/internal/ai-learner-context?userId= — internal service-authenticated caller `ai-api` only (read-api `AI_LEARNER_CONTEXT_CALLER`, `requireServiceAuth` then an allowlist of exactly that caller; every other caller gets the same 403 as an invalid credential); registered only when `READ_API_AI_LEARNER_CONTEXT_ENABLED` is on (off by default); exactly one UUID `userId` (else 400); `Cache-Control: no-store`; a fenced learner maps to 404; errors never echo the learner id. Never a browser, BFF or end-user route.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "AiLearnerContextExam",
+      "AiLearnerContextFreshness",
+      "AiLearnerContextSourceFreshness",
+      "AiLearnerContextSourceName",
+      "AiLearnerContextStudySummary",
+      "AiLearnerContextTask",
+      "AiLearnerContextTodayActivity",
+      "AiLearnerContextTodayProgram",
+      "GetAiLearnerContextRequest",
+      "GetAiLearnerContextResponse"
     ]
   },
   {
