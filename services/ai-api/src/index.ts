@@ -18,6 +18,9 @@ async function bootstrap() {
 
   try {
     const { port, host } = await app.server.listen(app.config.port);
+    // W10-A2 owns the retrieval poll lifecycle (W10-D decision 5): start once listening (a no-op when retrieval is off);
+    // `app.close()` stops it.
+    app.retrieval.start();
     app.logger.info("ai_api_ready", {
       port,
       host,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { StandaloneAiService } from "../domain/ai-service.js";
+import { ChatService } from "../orchestration/chat-service.js";
 import {
   FakeAiProvider,
   FakeMultimodalProvider,
@@ -34,7 +34,7 @@ describe("AI-SAFETY-CLOSE-A: Fail-Closed High-Impact Safety Gates & Zero Content
 
   it("1. High-impact safety APPROVE: emits approved final answer and streams tokens safely", async () => {
     const bundle = createBaseBundle();
-    const service = new StandaloneAiService(bundle);
+    const service = new ChatService(bundle);
     const tokens: string[] = [];
 
     const res = await service.executeChat(
@@ -69,7 +69,7 @@ describe("AI-SAFETY-CLOSE-A: Fail-Closed High-Impact Safety Gates & Zero Content
     };
 
     const bundle = createBaseBundle(rejectingSafetyProvider);
-    const service = new StandaloneAiService(bundle);
+    const service = new ChatService(bundle);
     const tokens: string[] = [];
 
     try {
@@ -107,7 +107,7 @@ describe("AI-SAFETY-CLOSE-A: Fail-Closed High-Impact Safety Gates & Zero Content
     };
 
     const bundle = createBaseBundle(timingOutSafetyProvider);
-    const service = new StandaloneAiService(bundle);
+    const service = new ChatService(bundle);
     const tokens: string[] = [];
 
     try {
@@ -145,7 +145,7 @@ describe("AI-SAFETY-CLOSE-A: Fail-Closed High-Impact Safety Gates & Zero Content
     };
 
     const bundle = createBaseBundle(errorSafetyProvider);
-    const service = new StandaloneAiService(bundle);
+    const service = new ChatService(bundle);
     const tokens: string[] = [];
 
     try {
@@ -182,7 +182,7 @@ describe("AI-SAFETY-CLOSE-A: Fail-Closed High-Impact Safety Gates & Zero Content
     };
 
     const bundle = createBaseBundle(malformedSafetyProvider);
-    const service = new StandaloneAiService(bundle);
+    const service = new ChatService(bundle);
     const tokens: string[] = [];
 
     try {
@@ -203,7 +203,7 @@ describe("AI-SAFETY-CLOSE-A: Fail-Closed High-Impact Safety Gates & Zero Content
 
   it("6. Fast low-risk path preserves proportional safety and low-latency streaming", async () => {
     const bundle = createBaseBundle();
-    const service = new StandaloneAiService(bundle);
+    const service = new ChatService(bundle);
     const tokens: string[] = [];
 
     const res = await service.executeChat(

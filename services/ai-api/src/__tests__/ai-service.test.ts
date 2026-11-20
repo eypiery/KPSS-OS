@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { StandaloneAiService } from "../domain/ai-service.js";
+import { ChatService } from "../orchestration/chat-service.js";
 import {
   FakeAiProvider,
   FakeMultimodalProvider,
@@ -10,7 +10,7 @@ import { isServiceError } from "@kpss/contracts";
 
 describe("AI Service Domain: Multi-Model Routing, Safety & Streaming", () => {
   let bundle: ProviderBundle;
-  let aiService: StandaloneAiService;
+  let aiService: ChatService;
   const TEST_USER_ID = "verified-user-sub-001";
 
   beforeEach(() => {
@@ -27,7 +27,7 @@ describe("AI Service Domain: Multi-Model Routing, Safety & Streaming", () => {
       safetyProvider: new FakeSafetyProvider(),
     };
 
-    aiService = new StandaloneAiService(bundle);
+    aiService = new ChatService(bundle);
   });
 
   it("1. Rejects execution when userId is missing or empty (403 Forbidden)", async () => {
@@ -101,7 +101,7 @@ describe("AI Service Domain: Multi-Model Routing, Safety & Streaming", () => {
       },
     };
 
-    const strictService = new StandaloneAiService(strictSafetyBundle);
+    const strictService = new ChatService(strictSafetyBundle);
 
     try {
       await strictService.executeChat(TEST_USER_ID, {

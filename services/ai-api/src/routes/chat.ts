@@ -1,6 +1,9 @@
 /**
  * @fileoverview Versioned AI Chat Endpoint (/v1/chat).
  * Supports token streaming (NDJSON) and complete JSON responses with fail-closed token verification.
+ *
+ * W10-A2 (D-W10-4): re-hosted on `orchestration/chat-service.ts` (the merged router / critic / catalog / providers).
+ * Shapes, user-bearer auth and the fail-closed safety posture are unchanged; no owner context, no persistence.
  */
 
 import {
@@ -12,11 +15,11 @@ import {
   createBadRequestError,
   type AiChatRequest,
 } from "@kpss/contracts";
-import type { StandaloneAiService } from "../domain/ai-service.js";
+import type { ChatService } from "../orchestration/chat-service.js";
 
 export function registerChatRoutes(
   server: HttpServer,
-  aiService: StandaloneAiService
+  aiService: ChatService
 ): void {
   server.post("/v1/chat", async (ctx: RequestContext) => {
     const { userId } = requireAuthenticatedUser(ctx);
