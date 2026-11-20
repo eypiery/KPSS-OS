@@ -607,3 +607,8 @@ Rejected or partly rejected:
 - **25 (b) partly rejected.** "W6/W7 never had two holders of one registry in one window" is right for W6/W7, but the WAVE8 draft already chains W7-O → W8-T on the governance registry in W8 R1. D-W10-18 states the per-file rule either way.
 - **19 refined, not rejected.** H's code commits before the W9 EV; its governance row commits in the W10 tail after W9-O, because WAVE9 §3.2 keeps W9-O as the only Wave 9 governance holder.
 - **Outside W10, flagged for the lead:** in the sibling drafts, W6 R2 (10 agents), W7 R1 (9) and the W7 R3 tail (14) are over the 8-agent cap, and WAVE11 counts 2 spare W7 R2 slots where W8-C leaves 1. W10 takes no slot in those windows.
+
+### Lead execution log (2026-11-18/20)
+- **L-1:** W10-A1/D/E rode the W6 window (committed 364b0c0, 78194bd, c6dbaac); W10-CT took the contract registry right after W8-C (8f9366c); A2 and B parked once on C's missing files and were relaunched (6c41f8c, be40b3c). All gated on the filtered mirror (CROSS_WAVE_SCHEDULE D-XW-1).
+- **L-2 (D-W10-FENCE):** the lead authorized one narrow carve-out of the W4-C A3 fence for the read-api AI-context reader; A2 did **not** need it (the projection path never spells the scope key), so the fence is unchanged.
+- **L-3 (open):** the W10-A2 `ai-scope-fence.test.ts` route allowlist only sees `/v1/` string literals; a path taken from a `@kpss/contracts` constant bypasses it. Assigned to a separate fix agent after the batch commit.
