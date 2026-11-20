@@ -21,6 +21,7 @@ import type {
   AskAiCoachResult,
 } from "@/application/ai/types";
 import type { ActionResult } from "@/actions/study-sessions";
+import { askAiCoachViaAiApi, isCoachOrchestrationInAiApiEnabled } from "@/lib/api-edge/ai-client";
 
 export type { AiCoachMessage, AiCoachThread, AskAiCoachInput, AskAiCoachResult };
 
@@ -58,6 +59,10 @@ const getMessagesOptionsSchema = z.object({
 
 /**
  * AI-COACH-BACKEND-A — AI Koç Soru Sorma Server Action.
+ *
+ * W10-B — `AI_COACH_ORCHESTRATION_IN_AI_API` açıkken soru ai-api'ye iletilir
+ * (`askAiCoachViaAiApi`, oturum `userId`'si); kapalıyken (varsayılan) bugünkü
+ * Core yolu birebir aynıdır. Thread CRUD action'ları değişmez.
  */
 export async function askAiCoach(
   input: AskAiCoachInput,
@@ -75,7 +80,9 @@ export async function askAiCoach(
     // seli / kaba kuvvet; AI kotası: sağlayıcı harcaması), aynı kotayı iki kez
     // tüketmez. Streaming uç noktası (`/api/ai-coach/ask`) aynı politikayı kullanır.
     await assertWriteRateLimit(userId, "ai_thread_mutation");
-    const result = await askAiCoachCore(userId, parsed.data);
+    const result = isCoachOrchestrationInAiApiEnabled()
+      ? await askAiCoachViaAiApi(userId, parsed.data)
+      : await askAiCoachCore(userId, parsed.data);
     return { ok: true, data: result };
   } catch (err) {
     return toActionResultError(err, "AI koç yanıt veremedi.", "askAiCoach");

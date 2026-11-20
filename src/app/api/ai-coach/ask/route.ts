@@ -5,6 +5,7 @@ import { MAX_AI_MESSAGE_LENGTH } from "@/application/input-limits";
 import { toSafeError } from "@/application/safe-error";
 import { checkWriteRateLimit } from "@/lib/rate-limit";
 import { instrumentRouteHandler } from "@/lib/observability";
+import { askAiCoachViaAiApi, isCoachOrchestrationInAiApiEnabled } from "@/lib/api-edge/ai-client";
 
 /**
  * AI-COACH-LATENCY-A — AI Koç için akış (streaming) uç noktası.
@@ -32,6 +33,13 @@ import { instrumentRouteHandler } from "@/lib/observability";
  * doğrulama, `src/actions/ai-coach.ts`teki "use server" kısıtlaması
  * yüzünden BURADA ayrıca tanımlanır — mantık ayrışmasını önlemek için iki
  * şemanın alanları KASITLI OLARAK birebir aynı tutulur).
+ *
+ * W10-B (WAVE10 §4 "W10-B") — `AI_COACH_ORCHESTRATION_IN_AI_API` kapalıyken
+ * (varsayılan) davranış bugünküyle birebir aynıdır. Açıkken aynı kimlik, BFF
+ * hız sınırı ve gövde doğrulamasından sonra soru `askAiCoachViaAiApi` ile
+ * ai-api'ye (`POST /v1/internal/ai/coach/ask`, servis kimliği `core`, oturum
+ * `userId`'si) iletilir; ai-api NDJSON'u bu akışa birebir eşlenir ve Core'un
+ * bağlam / AI kotası / kullanım / thread kodu ÇAĞRILMAZ.
  */
 
 const askAiCoachStreamSchema = z.object({
@@ -83,6 +91,7 @@ async function handlePost(request: Request): Promise<Response> {
 
   const userId = user.id;
   const input = parsed.data;
+  const forwardToAiApi = isCoachOrchestrationInAiApiEnabled();
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -97,15 +106,10 @@ async function handlePost(request: Request): Promise<Response> {
       };
 
       try {
-        const result = await askAiCoachCore(
-          userId,
-          input,
-          undefined,
-          {},
-          {
-            onToken: (delta) => safeEnqueue({ type: "token", text: delta }),
-          },
-        );
+        const onToken = (delta: string) => safeEnqueue({ type: "token", text: delta });
+        const result = forwardToAiApi
+          ? await askAiCoachViaAiApi(userId, input, onToken)
+          : await askAiCoachCore(userId, input, undefined, {}, { onToken });
 
         safeEnqueue({
           type: "done",
