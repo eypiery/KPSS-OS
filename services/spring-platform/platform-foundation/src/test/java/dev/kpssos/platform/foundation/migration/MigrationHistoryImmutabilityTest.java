@@ -53,6 +53,8 @@ class MigrationHistoryImmutabilityTest {
     PINNED.put("V017__provision_question_bank.sql", "eca99bc912582c256724d05f20c529db45e5204a1a0e96b2602dfaf04fc849ce");
     // Wave 5 W5-H — Knowledge Engine shadow consumer (brief C1: V018 = W5-H)
     PINNED.put("V018__knowledge_engine_shadow_consumer.sql", "1c08b4bf5e61babdd38a9cbf0d805a2e2bd52ef3386292764131acbf9b03bd44");
+    // Wave 7 W7-G — Learning provisioning, frozen before the Wave 7 evidence run (WAVE7 T2 / §3.4a item 7)
+    PINNED.put("V019__provision_learning.sql", "05f6eac55192df61d50e850b29830bff22620d2c56e990941e8201ec080a92a0");
   }
 
   @Test
