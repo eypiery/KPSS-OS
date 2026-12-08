@@ -19,6 +19,10 @@
  * there is no routed authority to flip. The `knowledge-engine` legacy owner
  * label `core:knowledge_engine` names the Core Knowledge Engine tables, which
  * live in Core schema `public` (the Spring mirror is schema `knowledge_engine`).
+ *
+ * Wave 7 / W7-O note (WAVE7_EXECUTION_BRIEF C16, D-W7-17): `DEV_READY(7)` is a
+ * local qualification only and flips no entry here — `learning.targetProvisioned`
+ * stays `false` and every context stays `LEGACY_AUTHORITY`.
  */
 
 export interface MigrationContext {

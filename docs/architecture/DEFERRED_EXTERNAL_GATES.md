@@ -986,6 +986,161 @@ close without it.
 
 ---
 
+## 4E. Current Wave-7 deferred external gates
+
+> Wave 7 (`MIGRATION_ROADMAP.md` §M17–§M20 — Learning) is recorded in `WAVE7_CLOSURE.md`; its `DEV_READY(7)` status is
+> PASS, CLOSED on 2026-12-08 (local qualification only: EV7 at `bbe306caeb45f938d86c9381d4deaa66b80773a4`, W7-G verdict
+> PASS, `W7-OWN-1`/`-2`/`-3` carved out by delegated owner authority). **It is NOT `EXTERNAL_CERTIFIED(7)`**: every
+> check ran on Testcontainers / local PG17 and synthetic/fixture inputs, `learning` stays `LEGACY_AUTHORITY`,
+> `contexts.ts` keeps `targetProvisioned: false`, and zero `TARGET_AUTHORITY` contexts stays asserted.
+>
+> **Flyway numbering note (`WAVE7_EXECUTION_BRIEF.md` C18):** Learning took `V019__provision_learning.sql`; KE
+> mirror-reset takes the next free Flyway number after V019 (superseding WAVE6 C21's "V019 stays reserved" wording).
+>
+> **Re-scoped `W3-OWN-5` (`D-W7-3` / C15):** BFF `preparation_id` forwarding moves to `W7-EXT-CUTOVER`; W3-F stays green.
+
+### 4E.1 `W7-EXT-HOSTED-CI` — Wave 7 suites and evidence collector in hosted CI
+
+| Field | Value |
+|---|---|
+| `gateId` | `W7-EXT-HOSTED-CI` |
+| `wave` | Wave 7 — Learning (§M17–§M20) |
+| `requirement` | The Wave 7 gate set, `node scripts/spring.mjs test`, every W7 live-PG lane (`W7_LIVE_PG_REQUIRED=1`), `collect-evidence.ts`, and `learning-readiness-gate.ts` pass on a hosted CI runner. |
+| `localStatus` | `IN_PROGRESS` — local mirror EV7 (34 commands exit 0, 402 entries) and W7-G PASS at `bbe306ca`; not run on hosted CI. |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W0-EXT-E1`, `W6-EXT-HOSTED-CI` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-08 |
+
+### 4E.2 `W7-EXT-DEPLOYED-SHADOW` — Deployed progress-api platform relay, backbone and Spring shadow
+
+| Field | Value |
+|---|---|
+| `gateId` | `W7-EXT-DEPLOYED-SHADOW` |
+| `wave` | Wave 7 — Learning (§M17.2 / §M17.3 lag criteria) |
+| `requirement` | Deployed `progress-api` platform relay, `platform_event_backbone`, and Spring Learning shadow consumer run over a sustained clean window with measured lag below threshold. |
+| `localStatus` | `IN_PROGRESS` — local cross-runtime shadow proven in W7-X on PG17; no deployed environment exists. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredSecretNames` | `PROGRESS_DATABASE_URL`, `PLATFORM_EVENT_BACKBONE_DATABASE_URL`, `KPSS_PLATFORM_LEARNING_DATASOURCE_JDBC_URL` (names only). |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-08 |
+
+### 4E.3 `W7-EXT-PROD-BACKFILL` — Real-learner backfill and §M18.5 reconciliation
+
+| Field | Value |
+|---|---|
+| `gateId` | `W7-EXT-PROD-BACKFILL` |
+| `wave` | Wave 7 — Learning (§M17.3 / §M18.5) |
+| `requirement` | Real-learner snapshot backfill and `LearningParityCli` CLEAN over the sealed real topic→concept mapping after `W7-HUM-*` sign-offs. |
+| `localStatus` | `BLOCKED` — requires real learner data and sealed KPSS topic→concept mapping (`W7-HUM-TOPIC-CONCEPT-MAPPING`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W7-HUM-TOPIC-CONCEPT-MAPPING`, `W7-HUM-SR-MERGE-SIGNOFF`, `W7-HUM-GLK-RULE-SIGNOFF`, `W7-HUM-PREP-CONCEPT-RULE-SIGNOFF` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-08 |
+
+### 4E.4 `W7-EXT-SNAPSHOT-VOLUME` — Baseline route load at production volume and backbone envelope bound
+
+| Field | Value |
+|---|---|
+| `gateId` | `W7-EXT-SNAPSHOT-VOLUME` |
+| `wave` | Wave 7 — Learning (§M17.3, Risk 12, C35) |
+| `requirement` | Measure `/v1/internal/progress/learning-baseline` page size and cursor fan-out at production volume; establish explicit `platform_event_backbone` envelope bound (`PostgresEventBackbone.java` currently has no SQL CHECK constraint; only `progress-api` `domain_outbox` 8 192-byte CHECK bounds Wave 7 facts, C35). |
+| `localStatus` | `NOT_APPLICABLE` — measured locally on synthetic corpus only. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-08 |
+
+### 4E.5 `W7-EXT-TOPIC-CENSUS` — Production topic reference census
+
+| Field | Value |
+|---|---|
+| `gateId` | `W7-EXT-TOPIC-CENSUS` |
+| `wave` | Wave 7 — Learning (§M18.1 / C22) |
+| `requirement` | Run `progress-topic-reference-census` against real production `progress-api` DB and resolve quarantined/UUID/unknown topic references (`0` unresolved before real re-keying). |
+| `localStatus` | `IN_PROGRESS` — CLI and tests proven locally (`w7-topic-reference-census.test.ts`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-08 |
+
+### 4E.6 `W7-EXT-WRITER-FENCE` — §M35 writer fence on real progress-api DB
+
+| Field | Value |
+|---|---|
+| `gateId` | `W7-EXT-WRITER-FENCE` |
+| `wave` | Wave 7 — Learning (§M17.4 / §M35) |
+| `requirement` | Apply and independently verify `fence-progress-writer` / `verify-progress-fence` (`FENCED`) on the real `progress-api` DB at cutover. |
+| `localStatus` | `IN_PROGRESS` — pre-authority drill proven locally (`w7-progress-fence.test.ts`); `--unfence` restricted to local pre-authority drill. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-08 |
+
+### 4E.7 `W7-EXT-RESTORE` — Backup/restore verification for Learning schema
+
+| Field | Value |
+|---|---|
+| `gateId` | `W7-EXT-RESTORE` |
+| `wave` | Wave 7 — Learning (§M32 / §O37) |
+| `requirement` | Persistent provider backups and scratch restore parity for `learning` schema (append-only `learning_evidence` triggers and grants intact). |
+| `localStatus` | `NOT_APPLICABLE` — verified locally via Testcontainers `LearningPrivilegeIT` and `MigrationHistoryImmutabilityTest`. |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-08 |
+
+### 4E.8 `W7-EXT-SERVICE-IDENTITY` — `platform-learning` Stage-1 identity in deployed registry
+
+| Field | Value |
+|---|---|
+| `gateId` | `W7-EXT-SERVICE-IDENTITY` |
+| `wave` | Wave 7 — Learning (T6 / §M30) |
+| `requirement` | Register `platform-learning` in the deployed Stage-1 caller registry of `progress-api` with rotated credentials; verify `403` for non-`platform-learning` callers on `/v1/internal/progress/learning-baseline`. |
+| `localStatus` | `IN_PROGRESS` — verified locally via `learning-baseline-ceiling.test.ts` and W7-X. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-08 |
+
+### 4E.9 `W7-EXT-CUTOVER` — Production Learning authority cutover, read migration, and retirement
+
+| Field | Value |
+|---|---|
+| `gateId` | `W7-EXT-CUTOVER` |
+| `wave` | Wave 7 — Learning (§M17.4 / §M17.5 / §M18.6 / §M18.7 / §M36) |
+| `requirement` | Transition `learning` `TARGET_AUTHORITY` → `LEGACY_RETIRED`; migrate all inventoried readers (`w7-learning-read-path-inventory.test.ts`); implement BFF `preparation_id` forwarding (re-scoped `W3-OWN-5`); decide post-cutover producer identity and `learning.*` outbox (`aggregate_version` stream, C36); implement §M40 per-user erasure path; confirm zero parked learners (`NO_BASELINE = 0`, `ELIGIBILITY_NOT_ESTABLISHED = 0`); execute final fenced re-baseline bringing raw free text into mirrors (T19); deliver `W7-OWN-2` readiness/historical-snapshot model and `W7-OWN-3` pre-migration point-in-time query; lock §M17.4 traffic-fallback rollback window, §M36 reverse-sync decision, and inert-schema operator runbook (§3.6). |
+| `localStatus` | `BLOCKED` — §M8.1 forbids `TARGET_AUTHORITY` in `DEV_READY`. |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W7-EXT-HOSTED-CI`, `W7-EXT-DEPLOYED-SHADOW`, `W7-EXT-PROD-BACKFILL`, `W7-EXT-SNAPSHOT-VOLUME`, `W7-EXT-TOPIC-CENSUS`, `W7-EXT-WRITER-FENCE`, `W7-EXT-RESTORE`, `W7-EXT-SERVICE-IDENTITY` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-08 |
+
+### 4E.10 Wave-7 `NEEDS_HUMAN` sign-offs (blocking real-data concept re-keying, not `DEV_READY(7)`)
+
+| Id | What | Blocking | Status |
+|---|---|---|---|
+| `W7-HUM-TOPIC-CONCEPT-MAPPING` | Complete human-reviewed topic→concept mapping exercise (`= W3-OWN-2`, never simulated). | Real-data concept re-keying (`W7-OWN-1`) | `NEEDS_HUMAN` |
+| `W7-HUM-SR-MERGE-SIGNOFF` | Learning domain owner signs off SR merge algorithm (`sr-merge-v1` is default only; §M20.2 / §M42) on frozen fixtures + representative sample of real merged concepts. | Real-data Global SR merge execution | `NEEDS_HUMAN` |
+| `W7-HUM-GLK-RULE-SIGNOFF` | Domain owner signs off GLK many:1 aggregation and 1:N split rule (`glk-baseline-v1` is default only; C33, D-W7-10) on D1 golden outcomes. | Real-data GLK execution | `NEEDS_HUMAN` |
+| `W7-HUM-PREP-CONCEPT-RULE-SIGNOFF` | Domain owner signs off `prep-concept-progress-v1` (1:1 / 1:N / N:1 topic→concept completion rule; C37, D-W7-29) on D1 golden outcomes. | Real-data concept-progress execution | `NEEDS_HUMAN` |
+| `W7-HUM-GUNCEL-KE-SUBJECT` | KE governance RFC resolving the 6 `guncel` topics (`KE_SUBJECT_MISSING` in Core `ke_subject` enum & Spring V016; D-W7-16). | `0` `needs_concept` topics in D-W7-13 | `NEEDS_HUMAN` |
+
+---
+
 ## 5. Policy Decision Register — Account Lifecycle Stage 6
 
 The Stage-6 LOCAL PREP work identified unresolved runbook values.

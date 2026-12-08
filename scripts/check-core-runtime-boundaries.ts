@@ -115,7 +115,8 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     currentAuthority: "progress-api",
     currentExtractionStatus: "SEALED",
     domainDefinitionKey: "progress",
-    notes: "Current Node Progress extraction is sealed, but target Spring Learning authority has not moved.",
+    notes:
+      "Wave 7 Spring Learning (schema learning, V019: append-only learning_evidence, canonical mirrors, GLK with glk_contributor, GlobalSRState with sr_merge_audit, topic and concept PreparationProgress, backfill runner, unwired shadow consumer and operator parity CLI) is built LOCAL / DEV only and is non-authoritative; progress-api stays authoritative (no learning.* fact, no learning.platform_outbox, every Spring bean off by default) and the local writer-fence drill (W7-N) is pre-authority only. DEV_READY(7) is PASS, CLOSED (WAVE7_CLOSURE.md) as a local qualification only (no stage is EXTERNAL_CERTIFIED), with real topic->concept re-keying carved out under W7-OWN-1 (proven only on a synthetic mapping; needs W7-HUM-TOPIC-CONCEPT-MAPPING), readiness/historical-snapshot model carved out under W7-OWN-2, pre-migration point-in-time query carved out under W7-OWN-3, and domain rules pending sign-off (W7-HUM-SR-MERGE-SIGNOFF, W7-HUM-GLK-RULE-SIGNOFF, W7-HUM-PREP-CONCEPT-RULE-SIGNOFF, W7-HUM-GUNCEL-KE-SUBJECT).",
   },
   planner: {
     label: "Planner",

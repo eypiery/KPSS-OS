@@ -11,6 +11,12 @@ and the Wave 4 closure (`WAVE4_REMAINING_PLAN.md` "Wave 4 DEV_READY closure").
 > stays `DEFERRED`, and "CLOSED" here is the local `DEV_READY` closure only. No authority has moved; Exam Catalog,
 > Curriculum Registry and Preparation stay `LEGACY_AUTHORITY`.
 >
+> **Re-scope note (Wave 7 W7-O, D-W7-3 / C15):** The later-wave `W3-OWN-5` BFF `preparation_id` forwarding
+> obligation did not trigger in Wave 7 because topic→concept re-keying stayed carved out (`W7-OWN-1`, C13) and
+> `progress-api` remains user-scoped under the W3-F fence while `LEGACY_AUTHORITY`. In Wave 7 `preparation_id` is
+> attributed in-process inside Spring Learning only (T8); BFF key forwarding moves to `W7-EXT-CUTOVER`
+> (`DEFERRED_EXTERNAL_GATES.md` §4E, `WAVE7_CLOSURE.md`), and `W3-OWN-5` / the W3-F fence remain unchanged.
+>
 > **What changed from PARTIAL:** the §M13.4 exit item "user-scoped → Preparation adapter round-trips" was
 > PENDING_REVIEW because what is built forwards no key: it is a scope binding (the LearnerHome read model is served
 > only when its `preparationId` equals Spring's selection, otherwise the user-scoped fallback), and every Progress /

@@ -197,19 +197,24 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       expect(migrationGovernance["realtime-game"].migrationState).toBe("LEGACY_AUTHORITY");
     });
 
-    it("keeps the Wave 2 / 3 / 5 / 6 governance notes truthful: local Spring work exists, authority has not moved", () => {
+    it("keeps the Wave 2 / 3 / 5 / 6 / 7 governance notes truthful: local Spring work exists, authority has not moved", () => {
       // W2-N2 / W3: the notes once said the Spring pilot "has not begun" / "has not been bootstrapped". Local,
       // non-authoritative Spring modules now exist, so those claims are stale — but nothing about them moved authority or
       // certified anything externally. The DEV_READY status a note states must be the one its wave's closure record states
-      // (WAVE2_CLOSURE.md / WAVE3_CLOSURE.md / WAVE5_CLOSURE.md / WAVE6_CLOSURE.md), so the two cannot drift apart. A
+      // (WAVE2_CLOSURE.md / WAVE3_CLOSURE.md / WAVE5_CLOSURE.md / WAVE6_CLOSURE.md / WAVE7_CLOSURE.md), so the two cannot drift apart. A
       // record may say PASS only when its exit table holds no NOT MET row, and a note may never claim a closure the record
       // does not state. A record may say CLOSED only on top of PASS and only when its closure-approval decision is
       // recorded as decided; a carve-out named in the record's status line must be named by every note of that wave.
-      // W6-O generalised this block once (Wave 6 brief C17 / C23): knowledge-engine and question-bank read the Wave 5
-      // record, content-delivery reads the Wave 6 record. Its title must keep matching the W6-G locator
-      // `^keeps the Wave .* governance notes truthful`.
-      type GovernedWave = 2 | 3 | 5 | 6;
-      const closureApproval: Record<GovernedWave, string> = { 2: "W2-OWN-4", 3: "W3-OWN-5", 5: "W5-OWN-1", 6: "W6-OWN-1" };
+      // W6-O generalised this block once (Wave 6 brief C17 / C23); W7-O extends it to Wave 7 / learning. Its title must
+      // keep matching the W6-G / W7-G locator `^keeps the Wave .* governance notes truthful`.
+      type GovernedWave = 2 | 3 | 5 | 6 | 7;
+      const closureApproval: Record<GovernedWave, string> = {
+        2: "W2-OWN-4",
+        3: "W3-OWN-5",
+        5: "W5-OWN-1",
+        6: "W6-OWN-1",
+        7: "W7-OWN-1",
+      };
       const closure = (wave: GovernedWave): { status: string; closed: boolean; record: string } => {
         const record = fs.readFileSync(path.resolve(__dirname, `../../docs/architecture/WAVE${wave}_CLOSURE.md`), "utf-8");
         const match = new RegExp(`Wave ${wave} status: \`DEV_READY\` — ([A-Z]+)(, CLOSED)?`).exec(record);
@@ -222,7 +227,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         record.split(/\r?\n/).filter((line) => line.startsWith("| ") && /^\s*\**\s*(NOT MET|PENDING_REVIEW)\b/.test(line.split("|")[2] ?? ""));
       // A draft record marks every value only an evidence run can give as <<EV:...>>; a PASS record must have filled all of them.
       const evidencePlaceholderLines = (record: string): string[] => record.split(/\r?\n/).filter((line) => line.includes("<<EV:"));
-      const governedWaves: readonly GovernedWave[] = [2, 3, 5, 6];
+      const governedWaves: readonly GovernedWave[] = [2, 3, 5, 6, 7];
       for (const wave of governedWaves) {
         const { status, record } = closure(wave);
         if (status === "PASS") {
@@ -242,6 +247,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         ["knowledge-engine", 5],
         ["question-bank", 5],
         ["content-delivery", 6],
+        ["learning", 7],
       ];
       for (const [key, wave] of waveContexts) {
         const context = migrationGovernance[key];
@@ -298,6 +304,10 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       expect(migrationGovernance["knowledge-engine"].notes).toMatch(/Core KE \(schema public\) stays the only writer/);
       // D-W6-13: QB learner artifacts are server-only in Wave 6.
       expect(migrationGovernance["question-bank"].notes).toMatch(/no route serves them \(D-W6-13\)/);
+      // W7-O: Learning authority stays in progress-api; concept re-keying is carved out to W7-OWN-1.
+      expect(migrationGovernance.learning.currentAuthority).toBe("progress-api");
+      expect(migrationGovernance.learning.notes).toMatch(/progress-api stays authoritative/);
+      expect(migrationGovernance.learning.notes).toMatch(/W7-OWN-1/);
     });
 
     it("keeps the runtime routing registry as an explicit subset of the canonical governance catalogue", () => {
