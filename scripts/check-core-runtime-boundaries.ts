@@ -580,6 +580,9 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
     // prefix of the content-api tree: the HTTP serving graph stays DB-free, W6-E fence).
     // W7-T — the off-by-default progress-api → platform backbone relay of the five Learning facts: only its single
     // env-reading module may name the variable (exact file; check 2 carves the variable out for this owner's files).
+    // W11-R — the off-by-default game-api and social-api outbox relays and the notifications-api `notification.created`
+    // consumer (WAVE11_EXECUTION_BRIEF §3.2, D-W11-2, D-W11-15): one exact config file each, created in the same
+    // working-tree change as this widening.
     ownerKey: "platform-event-backbone",
     label: "Platform event backbone database",
     envVars: ["PLATFORM_EVENT_BACKBONE_DATABASE_URL"],
@@ -587,6 +590,9 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
       "scripts/ke/run-authoring-relay.ts",
       "services/content-api/src/materializer/config.ts",
       "services/progress-api/src/events/platform-relay-config.ts",
+      "services/game-api/src/events/platform-relay-config.ts",
+      "services/social-api/src/events/platform-relay-config.ts",
+      "services/notifications-api/src/backbone/consumer-config.ts",
     ],
   },
 ];

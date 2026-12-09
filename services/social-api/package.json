@@ -8,6 +8,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "relay": "tsx src/relay-index.ts",
     "db:migrate": "tsx src/db/migrate.ts",
     "moderator": "tsx src/cli/moderator.ts"
   },

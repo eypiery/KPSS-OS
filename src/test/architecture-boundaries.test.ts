@@ -26,6 +26,13 @@ import {
 
 const rootDir = path.resolve(__dirname, "../..");
 
+/** W11-R (WAVE11 §3.2, D-W11-15) — the three exact files that may name the platform event backbone URL. */
+const W11R_BACKBONE_CONFIG_FILES = [
+  "services/game-api/src/events/platform-relay-config.ts",
+  "services/social-api/src/events/platform-relay-config.ts",
+  "services/notifications-api/src/backbone/consumer-config.ts",
+] as const;
+
 /**
  * Collects active runtime files from src/app, src/actions, src/application, src/lib.
  * Excludes test files and files matching the provided allowlist paths.
@@ -491,11 +498,13 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       const owner = dbConnectionOwnership.find((entry) => entry.ownerKey === "platform-event-backbone");
       expect(owner, "platform-event-backbone owner").toBeDefined();
       // The allowance is the exact file (never a content-api directory prefix): the serving graph stays DB-free.
-      // (W7-T adds its exact relay config file next to W6-M's — WAVE7 §3.1 item 6 / §7.)
+      // (W7-T adds its exact relay config file next to W6-M's — WAVE7 §3.1 item 6 / §7; W11-R adds its three exact
+      // config files — WAVE11 §3.2.)
       expect(owner!.allowedPathPrefixes).toEqual([
         "scripts/ke/run-authoring-relay.ts",
         configPath,
         "services/progress-api/src/events/platform-relay-config.ts",
+        ...W11R_BACKBONE_CONFIG_FILES,
       ]);
 
       expect(auditDbConnectionAccess(configPath, read)).toEqual([]);
@@ -545,6 +554,89 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         const rel = path.relative(rootDir, f).replace(/\\/g, "/");
         expect(auditDbConnectionAccess(rel, fs.readFileSync(f, "utf-8")), rel).toEqual([]);
       }
+    });
+
+    it("W11-R: in game-api, social-api and notifications-api only the relay / consumer config file may name the platform event backbone URL", () => {
+      const read = "const url = process.env.PLATFORM_EVENT_BACKBONE_DATABASE_URL;";
+      const backboneUse = /process\.env\.PLATFORM_EVENT_BACKBONE_DATABASE_URL(?!_\w)/;
+      const owner = dbConnectionOwnership.find((entry) => entry.ownerKey === "platform-event-backbone");
+      expect(owner, "platform-event-backbone owner").toBeDefined();
+      // Exact files (never a service-directory prefix), appended after the W5-E / W6-M / W7-T entries.
+      expect(owner!.allowedPathPrefixes.slice(-3)).toEqual([...W11R_BACKBONE_CONFIG_FILES]);
+      for (const prefix of owner!.allowedPathPrefixes) expect(prefix, prefix).toMatch(/\.ts$/);
+
+      const services = [
+        { dir: "services/game-api/src", config: W11R_BACKBONE_CONFIG_FILES[0], domainKey: undefined },
+        { dir: "services/social-api/src", config: W11R_BACKBONE_CONFIG_FILES[1], domainKey: "social" },
+        { dir: "services/notifications-api/src", config: W11R_BACKBONE_CONFIG_FILES[2], domainKey: "notifications" },
+      ] as const;
+
+      for (const service of services) {
+        // Check 6: the config file passes; any other file of the service (relay, consumer, entry point) is flagged.
+        expect(auditDbConnectionAccess(service.config, read), service.config).toEqual([]);
+        for (const other of [
+          `${service.dir}/events/other.ts`,
+          `${service.dir}/relay-index.ts`,
+          `${service.dir}/consumer-index.ts`,
+          `${service.dir}/backbone/notification-consumer.ts`,
+          `${service.dir}/config.ts`,
+        ]) {
+          expect(auditDbConnectionAccess(other, read), other).toEqual([
+            expect.objectContaining({
+              category: "CROSS_CONTEXT_DB_ENV",
+              owner: "platform-event-backbone",
+              identifier: "PLATFORM_EVENT_BACKBONE_DATABASE_URL",
+              file: other,
+            }),
+          ]);
+        }
+
+        // Check 2 (mirror of the W7-T carve-out) for the services with a domain entry: the config file is admitted,
+        // an extra file naming the backbone URL is flagged (bite), and the carve-out covers that one URL only.
+        if (service.domainKey) {
+          const domain = domainDefinitions[service.domainKey];
+          expect(domain?.serviceDir).toBe(service.dir);
+          const ownPrefix = domain!.serviceDbPrefix!;
+          const forbiddenUrls = allServiceDbUrls.filter(
+            (url) => !url.startsWith(ownPrefix) && !url.startsWith(`TEST_${ownPrefix}`),
+          );
+          expect(forbiddenUrls).toContain("PLATFORM_EVENT_BACKBONE_DATABASE_URL");
+          const patternFor = (relPath: string): RegExp => {
+            const allowed = owner!.allowedPathPrefixes.some((prefix) => relPath.startsWith(prefix));
+            const urls = allowed ? forbiddenUrls.filter((url) => url !== "PLATFORM_EVENT_BACKBONE_DATABASE_URL") : forbiddenUrls;
+            return new RegExp(`process\\.env\\.(${urls.join("|")})(?!_\\w)`);
+          };
+          const configContent = fs.readFileSync(path.join(rootDir, service.config), "utf-8");
+          expect(patternFor(service.config).test(configContent), service.config).toBe(false);
+          expect(patternFor(`${service.dir}/events/extra.ts`).test(read)).toBe(true);
+          expect(patternFor(service.config).test("process.env.DATABASE_URL")).toBe(true);
+        }
+
+        // Real tree: exactly the config file of each service names the variable, and every runtime file passes check 6.
+        const runtimeFiles = getAllTsFiles(path.join(rootDir, service.dir)).filter(
+          (f) => !/[/\\]__tests__[/\\]/.test(f) && !/\.test\.tsx?$/.test(f),
+        );
+        const naming = runtimeFiles
+          .filter((f) => backboneUse.test(fs.readFileSync(f, "utf-8")))
+          .map((f) => path.relative(rootDir, f).replace(/\\/g, "/"));
+        expect(naming, service.dir).toEqual([service.config]);
+        for (const f of runtimeFiles) {
+          const rel = path.relative(rootDir, f).replace(/\\/g, "/");
+          expect(auditDbConnectionAccess(rel, fs.readFileSync(f, "utf-8")), rel).toEqual([]);
+        }
+      }
+
+      // Bite: with one W11-R allowance removed, that config file fails check 6.
+      const index = owner!.allowedPathPrefixes.indexOf(W11R_BACKBONE_CONFIG_FILES[1]);
+      owner!.allowedPathPrefixes.splice(index, 1);
+      try {
+        expect(auditDbConnectionAccess(W11R_BACKBONE_CONFIG_FILES[1], read)).toEqual([
+          expect.objectContaining({ category: "CROSS_CONTEXT_DB_ENV", owner: "platform-event-backbone" }),
+        ]);
+      } finally {
+        owner!.allowedPathPrefixes.splice(index, 0, W11R_BACKBONE_CONFIG_FILES[1]);
+      }
+      expect(owner!.allowedPathPrefixes.slice(-3)).toEqual([...W11R_BACKBONE_CONFIG_FILES]);
     });
   });
 

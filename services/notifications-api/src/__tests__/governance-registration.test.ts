@@ -86,10 +86,16 @@ describe("W11-N Node governance registration", () => {
     expect(files.length).toBeGreaterThan(0);
     const foreign = allServiceDbUrls.filter((u) => !u.startsWith("NOTIFICATIONS") && !u.startsWith("TEST_NOTIFICATIONS"));
     const pattern = new RegExp(`process\\.env\\.(${foreign.join("|")})(?!_\\w)`);
+    // W11-R (WAVE11 §3.2, L422, D-W11-15): mirrors check 2's W7-T carve-out. The backbone URL leaves the forbidden list
+    // in the one exact consumer config file only; check 6 below still audits that file against the ownership row.
+    const backboneConfig = "services/notifications-api/src/backbone/consumer-config.ts";
+    const backbonePattern = new RegExp(
+      `process\\.env\\.(${foreign.filter((u) => u !== "PLATFORM_EVENT_BACKBONE_DATABASE_URL").join("|")})(?!_\\w)`
+    );
     for (const file of files) {
       const rel = path.relative(ROOT, file).replace(/\\/g, "/");
       const content = fs.readFileSync(file, "utf-8");
-      expect(pattern.test(content), rel).toBe(false);
+      expect((rel === backboneConfig ? backbonePattern : pattern).test(content), rel).toBe(false);
       expect(auditDbConnectionAccess(rel, content), rel).toEqual([]);
     }
     // The identifier is read in exactly one runtime file (D-W11-15).

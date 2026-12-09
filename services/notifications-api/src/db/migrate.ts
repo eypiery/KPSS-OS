@@ -84,6 +84,41 @@ export const NOTIFICATIONS_MIGRATION_STEPS: readonly NotificationsMigrationStep[
       `;
     },
   },
+  {
+    // W11-R (hand-off from W11-N, WAVE11 §7): the `notification.created` backbone consumer's cursor and incidents.
+    // Named `backbone_consumer_*` (not `notification_*`): the cursor is transport state, not a Notifications fact, and
+    // the W11-N schema tests pin the `notification%` table set.
+    id: "0002_backbone_consumer_cursor_and_incidents",
+    async apply(tx) {
+      // One keyset position `(last_append_xid, last_event_id)` per consumer and subscribed event type; locked
+      // `FOR UPDATE` and advanced in the same transaction as the records it covers.
+      await tx`
+        CREATE TABLE IF NOT EXISTS backbone_consumer_cursor (
+            consumer_name VARCHAR(128) NOT NULL,
+            event_type VARCHAR(128) NOT NULL,
+            last_append_xid xid8 NOT NULL,
+            last_event_id UUID NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            CONSTRAINT backbone_consumer_cursor_pk PRIMARY KEY (consumer_name, event_type)
+        );
+      `;
+      // Durable incidents: a backbone row the consumer could not record (invalid envelope, record conflict). Never
+      // silently skipped; idempotent per consumer and event (a cursor rewind does not duplicate them).
+      await tx`
+        CREATE TABLE IF NOT EXISTS backbone_consumer_incidents (
+            consumer_name VARCHAR(128) NOT NULL,
+            event_id UUID NOT NULL,
+            event_type VARCHAR(128) NOT NULL,
+            append_xid xid8 NOT NULL,
+            reason VARCHAR(64) NOT NULL,
+            detail TEXT NOT NULL,
+            recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            CONSTRAINT backbone_consumer_incidents_pk PRIMARY KEY (consumer_name, event_id),
+            CONSTRAINT chk_backbone_consumer_incidents_detail CHECK (char_length(detail) <= 1000)
+        );
+      `;
+    },
+  },
 ];
 
 export async function runNotificationsMigrations(sql: postgres.Sql): Promise<void> {
