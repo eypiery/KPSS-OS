@@ -3,6 +3,11 @@
  * Physical Isolation: User identity derived strictly from verified JWT sub.
  *
  * SETTINGS-CUTOVER-A — adds export (backup) and import (restore) routes.
+ *
+ * W11-P: export/import keep the `SettingsBackupDto` / `SettingsImportRequest`
+ * shapes; the repository reads and writes the scheduler markers through the
+ * separate scheduler-state table. The import still accepts the markers from
+ * the user-scoped body (C7 recorded, not fixed: `W11-HUM-C7`, D-W11-16).
  */
 
 import {

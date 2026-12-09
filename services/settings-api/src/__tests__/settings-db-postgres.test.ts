@@ -42,7 +42,12 @@ describe("SETTINGS-DB-FOUNDATION-A: dedicated Settings DB persistence proofs", (
     await dbInstance.sql`DELETE FROM settings`;
   });
 
-  it("1. Migration from an empty DB creates ONLY the settings table", async () => {
+  // W11-P amendment to spec test (5) (tech-lead decision Q-P1, Wave 11 fix window 2026-11-20; to be recorded
+  // in WAVE11_EXECUTION_BRIEF §7 by the lead): §4 "W11-P" scope adds `settings_refresh_schedule` unqualified,
+  // as does the governance row in scripts/check-core-runtime-boundaries.ts; Q-P1 places it in `public` beside
+  // `settings` so the settings-db backup (`pg_dump --schema=public`) carries it. Only this pinned table list and
+  // the title changed; every other assertion is untouched.
+  it("1. Migration from an empty DB creates ONLY the settings and settings_refresh_schedule tables", async () => {
     expect(await pingSettingsDb(dbInstance.sql)).toBe(true);
 
     const rows = await dbInstance.sql<{ table_name: string }[]>`
@@ -50,7 +55,7 @@ describe("SETTINGS-DB-FOUNDATION-A: dedicated Settings DB persistence proofs", (
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
     `;
     const names = rows.map((r) => r.table_name).sort();
-    expect(names).toEqual(["settings"]);
+    expect(names).toEqual(["settings", "settings_refresh_schedule"]);
   });
 
   it("2. The Settings DB has ZERO foreign keys (no auth.users, no cross-service edge)", async () => {

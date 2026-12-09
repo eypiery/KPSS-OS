@@ -10,6 +10,11 @@
  *   POST /v1/internal/settings/refresh-attempt    — stamp attempt marker
  *   POST /v1/internal/settings/refresh-success    — stamp success marker
  *   GET  /v1/internal/settings/refresh-markers     — read markers for one user
+ *
+ * W11-P (WAVE11 D-W11-1): the four refresh routes read and write only the
+ * separate scheduler-state store (`repo.refreshSchedule`, table
+ * `public.settings_refresh_schedule`); request validation and
+ * response shapes are byte-identical to the pre-split routes.
  */
 
 import {
@@ -42,6 +47,7 @@ export function registerInternalRoutes(
     legacySecret: config.serviceSecret,
     configName: "SETTINGS_SERVICE_AUTH_CALLERS_JSON",
   });
+  const schedule = repo.refreshSchedule;
 
   // POST /v1/internal/settings/refresh-candidates
   server.post(
@@ -69,7 +75,7 @@ export function registerInternalRoutes(
         throw createBadRequestError("totalLimit pozitif bir sayı olmalıdır.");
       }
 
-      const userIds = await repo.getRefreshCandidates({
+      const userIds = await schedule.getRefreshCandidates({
         today: body.today,
         priorityUserIds: body.priorityUserIds,
         priorityLimit: body.priorityLimit,
@@ -91,7 +97,7 @@ export function registerInternalRoutes(
         throw createBadRequestError("userId (UUID) zorunludur.");
       }
 
-      await repo.markRefreshAttempt(body.userId);
+      await schedule.markRefreshAttempt(body.userId);
       return { ok: true };
     },
   );
@@ -110,7 +116,7 @@ export function registerInternalRoutes(
         throw createBadRequestError("date parametresi (YYYY-MM-DD) zorunludur.");
       }
 
-      await repo.markRefreshSuccess(body.userId, body.date);
+      await schedule.markRefreshSuccess(body.userId, body.date);
       return { ok: true };
     },
   );
@@ -126,7 +132,7 @@ export function registerInternalRoutes(
         throw createBadRequestError("userId (UUID) query parametresi zorunludur.");
       }
 
-      const markers = await repo.getRefreshMarkers(userId);
+      const markers = await schedule.getRefreshMarkers(userId);
       return markers ?? { lastRefreshDate: null, lastRefreshAttemptAt: null };
     },
   );

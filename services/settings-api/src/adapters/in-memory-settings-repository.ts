@@ -1,5 +1,9 @@
 /**
  * @fileoverview In-Memory Settings Repository Adapter for fast hermetic unit testing.
+ *
+ * W11-P: the scheduler markers live in a separate in-memory scheduler-state
+ * store (`refreshSchedule`), not in the Settings aggregate. The marker methods
+ * kept on this class are compatibility delegates to that store.
  */
 
 import type {
@@ -15,6 +19,7 @@ import type {
   ISettingsRepository,
   SettingsRefreshMarkers,
 } from "../domain/types.js";
+import { InMemoryRefreshScheduleRepository } from "./in-memory-refresh-schedule-repository.js";
 import {
   DEFAULT_DAILY_REVIEW_CAP,
   DEFAULT_EXAM_DATE,
@@ -27,11 +32,15 @@ import { CanonicalContentProvider } from "./content-provider.js";
 
 export class InMemorySettingsRepository implements ISettingsRepository {
   private readonly settings = new Map<string, UserSettingsDto>();
-  private readonly refreshMarkers = new Map<string, SettingsRefreshMarkers>();
   private readonly contentProvider: ISettingsContentProvider;
+  readonly refreshSchedule: InMemoryRefreshScheduleRepository;
 
   constructor(contentProvider?: ISettingsContentProvider) {
     this.contentProvider = contentProvider ?? new CanonicalContentProvider();
+    this.refreshSchedule = new InMemoryRefreshScheduleRepository({
+      has: (userId) => this.settings.has(userId),
+      list: () => [...this.settings.keys()],
+    });
   }
 
   async getSettings(userId: string): Promise<UserSettingsDto | null> {
@@ -91,66 +100,37 @@ export class InMemorySettingsRepository implements ISettingsRepository {
     };
 
     this.settings.set(userId, created);
+    this.refreshSchedule.discardOrphanedSchedule(userId);
     return created;
   }
 
+  /** Compatibility delegate to `refreshSchedule` (W11-P). */
   async getRefreshMarkers(userId: string): Promise<SettingsRefreshMarkers | null> {
-    if (!this.settings.has(userId)) return null;
-    return this.refreshMarkers.get(userId) ?? { lastRefreshDate: null, lastRefreshAttemptAt: null };
+    return this.refreshSchedule.getRefreshMarkers(userId);
   }
 
+  /** Compatibility delegate to `refreshSchedule` (W11-P). */
   async markRefreshAttempt(userId: string): Promise<void> {
-    if (!this.settings.has(userId)) return;
-    const current = this.refreshMarkers.get(userId) ?? { lastRefreshDate: null, lastRefreshAttemptAt: null };
-    this.refreshMarkers.set(userId, { ...current, lastRefreshAttemptAt: new Date().toISOString() });
+    return this.refreshSchedule.markRefreshAttempt(userId);
   }
 
+  /** Compatibility delegate to `refreshSchedule` (W11-P). */
   async markRefreshSuccess(userId: string, date: string): Promise<void> {
-    if (!this.settings.has(userId)) return;
-    const current = this.refreshMarkers.get(userId) ?? { lastRefreshDate: null, lastRefreshAttemptAt: null };
-    this.refreshMarkers.set(userId, { ...current, lastRefreshDate: date });
+    return this.refreshSchedule.markRefreshSuccess(userId, date);
   }
 
-  private marker(userId: string): SettingsRefreshMarkers {
-    return this.refreshMarkers.get(userId) ?? { lastRefreshDate: null, lastRefreshAttemptAt: null };
-  }
-
+  /** Compatibility delegate to `refreshSchedule` (W11-P). */
   async getRefreshCandidates(input: SettingsRefreshCandidatesRequest): Promise<string[]> {
-    const { today, priorityUserIds, priorityLimit, totalLimit } = input;
-    const pool = new Set(priorityUserIds);
-    const users = [...this.settings.keys()];
-
-    const cmp = (a: string, b: string): number => {
-      const aa = this.marker(a).lastRefreshAttemptAt;
-      const bb = this.marker(b).lastRefreshAttemptAt;
-      if (aa === null && bb !== null) return -1;
-      if (aa !== null && bb === null) return 1;
-      if (aa !== null && bb !== null && aa !== bb) return aa < bb ? -1 : 1;
-      return a < b ? -1 : a > b ? 1 : 0;
-    };
-
-    const prioritySelected = users
-      .filter((u) => pool.has(u))
-      .sort(cmp)
-      .slice(0, Math.min(priorityLimit, totalLimit));
-    const selected = new Set(prioritySelected);
-
-    const remaining = users
-      .filter((u) => !selected.has(u))
-      .filter((u) => {
-        const m = this.marker(u);
-        return pool.has(u) || m.lastRefreshDate === null || m.lastRefreshDate < today;
-      })
-      .sort(cmp)
-      .slice(0, Math.max(totalLimit - prioritySelected.length, 0));
-
-    return [...prioritySelected, ...remaining];
+    return this.refreshSchedule.getRefreshCandidates(input);
   }
 
   async exportSettings(userId: string): Promise<SettingsBackupDto | null> {
     const s = this.settings.get(userId);
     if (!s) return null;
-    const m = this.marker(userId);
+    const m = (await this.refreshSchedule.getRefreshMarkers(userId)) ?? {
+      lastRefreshDate: null,
+      lastRefreshAttemptAt: null,
+    };
     return {
       userId,
       examDate: s.examDate,
@@ -180,7 +160,7 @@ export class InMemorySettingsRepository implements ISettingsRepository {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     });
-    this.refreshMarkers.set(userId, {
+    this.refreshSchedule.restoreMarkers(userId, {
       lastRefreshDate: input.lastRefreshDate ?? null,
       lastRefreshAttemptAt: input.lastRefreshAttemptAt ?? null,
     });
@@ -191,11 +171,11 @@ export class InMemorySettingsRepository implements ISettingsRepository {
 
   clearUser(userId: string): void {
     this.settings.delete(userId);
-    this.refreshMarkers.delete(userId);
+    this.refreshSchedule.clearUser(userId);
   }
 
   clear(): void {
     this.settings.clear();
-    this.refreshMarkers.clear();
+    this.refreshSchedule.clear();
   }
 }

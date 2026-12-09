@@ -1,0 +1,71 @@
+/**
+ * W11-P — settings-api's Wave 11 live PostgreSQL 17 helper (WAVE11_EXECUTION_BRIEF §3.1 item 7).
+ *
+ *   W11_LIVE_PG_REQUIRED=1 W11_LIVE_PG_URL=<PG17 admin URL that may CREATE DATABASE> npx vitest run <file>
+ *
+ * - `W11_LIVE_PG_REQUIRED` unset → callers SKIP their describe (`describe.skipIf(!W11_LIVE_PG_REQUIRED)`); that skip is
+ *   evidence of nothing.
+ * - `W11_LIVE_PG_REQUIRED=1` → a missing URL, an unreachable server or a server older than 17 FAILS in `beforeAll`.
+ * - Every call creates its OWN empty scratch database and the returned `drop()` removes it. No migration is applied
+ *   here: the backfill proof must first lay down the pre-split schema itself.
+ * - Never PGlite; the existing `test-pg-helper.ts` silently falls back to PGlite and is not used by Wave 11 live tests.
+ *
+ * The variable names do not end in `DATABASE_URL` and this file sits under `__tests__/`, so the governance
+ * owned-identifier list is unaffected.
+ */
+
+import { randomBytes } from "node:crypto";
+import postgres, { type Sql } from "postgres";
+
+export const W11_LIVE_PG_REQUIRED = process.env.W11_LIVE_PG_REQUIRED === "1";
+export const W11_LIVE_PG_URL = process.env.W11_LIVE_PG_URL;
+
+export interface SettingsScratchDatabase {
+  readonly name: string;
+  readonly url: string;
+  /** A pool on the (empty) scratch database. */
+  readonly sql: Sql;
+  /** Ends the pool and drops the scratch database. */
+  drop(): Promise<void>;
+}
+
+function withDatabase(url: string, database: string): string {
+  const u = new URL(url);
+  u.pathname = `/${database}`;
+  return u.toString();
+}
+
+/** Creates an empty scratch database on the live PG17 lane. Fails (never skips) when unusable. */
+export async function createSettingsScratchDatabase(prefix = "w11p_settings", poolMax = 10): Promise<SettingsScratchDatabase> {
+  if (!W11_LIVE_PG_URL) {
+    throw new Error("W11_LIVE_PG_REQUIRED=1 but W11_LIVE_PG_URL is not set");
+  }
+  const admin = postgres(W11_LIVE_PG_URL, { max: 1, onnotice: () => undefined, connect_timeout: 10 });
+  const name = `${prefix}_${randomBytes(4).toString("hex")}`;
+  try {
+    const [{ version }] = await admin<{ version: string }[]>`SELECT current_setting('server_version') AS version`;
+    const major = Number(version.split(".")[0]);
+    if (!(major >= 17)) throw new Error(`W11 live-PG lane needs PostgreSQL >= 17, got ${version}`);
+    await admin.unsafe(`CREATE DATABASE ${name}`);
+  } catch (err) {
+    await admin.end({ timeout: 2 });
+    throw err;
+  }
+
+  const url = withDatabase(W11_LIVE_PG_URL, name);
+  const sql = postgres(url, { max: poolMax, onnotice: () => undefined, connect_timeout: 10 });
+
+  return {
+    name,
+    url,
+    sql,
+    async drop() {
+      await sql.end({ timeout: 5 });
+      try {
+        await admin.unsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      } finally {
+        await admin.end({ timeout: 2 });
+      }
+    },
+  };
+}

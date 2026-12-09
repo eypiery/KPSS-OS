@@ -1,7 +1,8 @@
 /**
  * @fileoverview PostgreSQL implementation of the Settings Repository.
  * Physical Isolation: executes strictly against the dedicated Settings database.
- * Touches exactly one table — `settings`. Zero access to subjects/topics/
+ * Touches the `settings` table (the Preferences aggregate) and, only through
+ * `PostgresRefreshScheduleRepository`, the W11-P scheduler-state table. Zero access to subjects/topics/
  * profiles/program_days/tasks/study_sessions/daily_metrics; default target-net
  * weights come from the ISettingsContentProvider seam, never a DB read.
  *
@@ -24,6 +25,7 @@ import type {
   ISettingsRepository,
   SettingsRefreshMarkers,
 } from "../domain/types.js";
+import { PostgresRefreshScheduleRepository } from "./postgres-refresh-schedule-repository.js";
 import {
   DEFAULT_DAILY_REVIEW_CAP,
   DEFAULT_EXAM_DATE,
@@ -69,12 +71,15 @@ function mapSettingsRow(row: Record<string, unknown>): UserSettingsDto {
 
 export class PostgresSettingsRepository implements ISettingsRepository {
   private readonly contentProvider: ISettingsContentProvider;
+  /** W11-P scheduler-state store (separate table, D-W11-1). */
+  readonly refreshSchedule: PostgresRefreshScheduleRepository;
 
   constructor(
     private readonly sql: postgres.Sql,
     contentProvider?: ISettingsContentProvider,
   ) {
     this.contentProvider = contentProvider ?? new CanonicalContentProvider();
+    this.refreshSchedule = new PostgresRefreshScheduleRepository(sql);
   }
 
   async getSettings(userId: string): Promise<UserSettingsDto | null> {
@@ -140,106 +145,75 @@ export class PostgresSettingsRepository implements ISettingsRepository {
       }
     }
 
-    const rows = await this.sql`
-      INSERT INTO settings (
-        user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme
-      ) VALUES (
-        ${userId}::uuid,
-        ${examDate}::date,
-        ${targetNetTotal.toFixed(2)}::numeric,
-        ${this.sql.json(targetNetsJson)},
-        ${dailyReviewCap},
-        ${srDebtThreshold},
-        ${theme}
-      )
-      ON CONFLICT (user_id) DO UPDATE SET
-        updated_at = NOW()
-      RETURNING user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme, created_at, updated_at
-    `;
-    return mapSettingsRow(rows[0]);
+    // A newly provisioned settings row starts with null scheduler markers: any
+    // schedule row orphaned by an earlier, deleted settings row is discarded in
+    // the same transaction (W11-P; the former single row had no such residue).
+    const row = await this.sql.begin(async (tx) => {
+      const inserted = await tx<Record<string, unknown>[]>`
+        INSERT INTO settings (
+          user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme
+        ) VALUES (
+          ${userId}::uuid,
+          ${examDate}::date,
+          ${targetNetTotal.toFixed(2)}::numeric,
+          ${tx.json(targetNetsJson)},
+          ${dailyReviewCap},
+          ${srDebtThreshold},
+          ${theme}
+        )
+        ON CONFLICT (user_id) DO UPDATE SET
+          updated_at = NOW()
+        RETURNING user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme, created_at, updated_at,
+                  (xmax = 0) AS w11_inserted
+      `;
+      if (inserted[0]?.w11_inserted === true) {
+        await this.refreshSchedule.discardOrphanedSchedule(userId, tx);
+      }
+      return inserted[0];
+    });
+    return mapSettingsRow(row);
   }
 
+  /** Compatibility delegate to `refreshSchedule` (W11-P). */
   async getRefreshMarkers(userId: string): Promise<SettingsRefreshMarkers | null> {
-    const rows = await this.sql<
-      { last_refresh_date: string | null; last_refresh_attempt_at: unknown }[]
-    >`
-      SELECT last_refresh_date::text, last_refresh_attempt_at
-      FROM settings
-      WHERE user_id = ${userId}::uuid
-      LIMIT 1
-    `;
-    if (rows.length === 0) return null;
-    return {
-      lastRefreshDate: rows[0].last_refresh_date ?? null,
-      lastRefreshAttemptAt:
-        rows[0].last_refresh_attempt_at == null ? null : toIsoString(rows[0].last_refresh_attempt_at),
-    };
+    return this.refreshSchedule.getRefreshMarkers(userId);
   }
 
+  /** Compatibility delegate to `refreshSchedule` (W11-P). */
   async markRefreshAttempt(userId: string): Promise<void> {
-    await this.sql`
-      UPDATE settings SET last_refresh_attempt_at = NOW()
-      WHERE user_id = ${userId}::uuid
-    `;
+    return this.refreshSchedule.markRefreshAttempt(userId);
   }
 
+  /** Compatibility delegate to `refreshSchedule` (W11-P). */
   async markRefreshSuccess(userId: string, date: string): Promise<void> {
-    await this.sql`
-      UPDATE settings SET last_refresh_date = ${date}::date
-      WHERE user_id = ${userId}::uuid
-    `;
+    return this.refreshSchedule.markRefreshSuccess(userId, date);
   }
 
+  /** Compatibility delegate to `refreshSchedule` (W11-P). */
   async getRefreshCandidates(input: SettingsRefreshCandidatesRequest): Promise<string[]> {
-    const { today, priorityUserIds, priorityLimit, totalLimit } = input;
-    const pool = [...new Set(priorityUserIds)];
-
-    const rows = await this.sql<{ userId: string }[]>`
-      WITH priority AS (
-        SELECT unnest(${pool}::uuid[]) AS user_id
-      ),
-      priority_selected AS (
-        SELECT s.user_id, s.last_refresh_attempt_at
-        FROM settings s
-        JOIN priority p ON p.user_id = s.user_id
-        ORDER BY s.last_refresh_attempt_at ASC NULLS FIRST, s.user_id ASC
-        LIMIT least(${priorityLimit}::int, ${totalLimit}::int)
-      ),
-      remaining AS (
-        SELECT s.user_id
-        FROM settings s
-        WHERE s.user_id NOT IN (SELECT user_id FROM priority_selected)
-          AND (
-            EXISTS (SELECT 1 FROM priority p2 WHERE p2.user_id = s.user_id)
-            OR s.last_refresh_date IS NULL
-            OR s.last_refresh_date < ${today}::date
-          )
-        ORDER BY s.last_refresh_attempt_at ASC NULLS FIRST, s.user_id ASC
-        LIMIT greatest(${totalLimit}::int - (SELECT count(*)::int FROM priority_selected), 0)
-      )
-      SELECT user_id AS "userId" FROM priority_selected
-      UNION ALL
-      SELECT user_id AS "userId" FROM remaining
-    `;
-    return rows.map((r) => r.userId);
+    return this.refreshSchedule.getRefreshCandidates(input);
   }
 
   async exportSettings(userId: string): Promise<SettingsBackupDto | null> {
-    const rows = await this.sql<Record<string, unknown>[]>`
-      SELECT user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme,
-             last_refresh_date::text AS last_refresh_date, last_refresh_attempt_at, created_at, updated_at
-      FROM settings
-      WHERE user_id = ${userId}::uuid
-      LIMIT 1
-    `;
-    if (rows.length === 0) return null;
-    const row = rows[0];
-    const base = mapSettingsRow(row);
+    // Aggregate row and scheduler markers are read in one transaction; the
+    // backup envelope keeps its pre-split key order (markers last).
+    const result = await this.sql.begin(async (tx) => {
+      const rows = await tx<Record<string, unknown>[]>`
+        SELECT user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme, created_at, updated_at
+        FROM settings
+        WHERE user_id = ${userId}::uuid
+        LIMIT 1
+      `;
+      if (rows.length === 0) return null;
+      const markers = await this.refreshSchedule.readMarkers(userId, tx);
+      return { row: rows[0], markers };
+    });
+    if (!result) return null;
+    const base = mapSettingsRow(result.row);
     return {
       ...base,
-      lastRefreshDate: row.last_refresh_date == null ? null : String(row.last_refresh_date),
-      lastRefreshAttemptAt:
-        row.last_refresh_attempt_at == null ? null : toIsoString(row.last_refresh_attempt_at),
+      lastRefreshDate: result.markers?.lastRefreshDate ?? null,
+      lastRefreshAttemptAt: result.markers?.lastRefreshAttemptAt ?? null,
     };
   }
 
@@ -252,8 +226,7 @@ export class PostgresSettingsRepository implements ISettingsRepository {
     await this.sql.begin(async (tx) => {
       await tx`
         INSERT INTO settings (
-          user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme,
-          last_refresh_date, last_refresh_attempt_at
+          user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme
         ) VALUES (
           ${userId}::uuid,
           ${input.examDate}::date,
@@ -261,9 +234,7 @@ export class PostgresSettingsRepository implements ISettingsRepository {
           ${tx.json(targetNetsJson)},
           ${input.dailyReviewCap},
           ${input.srDebtThreshold},
-          ${input.theme},
-          ${input.lastRefreshDate ?? null},
-          ${input.lastRefreshAttemptAt ?? null}
+          ${input.theme}
         )
         ON CONFLICT (user_id) DO UPDATE SET
           exam_date = EXCLUDED.exam_date,
@@ -272,10 +243,18 @@ export class PostgresSettingsRepository implements ISettingsRepository {
           daily_review_cap = EXCLUDED.daily_review_cap,
           sr_debt_threshold = EXCLUDED.sr_debt_threshold,
           theme = EXCLUDED.theme,
-          last_refresh_date = EXCLUDED.last_refresh_date,
-          last_refresh_attempt_at = EXCLUDED.last_refresh_attempt_at,
           updated_at = NOW()
       `;
+      // W11-P: the markers are restored into the scheduler-state table in the
+      // same transaction (C7 behaviour unchanged by design, D-W11-16).
+      await this.refreshSchedule.restoreMarkers(
+        userId,
+        {
+          lastRefreshDate: input.lastRefreshDate ?? null,
+          lastRefreshAttemptAt: input.lastRefreshAttemptAt ?? null,
+        },
+        tx,
+      );
     });
 
     const exported = await this.exportSettings(userId);
