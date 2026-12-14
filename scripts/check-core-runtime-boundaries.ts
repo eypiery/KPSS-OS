@@ -141,9 +141,9 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     targetRuntime: "node",
     migrationState: "LEGACY_AUTHORITY",
     currentAuthority:
-      "content-api serving immutable generations (g0 baked from @kpss/study-content); no DB connection and no authoring dependency",
+      "content-api serving immutable generations (g0 baked from @kpss/study-content); Core /notlar filesystem reader fenced by W11-CD",
     notes:
-      "Wave 6 content-api serves its legacy routes and the version-keyed delivery routes from an immutable, hash-verified generation store (file generations + an atomically swapped CURRENT.json pointer; g0 baked from @kpss/study-content, later generations sealed by the off-by-default one-shot materializer from Spring-published KE / QB versions; rollback = repoint + hold). This is built LOCAL / DEV only and is non-authoritative; the Node target runtime already matches, so no routed authority flips (no MIGRATION_CONTEXTS entry, D-W6-10), and QB learner artifacts are materialized secure-only and never served (D-W6-13). DEV_READY(6) is PASS, CLOSED (WAVE6_CLOSURE.md) as a local qualification only (closure approved under W6-OWN-1, decided 2026-11-18 by delegated owner authority), and no stage is EXTERNAL_CERTIFIED.",
+      "Wave 6 content-api serves its legacy routes and the version-keyed delivery routes from an immutable, hash-verified generation store (file generations + an atomically swapped CURRENT.json pointer; g0 baked from @kpss/study-content, later generations sealed by the off-by-default one-shot materializer from Spring-published KE / QB versions; rollback = repoint + hold). Wave 11 W11-CD formalizes the published-plane contract and fences Core /notlar filesystem access (/notlar UI move carved out under W11-OWN-6). This is built LOCAL / DEV only, local and off by default, non-authoritative, with no production deployment; the Node target runtime already matches, so no routed authority flips (no MIGRATION_CONTEXTS entry, D-W6-10), and QB learner artifacts are materialized secure-only and never served (D-W6-13). DEV_READY(6) is PASS, CLOSED (WAVE6_CLOSURE.md) as a local qualification only (closure approved under W6-OWN-1, decided 2026-11-18 by delegated owner authority), DEV_READY(11) is PASS, CLOSED (WAVE11_CLOSURE.md) as a local qualification only (W11-OWN-1..W11-OWN-11 carved out, W11-OWN-12), and no stage is EXTERNAL_CERTIFIED.",
   },
   "ai-platform": {
     label: "AI Platform",
@@ -158,40 +158,45 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     label: "Social",
     targetRuntime: "node",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "social-api",
+    currentAuthority: "social-api (posts, comments, social_notifications inbox, plus local moderation & social_outbox off by default)",
     currentExtractionStatus: "SEALED",
     domainDefinitionKey: "social",
-    notes: "Current Node extraction is sealed, but M8 target migration state remains explicit.",
+    notes:
+      "Wave 11 builds Social-owned moderation (social_moderators, social_reports, social_moderation_actions, local CLI, moderation UI carved out under W11-OWN-2) and transactional social_outbox (notification.created relay, off by default) while keeping social_notifications inbox in social-api (inbox move carved out under W11-OWN-1). This is LOCAL / DEV only, local and off by default, non-authoritative, with no production deployment. DEV_READY(11) is PASS, CLOSED (WAVE11_CLOSURE.md) as a local qualification only (W11-OWN-1..W11-OWN-11 carved out, W11-OWN-12), and no stage is EXTERNAL_CERTIFIED.",
   },
   notifications: {
     label: "Notifications",
     targetRuntime: "node",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "not yet materially implemented",
-    notes: "Target Node Notifications context has not been built; no target progress is asserted.",
+    currentAuthority: "notifications-api (local durable record, mock push/email worker & backbone consumer off by default; Social social_notifications inbox stays authoritative in social-api)",
+    notes:
+      "Wave 11 builds the local greenfield services/notifications-api service (own DB, durable record, bounded retry/DLQ over mock-push/mock-email, and platform_event_backbone consumer; off by default). Social inbox and Core /sosyal/bildirimler stay in social-api (carved out under W11-OWN-1) and no user delivery route exists (D-W11-3). This is LOCAL / DEV only, local and off by default, non-authoritative, with no production deployment. DEV_READY(11) is PASS, CLOSED (WAVE11_CLOSURE.md) as a local qualification only (W11-OWN-1..W11-OWN-11 carved out, W11-OWN-12), and no stage is EXTERNAL_CERTIFIED.",
   },
   "game-core": {
     label: "Game Core",
     targetRuntime: "node",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "game-api",
-    notes: "Game Core remains Node; FinalizeGameSession hardening is future Wave 11 work.",
+    currentAuthority: "game-api (user hizli-tur rounds authoritative; internal FinalizeGameSession command & game_outbox local only, off by default)",
+    notes:
+      "Wave 11 adds transactional versioned user /finish, idempotent FinalizeGameSession internal command (GAME_FINALIZE_COMMAND_ENABLED off by default), transactional game_outbox (GAME_PLATFORM_RELAY_ENABLED off by default), and GameServiceClient.finishSessionOutcome (UI wiring carved out under W11-OWN-9). This is LOCAL / DEV only, local and off by default, non-authoritative, with no production deployment. DEV_READY(11) is PASS, CLOSED (WAVE11_CLOSURE.md) as a local qualification only (W11-OWN-1..W11-OWN-11 carved out, W11-OWN-12), and no stage is EXTERNAL_CERTIFIED.",
   },
   preferences: {
     label: "Preferences",
     targetRuntime: "node",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "settings-api",
+    currentAuthority: "settings-api (public.settings_refresh_schedule split locally; D5 dispatcher & W11-HUM-C7 open)",
     currentExtractionStatus: "SEALED",
     domainDefinitionKey: "settings",
-    notes: "Settings extraction is sealed; target Preferences hardening is still explicitly tracked.",
+    notes:
+      "Wave 11 splits scheduler markers into public.settings_refresh_schedule inside settings-api while keeping export/import byte-compatible (E6 PARTIAL: blocked on D5 dispatcher and W11-HUM-C7; W3/W7/W8 debt carved out under W11-OWN-3). This is LOCAL / DEV only, local and off by default, non-authoritative, with no production deployment. DEV_READY(11) is PASS, CLOSED (WAVE11_CLOSURE.md) as a local qualification only (W11-OWN-1..W11-OWN-11 carved out, W11-OWN-12), and no stage is EXTERNAL_CERTIFIED.",
   },
   "external-integrations": {
     label: "External Integrations",
     targetRuntime: "node",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "not yet materially implemented",
-    notes: "Future Node context; no target migration progress is asserted.",
+    currentAuthority: "no production consumer; @kpss/external-integrations boundary library built locally only (SSRF-safe fetch, webhook verifier, OAuth state, credential envelope, MockProvider)",
+    notes:
+      "Wave 11 builds @kpss/external-integrations boundary library with mock-provider and local webhook/OAuth/SSRF tests only (no DB, no runtime consumer; W11-OWN-8 package extraction carved out); live OAuth/webhook round-trip and KMS are deferred to DEFERRED_EXTERNAL_GATES.md §4H. This is LOCAL / DEV only, local and off by default, non-authoritative, with no production deployment. DEV_READY(11) is PASS, CLOSED (WAVE11_CLOSURE.md) as a local qualification only (W11-OWN-1..W11-OWN-11 carved out, W11-OWN-12), and no stage is EXTERNAL_CERTIFIED.",
   },
   "realtime-game": {
     label: "Realtime Game",

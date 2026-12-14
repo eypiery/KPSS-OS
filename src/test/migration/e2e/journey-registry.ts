@@ -370,8 +370,8 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Notifications context is not yet an extracted bounded context in legacy; " +
-      "no standalone notification dispatch bus or outbox consumer is active.",
+      "Notifications context, outbox consumer, and delivery worker exist locally (mock push/email channels, off by default); " +
+      "no production delivery exists, Social inbox remains in social-api (W11-OWN-1), and CRITICAL_JOURNEYS has no local-only status.",
   },
 
   // -------------------------------------------------------------------------

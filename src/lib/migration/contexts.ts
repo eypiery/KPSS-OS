@@ -23,6 +23,12 @@
  * Wave 7 / W7-O note (WAVE7_EXECUTION_BRIEF C16, D-W7-17): `DEV_READY(7)` is a
  * local qualification only and flips no entry here — `learning.targetProvisioned`
  * stays `false` and every context stays `LEGACY_AUTHORITY`.
+ *
+ * Wave 11 / W11-O note (WAVE11_EXECUTION_BRIEF §4 W11-O): `DEV_READY(11)` is a
+ * local qualification only and flips no entry here — all six Wave 11 Node
+ * contexts (`content-delivery`, `social`, `notifications`, `game-core`,
+ * `preferences`, `external-integrations`) stay on Node (`LEGACY_AUTHORITY`, no
+ * routed authority flip), and every `targetProvisioned` stays `false`.
  */
 
 export interface MigrationContext {

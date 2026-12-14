@@ -1141,6 +1141,117 @@ close without it.
 
 ---
 
+## 4H. Current Wave-11 deferred external gates
+
+> Ledger section letter `§4H` assigned per `CROSS_WAVE_SCHEDULE.md` **D-XW-2** (`§4F` Wave 8 and `§4G` Wave 9 remain reserved until their respective closures). Added by `W11-O` (`WAVE11_CLOSURE.md`, `DEV_READY(11) — PASS, CLOSED` local qualification only, `2026-12-14`, `evidenceCommit: 8bc571bef025f42121ba1bfced45c09ac662985d`). All seven `W11-EXT-*` gates stay `DEFERRED` or `BLOCKED` and authorize zero production deployment or `TARGET_AUTHORITY`. Note: `W11-HUM-C7` (`PUT /v1/settings/import` rotation markers) is a human decision tracked as `NEEDS_HUMAN` in `WAVE11_CLOSURE.md`, not an external infrastructure gate.
+
+### 4H.1 `W11-EXT-HOSTED-CI`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W11-EXT-HOSTED-CI` |
+| `wave` | Wave 11 — Node Domain Ownership Cleanup |
+| `requirement` | Execute Wave 11 gates, live-PG suites, and `W11-X` in hosted GitHub Actions CI. |
+| `localStatus` | `PASS` (local mirror Windows PG17 qualification at `8bc571be`, `97` indexed entries). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `reason` | GitHub Actions hosted CI billing / runner enablement requires Owner approval. |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4H.2 `W11-EXT-NOTIFICATION-PROVIDERS`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W11-EXT-NOTIFICATION-PROVIDERS` |
+| `wave` | Wave 11 — Notifications (`services/notifications-api`, `D-W11-14`) |
+| `requirement` | Select real push/email vendors (§FTA48), wire production credentials outside repo, and verify real deliverability, bounce, and complaint webhooks. |
+| `localStatus` | `PASS` (`mock-push` and `mock-email` local channels only; off by default). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `reason` | Real push/email vendors (§FTA48) and vendor API credentials are not provisioned. |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4H.3 `W11-EXT-OAUTH-WEBHOOK-LIVE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W11-EXT-OAUTH-WEBHOOK-LIVE` |
+| `wave` | Wave 11 — External Integrations (`@kpss/external-integrations`, §M25) |
+| `requirement` | Run live OAuth / PKCE and signed webhook round-trips against a real third-party provider with reachable callback endpoints. |
+| `localStatus` | `PASS` (`MockProvider`, SSRF-safe fetch, OAuth state, and webhook verifier unit suites pass locally). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `reason` | Real third-party OAuth credentials and public callback endpoint are absent locally. |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4H.4 `W11-EXT-CREDENTIAL-KMS`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W11-EXT-CREDENTIAL-KMS` |
+| `wave` | Wave 11 — External Integrations (§SEC37, §M39) |
+| `requirement` | Configure production KMS / secret manager custody and automated key rotation for credential envelopes. |
+| `localStatus` | `PASS` (local AEAD credential envelope contract & rotation tests pass with test keys). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `reason` | Paid cloud KMS / managed secret store is not provisioned. |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4H.5 `W11-EXT-DEPLOYED-RELAYS`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W11-EXT-DEPLOYED-RELAYS` |
+| `wave` | Wave 11 — `W11-R` (Game/Social Relays, Notifications Consumer & Delivery Worker) |
+| `requirement` | Deploy game/social outbox relays, notifications backbone consumer, and delivery worker in staging and verify production-like telemetry, lag alerts, and DLQ dashboards (`W11-OWN-11`). |
+| `localStatus` | `PASS` (local hermetic relays, consumer, worker, and `W11-X` J1–J3 pass; all flags off by default). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `reason` | Staging environment and external observability backend (§O42) are absent locally. |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4H.6 `W11-EXT-CUTOVER`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W11-EXT-CUTOVER` |
+| `wave` | Wave 11 — Node Domain Ownership Cleanup (All 6 contexts) |
+| `requirement` | Apply production schemas (`notifications` DB, `game` 0002, `social` moderation/outbox, `settings_refresh_schedule`), wire `game-api` to `content-api` & `FinishSessionOutcome` UI (`W11-OWN-4`, `W11-OWN-9`), resolve `W11-OWN-1` inbox migration, resolve `W11-HUM-C7` + `D5` before dropping legacy `settings` columns, and execute §M34–§M36 cutover with rollback runbook. |
+| `localStatus` | `BLOCKED` (§M8.1 forbids `TARGET_AUTHORITY` / production cutover in `DEV_READY`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W11-EXT-HOSTED-CI`, `W11-EXT-NOTIFICATION-PROVIDERS`, `W11-EXT-OAUTH-WEBHOOK-LIVE`, `W11-EXT-CREDENTIAL-KMS`, `W11-EXT-DEPLOYED-RELAYS`, `W11-EXT-SUPABASE-AUTH` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4H.7 `W11-EXT-SUPABASE-AUTH`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W11-EXT-SUPABASE-AUTH` |
+| `wave` | Wave 11 — Bearer Auth & Core Settings / Refresh-Scheduler Suites |
+| `requirement` | Run bearer-authenticated integration suites and Core settings / refresh-scheduler suites against a real Supabase test project (reuses `W5-EXT-SUPABASE-TEST-PROJECT`). |
+| `localStatus` | `DEFERRED` (core integration bearer/Supabase suite skipped/failing locally without hosted project; service-level `W11-P` / `W11-S` / `W11-N` / `W11-G` suites PASS locally). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `status` | `DEFERRED` |
+| `reason` | Paid hosted Supabase test project (`W5-EXT-SUPABASE-TEST-PROJECT` / `OA-1`) is not provisioned. |
+| `lastVerifiedAt` | 2026-12-14 |
+
+---
+
 ## 5. Policy Decision Register — Account Lifecycle Stage 6
 
 The Stage-6 LOCAL PREP work identified unresolved runbook values.
