@@ -8,9 +8,12 @@
  * applies NO migration (no DDL, no catalog lock that could contend with the worker): the worker / `npm run db:migrate` own
  * the L4 schema, and `/health/ready` answers 503 until the read model's tables exist — so it can start before or after the
  * worker.
+ *
+ * W10-P: `READ_API_AI_LEARNER_CONTEXT_ENABLED` (optional, OFF by default) registers the AI learner-context route; with it on,
+ * the registry must also register caller `ai-api`.
  */
 
-import { resolveReadApiServerConfig } from "./config.js";
+import { resolveReadApiAiLearnerContextEnabled, resolveReadApiServerConfig } from "./config.js";
 import { createReadApiDbClient } from "./db/client.js";
 import { createReadApiServer, startReadApiServer } from "./server/read-api-server.js";
 
@@ -25,10 +28,11 @@ function redacted(message: string): string {
 
 async function main(): Promise<void> {
   const config = resolveReadApiServerConfig();
+  const aiLearnerContextEnabled = resolveReadApiAiLearnerContextEnabled();
   const sql = createReadApiDbClient(config.readApiDatabaseUrl, { statementTimeoutMs: SERVER_STATEMENT_TIMEOUT_MS, lockTimeoutMs: SERVER_LOCK_TIMEOUT_MS });
   let server: ReturnType<typeof createReadApiServer>;
   try {
-    server = createReadApiServer({ sql, serviceAuthCallersJson: config.serviceAuthCallersJson });
+    server = createReadApiServer({ sql, serviceAuthCallersJson: config.serviceAuthCallersJson, aiLearnerContextEnabled });
     await startReadApiServer(server, config.port);
   } catch (error) {
     await sql.end({ timeout: 3 });

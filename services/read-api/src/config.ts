@@ -448,3 +448,24 @@ export function resolveReadApiServerConfig(env: EnvRecord = process.env): ReadAp
   }
   return { readApiDatabaseUrl, port: resolveReadApiPort(env), serviceAuthCallersJson };
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// W10-P — the AI learner-context read route (OFF by default)
+// ---------------------------------------------------------------------------------------------------------
+
+/** The flag that registers `GET /v1/internal/ai-learner-context` (caller `ai-api`) on the read server. */
+export const READ_API_AI_LEARNER_CONTEXT_ENABLED_ENV = "READ_API_AI_LEARNER_CONTEXT_ENABLED";
+
+/**
+ * Whether the read server registers the AI learner-context route (`READ_API_AI_LEARNER_CONTEXT_ENABLED`). OFF unless the
+ * value is exactly `true` or `1`; unset, empty, `false` or `0` is off; any other value fails closed (never a guess).
+ * Only the server entry reads it; the projection worker never does.
+ */
+export function resolveReadApiAiLearnerContextEnabled(env: EnvRecord = process.env): boolean {
+  const raw = env[READ_API_AI_LEARNER_CONTEXT_ENABLED_ENV];
+  if (raw === undefined) return false;
+  const value = raw.trim().toLowerCase();
+  if (value === "" || value === "false" || value === "0") return false;
+  if (value === "true" || value === "1") return true;
+  throw new Error(`resolveReadApiAiLearnerContextEnabled: ${READ_API_AI_LEARNER_CONTEXT_ENABLED_ENV} must be one of true, 1, false, 0 or unset.`);
+}

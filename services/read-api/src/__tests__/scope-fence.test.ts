@@ -43,6 +43,12 @@
  * workflow (`src/rebuild/projection-rebuild.ts` — no source vocabulary, no owner client, writes only its own record and resume
  * rows) and ONE more process entry (`src/rebuild-index.ts`, script `rebuild`). The composition root's Preparation-scope
  * recording is now bound to the wiring's version. Every new allowance is proven to bite.
+ *
+ * W10-P adds the AI learner-context read surface the same way, by EXACT files only: a second read model
+ * (`src/projection/ai-learner-context-read-model.ts` — SELECT-only, it may name the four source tables it reads and the
+ * Preparation scope column / field; it reads no insight) and a SECOND route file (`src/server/ai-learner-context-route.ts`,
+ * caller exactly `ai-api`, registered by the server file behind its flag; it names no table and no scope key). The route is
+ * spelled through the contract constant, never as a literal. Every new allowance is proven to bite.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -150,7 +156,10 @@ const LEARNER_HOME_READ_MODEL = "src/projection/learner-home-read-model.ts";
 const READ_SERVER = "src/server/read-api-server.ts";
 const LEARNER_HOME_ROUTE = "src/server/learner-home-route.ts";
 const SERVER_ENTRY = "src/server-index.ts";
-const SERVER_FILES: readonly string[] = [READ_SERVER, LEARNER_HOME_ROUTE];
+/** W10-P exact files (never a glob): the AI learner-context read model and its ONE route file. */
+const AI_LEARNER_CONTEXT_READ_MODEL = "src/projection/ai-learner-context-read-model.ts";
+const AI_LEARNER_CONTEXT_ROUTE = "src/server/ai-learner-context-route.ts";
+const SERVER_FILES: readonly string[] = [READ_SERVER, LEARNER_HOME_ROUTE, AI_LEARNER_CONTEXT_ROUTE];
 
 /** W4-T exact files (never a glob): the read pointer, the version-wide L4 operations, the rebuild workflow and its CLI entry. */
 const PROJECTION_POINTER = "src/projection/projection-pointer.ts";
@@ -163,7 +172,7 @@ const REBUILD_ENTRY = "src/rebuild-index.ts";
  * `preparationId` field) are stripped, as exact whole tokens, only in the cache DDL file and the read model before the
  * migrated-baseline scan; every other baseline word (MigratedBaseline, the owner route, …) stays fenced there.
  */
-const PREPARATION_SCOPE_FILES: readonly string[] = ["src/db/migrate.ts", LEARNER_HOME_READ_MODEL];
+const PREPARATION_SCOPE_FILES: readonly string[] = ["src/db/migrate.ts", LEARNER_HOME_READ_MODEL, AI_LEARNER_CONTEXT_READ_MODEL];
 const PREPARATION_SCOPE_TOKENS = /\bpreparation_id\b|\bpreparationId\b/g;
 const withoutApprovedPreparationScope = (file: string, code: string): string =>
   PREPARATION_SCOPE_FILES.includes(file) ? code.replace(PREPARATION_SCOPE_TOKENS, "") : code;
@@ -321,6 +330,8 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     LEARNER_HOME_ROUTE,
     // W4-T: the version-wide operations (retire purge, validation counts) name every version-keyed LearnerHome table
     PROJECTION_VERSIONS,
+    // W10-P: the AI learner-context read model reads the study-session rows (its route file names none)
+    AI_LEARNER_CONTEXT_READ_MODEL,
   ];
   const allowsStudySessionVocab = (f: string): boolean => STUDY_SESSION_VOCAB_FILES.includes(f);
   STUDY_SESSION_VOCAB_FILES_FOR_BITE.push(...STUDY_SESSION_VOCAB_FILES);
@@ -334,6 +345,10 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(STUDY_SESSION_VOCAB_FILES.every((f) => !/[*?]/.test(f))).toBe(true);
     expect(allowsStudySessionVocab("src/projection/apply-engine.ts")).toBe(false);
     expect(allowsStudySessionVocab("src/projection/learner-home-other.ts")).toBe(false);
+    // W10-P: only the AI read model joins the list — never its route file, never a look-alike
+    expect(allowsStudySessionVocab(AI_LEARNER_CONTEXT_READ_MODEL)).toBe(true);
+    expect(allowsStudySessionVocab(AI_LEARNER_CONTEXT_ROUTE)).toBe(false);
+    expect(allowsStudySessionVocab("src/projection/ai-other.ts")).toBe(false);
     const flagged = [{ file: "src/projection/apply-engine.ts", code: "CREATE TABLE learner_home_study_sessions" }]
       .filter((s) => !allowsStudySessionVocab(s.file) && PROGRESS_BANNED_EVERYWHERE.test(s.code));
     expect(flagged).toHaveLength(1);
@@ -673,7 +688,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     }
   });
 
-  it("imports nothing from another service; @kpss/service-core only inside the shared helper and the two W4-O server files, postgres never in the sources layer", () => {
+  it("imports nothing from another service; @kpss/service-core only inside the shared helper and the three server files (W4-O two + the W10-P route), postgres never in the sources layer", () => {
     for (const s of sources) {
       const imports = [...s.code.matchAll(/(?:from|import)\s+["']([^"']+)["']/g)].map((m) => m[1]);
       for (const spec of imports) {
@@ -864,6 +879,8 @@ describe("W4-L Planner fence — the second source by exact files only", () => {
     LEARNER_HOME_READ_MODEL,
     // W4-T: the version-wide operations purge / count them
     PROJECTION_VERSIONS,
+    // W10-P: the AI learner-context read model reads today's program day and its tasks
+    AI_LEARNER_CONTEXT_READ_MODEL,
   ];
   const allowsPlannerVocab = (f: string): boolean => PLANNER_VOCAB_FILES.includes(f);
   /** The Planner snapshot contract / client vocabulary: ONLY in the Planner client, the bootstrap allow-list and the composition root. */
@@ -882,6 +899,10 @@ describe("W4-L Planner fence — the second source by exact files only", () => {
     expect(PLANNER_VOCAB_FILES.every((f) => !/[*?]/.test(f))).toBe(true);
     // non-vacuous: each allowed file really carries it
     for (const f of PLANNER_VOCAB_FILES) expect(sources.find((s) => s.file === f)!.code, f).toMatch(PLANNER_BANNED_EVERYWHERE);
+    // W10-P: the AI read model is listed, its route file and a look-alike are not
+    expect(allowsPlannerVocab(AI_LEARNER_CONTEXT_READ_MODEL)).toBe(true);
+    expect(allowsPlannerVocab(AI_LEARNER_CONTEXT_ROUTE)).toBe(false);
+    expect(allowsPlannerVocab("src/projection/ai-other.ts")).toBe(false);
     // only the binding subscribes to the event type
     expect(scan(/PLANNER_DAY_CHANGED_EVENT_TYPE/, { skip: (f) => f === PLANNER_DAYS_SOURCE })).toEqual([]);
   });
@@ -977,6 +998,8 @@ describe("W4-M Exams fence — the third source by exact files only", () => {
     LEARNER_HOME_READ_MODEL,
     // W4-T: the version-wide operations purge / count them
     PROJECTION_VERSIONS,
+    // W10-P: the AI learner-context read model reads the recent exams and their subject nets
+    AI_LEARNER_CONTEXT_READ_MODEL,
   ];
   const allowsExamsVocab = (f: string): boolean => EXAMS_VOCAB_FILES.includes(f);
   /** The Exams snapshot contract / client vocabulary: ONLY in the Exams client, the bootstrap allow-list and the composition root. */
@@ -995,6 +1018,10 @@ describe("W4-M Exams fence — the third source by exact files only", () => {
     expect(EXAMS_VOCAB_FILES.every((f) => !/[*?]/.test(f))).toBe(true);
     // non-vacuous: each allowed file really carries it
     for (const f of EXAMS_VOCAB_FILES) expect(sources.find((s) => s.file === f)!.code, f).toMatch(EXAMS_BANNED_EVERYWHERE);
+    // W10-P: the AI read model is listed, its route file and a look-alike are not
+    expect(allowsExamsVocab(AI_LEARNER_CONTEXT_READ_MODEL)).toBe(true);
+    expect(allowsExamsVocab(AI_LEARNER_CONTEXT_ROUTE)).toBe(false);
+    expect(allowsExamsVocab("src/projection/ai-other.ts")).toBe(false);
     // only the binding subscribes to the event type
     expect(scan(/ASSESSMENT_EXAM_CHANGED_EVENT_TYPE/, { skip: (f) => f === ASSESSMENT_EXAMS_SOURCE })).toEqual([]);
   });
@@ -1087,6 +1114,8 @@ describe("W4-N review-item and insight fence — the fourth and fifth sources by
     LEARNER_HOME_READ_MODEL,
     // W4-T: the version-wide operations purge / count them
     PROJECTION_VERSIONS,
+    // W10-P: the AI learner-context read model counts the due review items
+    AI_LEARNER_CONTEXT_READ_MODEL,
   ];
   const allowsReviewItemVocab = (f: string): boolean => REVIEW_ITEM_VOCAB_FILES.includes(f);
   /** Banned EVERYWHERE but the exact read-model / binding files: the insight event and its L4 table. */
@@ -1120,6 +1149,13 @@ describe("W4-N review-item and insight fence — the fourth and fifth sources by
     // non-vacuous: each allowed file really carries it
     for (const f of REVIEW_ITEM_VOCAB_FILES) expect(sources.find((s) => s.file === f)!.code, f).toMatch(REVIEW_ITEM_BANNED_EVERYWHERE);
     for (const f of INSIGHT_VOCAB_FILES) expect(sources.find((s) => s.file === f)!.code, f).toMatch(INSIGHT_BANNED_EVERYWHERE);
+    // W10-P: the AI read model counts review items but reads NO insight; its route file and a look-alike are in neither list
+    expect(allowsReviewItemVocab(AI_LEARNER_CONTEXT_READ_MODEL)).toBe(true);
+    expect(allowsInsightVocab(AI_LEARNER_CONTEXT_READ_MODEL)).toBe(false);
+    for (const f of [AI_LEARNER_CONTEXT_ROUTE, "src/projection/ai-other.ts"]) {
+      expect(allowsReviewItemVocab(f), f).toBe(false);
+      expect(allowsInsightVocab(f), f).toBe(false);
+    }
     // only each binding subscribes to its event type
     expect(scan(/REVIEW_ITEM_CHANGED_EVENT_TYPE/, { skip: (f) => f === PROGRESS_REVIEW_ITEMS_SOURCE })).toEqual([]);
     expect(scan(/INSIGHT_CHANGED_EVENT_TYPE/, { skip: (f) => f === ANALYTICS_INSIGHTS_SOURCE })).toEqual([]);
@@ -1322,7 +1358,7 @@ describe("W4-O read surface fence — one read model, one server file, one route
   const MIGRATION_OR_DDL = /\brunReadApiMigrations\b|\bmigrateReadApiDb\b|\b(?:CREATE|ALTER|DROP)\s+(?:TABLE|INDEX|SCHEMA)\b|\bpg_advisory/i;
 
   it("the W4-O files are exact, ship, and nothing else lives in src/server/", () => {
-    for (const f of [LEARNER_HOME_READ_MODEL, ...SERVER_FILES, SERVER_ENTRY]) {
+    for (const f of [LEARNER_HOME_READ_MODEL, AI_LEARNER_CONTEXT_READ_MODEL, ...SERVER_FILES, SERVER_ENTRY]) {
       expect(f, f).not.toMatch(/[*?]/);
       expect(sources.map((s) => s.file), f).toContain(f);
     }
@@ -1332,16 +1368,25 @@ describe("W4-O read surface fence — one read model, one server file, one route
     expect(sources.map((s) => s.file).filter((f) => /^src\/[^/]+\.ts$/.test(f)).sort()).toEqual([CONFIG, BARREL, RUNNER_ENTRY, SERVER_ENTRY, REBUILD_ENTRY].sort());
   });
 
-  it("the server registers EXACTLY the two health probes and the route file EXACTLY the one LearnerHome GET; no other file registers a route", () => {
+  it("the server registers EXACTLY the two health probes and each route file EXACTLY its one GET (LearnerHome; W10-P: the AI learner context); no other file registers a route", () => {
     const server = sources.find((s) => s.file === READ_SERVER)!.code;
     const route = sources.find((s) => s.file === LEARNER_HOME_ROUTE)!.code;
+    const aiRoute = sources.find((s) => s.file === AI_LEARNER_CONTEXT_ROUTE)!.code;
     expect(registrations(server)).toEqual(['"/health/live"', '"/health/ready"']);
     expect(server.match(/\bregisterLearnerHomeRoute\(/g)).toHaveLength(1);
+    expect(server.match(/\bregisterAiLearnerContextRoute\(/g)).toHaveLength(1);
+    expect(server.match(/\bregister\w*Route\(/g)).toHaveLength(2);
     expect(server.match(/\bnew\s+HttpServer\(/g)).toHaveLength(1);
     expect(registrations(route)).toEqual(["LEARNER_HOME_ROUTE_PATH"]);
     expect(route).toMatch(/server\.get\(LEARNER_HOME_ROUTE_PATH,/);
-    // the route is spelled through the contract constant only — never a literal path in either file
-    for (const code of [server, route]) expect(code).not.toMatch(/["'`]\/v1\//);
+    expect(registrations(aiRoute)).toEqual(["AI_LEARNER_CONTEXT_ROUTE_PATH"]);
+    expect(aiRoute).toMatch(/server\.get\(AI_LEARNER_CONTEXT_ROUTE_PATH,/);
+    // each route is spelled through the contract constant only — never a literal path in any server file
+    for (const f of SERVER_FILES) expect(sources.find((s) => s.file === f)!.code, f).not.toMatch(/["'`]\/v1\//);
+    // W10-P bite: a third registration, or a literal path, in the server or the AI route file is flagged
+    expect(("registerLearnerHomeRoute(s, d); registerAiLearnerContextRoute(s, d); registerAdminRoute(s, d);".match(/\bregister\w*Route\(/g) ?? []).length).toBe(3);
+    expect(registrations('server.get(AI_LEARNER_CONTEXT_ROUTE_PATH, h); server.get("/v1/internal/ai-learner-context", h);')).toEqual(["AI_LEARNER_CONTEXT_ROUTE_PATH", '"/v1/internal/ai-learner-context"']);
+    expect('server.get("/v1/internal/ai-learner-context", h)').toMatch(/["'`]\/v1\//);
     // no other shipped file builds a server or registers a route
     expect(offenders(/\bnew\s+HttpServer\(|\bHttpServer\b/, (f) => !SERVER_FILES.includes(f))).toEqual([]);
     expect(sources.filter((s) => !SERVER_FILES.includes(s.file) && /\bserver\.(?:get|post|put|patch|delete)\(/.test(s.code)).map((s) => s.file)).toEqual([]);
@@ -1356,6 +1401,35 @@ describe("W4-O read surface fence — one read model, one server file, one route
     // strict Stage 1: the server passes no legacy secret, and no file reads a Stage-0 style read-api secret name
     expect(sources.find((s) => s.file === READ_SERVER)!.code).toMatch(/legacySecret:\s*undefined/);
     expect(offenders(/READ_API_SERVICE_SECRET\b/)).toEqual([]);
+  });
+
+  it("W10-P/W10-K: the AI route authorizes exactly caller `ai-api` through the contract constant and H's `allowAiPlatformReadCaller: true` opt-in — never `core`, never the projection-read-only opt-in — and names no table and no scope key", () => {
+    const aiRoute = sources.find((s) => s.file === AI_LEARNER_CONTEXT_ROUTE)!.code;
+    /** The AI route's caller rule: exactly the `ai-api` constant, authenticated first, never core, never the opt-in. */
+    const aiCallerRuleHolds = (code: string): boolean =>
+      /new\s+Set\(\[AI_LEARNER_CONTEXT_CALLER\]\)/.test(code) &&
+      /requireServiceAuth\(ctx,\s*policy,\s*\{\s*allowAiPlatformReadCaller:\s*true\s*\}\s*\)/.test(code) &&
+      !/LEARNER_HOME_CALLER|["'`]core["'`]/.test(code) &&
+      !PROJECTION_READ_OPT_IN.test(code) &&
+      (code.match(/new\s+Set\(/g) ?? []).length === 1;
+    expect(aiCallerRuleHolds(aiRoute)).toBe(true);
+    expect(aiRoute).toMatch(/isGetAiLearnerContextRequest\(/);
+    // it delegates: no LearnerHome vocabulary, no scope key, no SQL
+    expect(aiRoute).not.toMatch(/learner_home|LearnerHome|preparation[_-]?id|preparationId/i);
+    expect(aiRoute).not.toMatch(SQL_TEXT);
+    // bite: core added to the allowlist, the opt-in, a second set, or no authentication is each flagged
+    for (const bad of [
+      aiRoute.replace("new Set([AI_LEARNER_CONTEXT_CALLER])", 'new Set([AI_LEARNER_CONTEXT_CALLER, "core"])'),
+      aiRoute.replace("new Set([AI_LEARNER_CONTEXT_CALLER])", "new Set([AI_LEARNER_CONTEXT_CALLER, LEARNER_HOME_CALLER])"),
+      aiRoute.replace("requireServiceAuth(ctx, policy, { allowAiPlatformReadCaller: true })", "requireServiceAuth(ctx, policy)"),
+      aiRoute.replace("requireServiceAuth(ctx, policy, { allowAiPlatformReadCaller: true })", "requireServiceAuth(ctx, policy, { allowProjectionReadCaller: true })"),
+      aiRoute.replace("requireServiceAuth(ctx, policy, { allowAiPlatformReadCaller: true })", "requireServiceAuth(ctx, policy, { allowAiPlatformReadCaller: false })"),
+      aiRoute.replace("requireServiceAuth(ctx, policy, { allowAiPlatformReadCaller: true })", "principalOf(ctx)"),
+      `${aiRoute}\nconst extra = new Set(["core"]);`,
+    ]) {
+      expect(bad).not.toBe(aiRoute);
+      expect(aiCallerRuleHolds(bad)).toBe(false);
+    }
   });
 
   it("the server and route files hold NO SQL (they delegate to the read model) and the read model writes ONLY its Preparation scope cache", () => {
@@ -1382,6 +1456,42 @@ describe("W4-O read surface fence — one read model, one server file, one route
       expect(model, fn).toMatch(new RegExp(`\\b${fn}\\(`));
     }
     expect(model).not.toMatch(/\b0\.5\s*\*|\b0\.3\s*\*|\b0\.2\s*\*/);
+    // W10-P: the AI learner-context read model WRITES NOTHING — SELECT only, inside its own read-only snapshot at the pointer
+    const aiModel = sources.find((s) => s.file === AI_LEARNER_CONTEXT_READ_MODEL)!.code;
+    const aiModelIsReadOnly = (code: string): boolean =>
+      writeTargets(code).length === 0 &&
+      !/\b(?:INSERT|UPDATE|DELETE|CREATE|ALTER)\b/.test(code) &&
+      /ISOLATION LEVEL REPEATABLE READ READ ONLY/.test(code) &&
+      /readActiveProjectionVersion\(tx,/.test(code);
+    expect(writeTargets(aiModel)).toEqual([]);
+    expect(aiModelIsReadOnly(aiModel)).toBe(true);
+    // non-vacuous: it really reads the four source tables, the checkpoints and the scope cache — and no insight
+    for (const table of [
+      "learner_home_study_sessions",
+      "learner_home_planner_days",
+      "learner_home_planner_tasks",
+      "learner_home_exams",
+      "learner_home_exam_subject_results",
+      "learner_home_review_items",
+      "learner_home_preparations",
+      "projection_checkpoints",
+    ]) {
+      expect(aiModel, table).toMatch(new RegExp(`FROM\\s+${table}\\b`));
+    }
+    expect(aiModel).not.toMatch(/learner_home_insights/);
+    expect(aiModel).not.toMatch(/\brecordLearnerHomePreparation\(/);
+    // bite: a planted write, DDL, a lost snapshot mode or a lost pointer read is each flagged
+    for (const bad of [
+      `${aiModel}\nawait tx\`INSERT INTO learner_home_preparations (projection_version) VALUES (1)\`;`,
+      `${aiModel}\nawait tx\`UPDATE projection_checkpoints SET stream_state = 'LIVE'\`;`,
+      `${aiModel}\nawait tx\`DELETE FROM learner_home_study_sessions\`;`,
+      `${aiModel}\nawait tx\`CREATE TABLE ai_cache (a int)\`;`,
+      aiModel.split("ISOLATION LEVEL REPEATABLE READ READ ONLY").join("ISOLATION LEVEL READ COMMITTED"),
+      aiModel.split("readActiveProjectionVersion(tx,").join("readActiveProjectionVersion(sql,"),
+    ]) {
+      expect(bad).not.toBe(aiModel);
+      expect(aiModelIsReadOnly(bad)).toBe(false);
+    }
   });
 
   it("the Preparation scope cache is written ONLY from the composition root's baseline port (never derived, never from the server)", () => {
@@ -1430,6 +1540,11 @@ describe("W4-O read surface fence — one read model, one server file, one route
     expect(banned.test(withoutApprovedPreparationScope(LEARNER_HOME_READ_MODEL, "createMigratedBaselineClient()"))).toBe(true);
     expect(banned.test(withoutApprovedPreparationScope("src/db/migrate.ts", '"/v1/internal/preparation/migrated-baseline"'))).toBe(true);
     expect(banned.test(withoutApprovedPreparationScope(LEARNER_HOME_ROUTE, "const preparationId = x;"))).toBe(true);
+    // W10-P: the strip removes the scope tokens in the AI read model, NOT in its route file (nor in a look-alike)
+    expect(banned.test(withoutApprovedPreparationScope(AI_LEARNER_CONTEXT_READ_MODEL, "const preparationId = row.preparation_id;"))).toBe(false);
+    expect(banned.test(withoutApprovedPreparationScope(AI_LEARNER_CONTEXT_READ_MODEL, "createMigratedBaselineClient()"))).toBe(true);
+    expect(banned.test(withoutApprovedPreparationScope(AI_LEARNER_CONTEXT_ROUTE, "const preparationId = x;"))).toBe(true);
+    expect(banned.test(withoutApprovedPreparationScope("src/projection/ai-other.ts", "preparation_id"))).toBe(true);
     expect(banned.test(withoutApprovedPreparationScope(READ_SERVER, "preparation_id"))).toBe(true);
     expect(banned.test(withoutApprovedPreparationScope(LEARNER_HOME_READ_MODEL, "FROM learner_home_preparations"))).toBe(false);
     expect(banned.test(withoutApprovedPreparationScope(LEARNER_HOME_READ_MODEL, "selectedPreparation_id"))).toBe(true);
@@ -1445,11 +1560,17 @@ describe("W4-O read surface fence — one read model, one server file, one route
     expect(STUDY_SESSION_VOCAB_FILES_FOR_BITE.includes("src/server/learner-home-other-route.ts")).toBe(false);
     expect(SERVER_FILES.includes("src/server/admin-route.ts")).toBe(false);
     expect(SERVER_FILES.includes(SERVER_ENTRY)).toBe(false);
-    // the service-core import allowance names exactly three files
+    // the service-core import allowance names exactly four files (W10-P: + the AI route file); the entry, the read models and
+    // the composition root still may not import it
     const mayImportServiceCore = (f: string): boolean => f === HTTP_HELPER || SERVER_FILES.includes(f);
+    expect([HTTP_HELPER, ...SERVER_FILES]).toHaveLength(4);
+    expect(sources.map((s) => s.file).filter(mayImportServiceCore).sort()).toEqual([HTTP_HELPER, ...SERVER_FILES].sort());
+    expect(mayImportServiceCore(AI_LEARNER_CONTEXT_ROUTE)).toBe(true);
     expect(mayImportServiceCore(SERVER_ENTRY)).toBe(false);
     expect(mayImportServiceCore(LEARNER_HOME_READ_MODEL)).toBe(false);
+    expect(mayImportServiceCore(AI_LEARNER_CONTEXT_READ_MODEL)).toBe(false);
     expect(mayImportServiceCore(COMPOSITION_ROOT)).toBe(false);
+    expect(SERVER_FILES.includes("src/server/ai-other-route.ts")).toBe(false);
     // route registrations, write targets, SQL text and the opt-in are each detected
     expect(registrations('server.get("/health/live", h); server.post("/v1/internal/x", h);')).toEqual(['"/health/live"', '"/v1/internal/x"']);
     expect(writeTargets("UPDATE learner_home_insights SET title = 'x'")).toEqual(["learner_home_insights"]);
