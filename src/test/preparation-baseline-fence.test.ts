@@ -290,6 +290,8 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
       if (/^\s*@(RestController|Controller)\b/m.test(text)) controllers.push(path.basename(f)); // a real annotation line — not Javadoc, not @RestControllerAdvice
     }
     expect(controllers.sort(), "A5 broke: a new Spring controller exists — check it cannot create/select a Preparation").toEqual([
+      "AssessmentResultsController.java", // W9-P: assessment historical/learner results GET (gated on assessment datasource); no Preparation create/select
+      "AttemptController.java", // W9-P: assessment attempt start/answer/submit/view endpoints (gated on assessment datasource); no Preparation create/select
       "AuthProbeController.java",
       "ContentVersionDeliveryController.java", // W6-S: read-only internal KE content-version delivery GET (off by default, workload-only); no Preparation surface
       "HealthController.java",
