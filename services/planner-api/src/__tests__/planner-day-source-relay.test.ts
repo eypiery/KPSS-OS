@@ -45,6 +45,8 @@ beforeAll(async () => {
   await source.sql`UPDATE domain_outbox SET processed_at = NOW() WHERE processed_at IS NULL`;
   userId = randomUUID();
   await repo.ensureProvisioned(userId, "2026-07-15", new CanonicalPlannerCurriculumProvider());
+  // W8-P isolation (delete form; the first `it` reads the pending count before its first drainAll).
+  await source.sql`DELETE FROM domain_outbox WHERE aggregate_type = 'learner_planner_facts'`;
 });
 
 afterAll(async () => {
@@ -53,6 +55,8 @@ afterAll(async () => {
 });
 
 async function drainAll(bb: EventBackbone = backbone) {
+  // W8-P isolation: the W8 planner facts share this outbox; this suite drains only planner.day.changed.
+  await source.sql`DELETE FROM domain_outbox WHERE aggregate_type = 'learner_planner_facts'`;
   const totals = { claimed: 0, published: 0, alreadyPresent: 0, failed: 0, rejected: 0 };
   for (let i = 0; i < 50; i++) {
     const r = await relayDrainOnce(source.sql, bb, { batchSize: 200 });
@@ -110,7 +114,7 @@ describe("W4-L relay — drain to the backbone", () => {
     expect(published.map((e) => e.aggregateVersion)).toEqual(Array.from({ length: 82 }, (_, i) => i + 1));
     expect(published.every((e) => validatePlannerDayChangedEvent(e))).toBe(true);
 
-    const sourceRows = await source.sql<{ envelope: unknown }[]>`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${userId}`;
+    const sourceRows = await source.sql<{ envelope: unknown }[]>`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */`;
     const sourceEnvelopes = sourceRows.map((r) => (typeof r.envelope === "string" ? JSON.parse(r.envelope) : r.envelope));
     expect(new Set(published.map((e) => JSON.stringify(e)))).toEqual(
       new Set((sourceEnvelopes as PlannerDayChangedEvent[]).sort((a, b) => a.aggregateVersion - b.aggregateVersion).map((e) => JSON.stringify(e))),
@@ -129,7 +133,7 @@ describe("W4-L relay — drain to the backbone", () => {
 
   it("at-least-once: a published-but-unmarked row is re-delivered as ALREADY_PRESENT (no duplicate on the backbone)", async () => {
     const [{ event_id: eventId }] = await source.sql<{ event_id: string }[]>`
-      SELECT event_id FROM domain_outbox WHERE aggregate_id = ${userId} ORDER BY created_at DESC LIMIT 1
+      SELECT event_id FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */ ORDER BY created_at DESC LIMIT 1
     `;
     await source.sql`UPDATE domain_outbox SET processed_at = NULL WHERE event_id = ${eventId}::uuid`;
     expect(await drainAll()).toMatchObject({ claimed: 1, published: 0, alreadyPresent: 1, failed: 0 });
@@ -144,7 +148,7 @@ describe("W4-L relay — drain to the backbone", () => {
     const day = await repo.getProgramDay(userId, 31);
     await repo.sealDay(userId, day!.date);
     const [{ event_id: eventId }] = await source.sql<{ event_id: string }[]>`
-      SELECT event_id FROM domain_outbox WHERE processed_at IS NULL
+      SELECT event_id FROM domain_outbox WHERE processed_at IS NULL AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */
     `;
     const broken: EventBackbone = {
       publish: async (): Promise<PublishResult> => {
@@ -167,7 +171,7 @@ describe("W4-L relay — drain to the backbone", () => {
     const day = await repo.getProgramDay(userId, 32);
     await repo.sealDay(userId, day!.date);
     const [row] = await source.sql<{ event_id: string; envelope: unknown }[]>`
-      SELECT event_id, envelope FROM domain_outbox WHERE processed_at IS NULL
+      SELECT event_id, envelope FROM domain_outbox WHERE processed_at IS NULL AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */
     `;
     const env = (typeof row.envelope === "string" ? JSON.parse(row.envelope) : row.envelope) as PlannerDayChangedEvent;
     const tampered: PlannerDayChangedEvent = { ...env, payload: { ...env.payload, closed: false } };
@@ -184,13 +188,18 @@ describe("W4-L relay — drain to the backbone", () => {
 describe("W4-L relay — source-authority allow-list (exactly planner.day.changed v1)", () => {
   async function validSourceEnvelope(): Promise<PlannerDayChangedEvent> {
     const [row] = await source.sql<{ envelope: unknown }[]>`
-      SELECT envelope FROM domain_outbox WHERE aggregate_id = ${userId} ORDER BY created_at LIMIT 1
+      SELECT envelope FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */ ORDER BY created_at LIMIT 1
     `;
     return (typeof row.envelope === "string" ? JSON.parse(row.envelope) : row.envelope) as PlannerDayChangedEvent;
   }
 
-  it("the registry holds exactly planner.day.changed v1", () => {
-    expect(SOURCE_CONTRACTS.map((c) => [c.eventType, c.approvedMajorLabel])).toEqual([["planner.day.changed", "v1"]]);
+  it("the registry holds exactly planner.day.changed v1, planner.program-day.state.changed v1 and planner.task.state.changed v1 (W8-P)", () => {
+    expect(SOURCE_CONTRACTS.map((c) => [c.eventType, c.approvedMajorLabel])).toEqual([
+      ["planner.day.changed", "v1"],
+      // W8-P: the two T4 Planner facts, in registration order
+      ["planner.program-day.state.changed", "v1"],
+      ["planner.task.state.changed", "v1"],
+    ]);
   });
 
   it("rejects an unsupported type, an unsupported major, row/envelope metadata drift, an aggregateId != payload.userId and a corrupt envelope — none reaches the backbone", async () => {

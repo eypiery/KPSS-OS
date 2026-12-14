@@ -57,6 +57,7 @@ import {
 } from "../domain/planner-day-snapshot.js";
 import { createRootPlannerEventContext, type PlannerEventContext } from "../events/event-write-context.js";
 import { emitPlannerDayChanges } from "../events/planner-day-change-emitter.js";
+import { emitPlannerFacts, type PlannerCarryInputs, type PlannerReconcileInputs } from "../events/planner-fact-emitter.js";
 import {
   plannerDayStateFromRows,
   readPlannerTaskRowsByDay,
@@ -180,6 +181,13 @@ async function carryPlanInto(
  * `planner.day.changed` v1 outbox row per DISTINCT program day it actually changed
  * (ascending `date`, gapless learner stream sequences — `emitPlannerDayChanges`).
  * A write that changes nothing emits nothing; a failed emission rolls the write back.
+ *
+ * W8-P (WAVE8_EXECUTION_BRIEF §2 T4): AFTER `emitPlannerDayChanges`, every writer also calls
+ * `emitPlannerFacts` with exactly the rows its statements really wrote (collected from `RETURNING`;
+ * an `ON CONFLICT DO NOTHING` that inserted nothing contributes nothing) and the decision inputs it
+ * really used (`carryInput` on a carried source, `reconcileInput` on a reconciled task). One full-row
+ * fact per written row on the learner's `planner_fact_stream`; behaviour, responses and the
+ * `planner.day.changed` output are unchanged.
  */
 export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDaySnapshotSource {
   constructor(private readonly sql: postgres.Sql) {}
@@ -344,6 +352,8 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
 
       const changedDays = before[0].status === rows[0].status ? [] : [rows[0].program_day_id];
       const events = await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      // W8-P — the UPDATE wrote the row (even with an unchanged status): one task fact.
+      await emitPlannerFacts(tx, { userId, cause: "task_status_set", taskIds: [rows[0].id], context: eventContext });
       options?.causal?.recordEvents(PLANNER_CAUSAL_STREAM, events);
       return mapTaskRow(rows[0]);
     });
@@ -372,8 +382,11 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       if (nextDayRows.length === 0) throw new Error("Ertesi gün program takviminde bulunamadı.");
       const nextDayId = nextDayRows[0].id;
 
-      await tx`
+      // W8-P — the rows this write really wrote (RETURNING), for its facts.
+      const writtenTaskIds: string[] = [];
+      const writtenDays = await tx<{ id: string }[]>`
         UPDATE program_days SET is_rest_day = true WHERE id = ${day.id}::uuid
+        RETURNING id
       `;
 
       const pendingTasks = await tx<{
@@ -429,19 +442,30 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
           if (inserted.length > 0) {
             changedDays.push(nextDayId);
             capacity--;
+            writtenTaskIds.push(inserted[0].id);
           }
           carriedIds.push(t.id);
         }
 
         if (carriedIds.length > 0) {
-          await tx`
+          const marked = await tx<{ id: string }[]>`
             UPDATE tasks SET status = 'devredildi'
             WHERE id = ANY(${carriedIds}::uuid[]) AND user_id = ${userId}::uuid
+            RETURNING id
           `;
+          for (const m of marked) writtenTaskIds.push(m.id);
         }
       }
 
       const events = await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      // W8-P — C19: the rest-day move reads no progress total, so its facts carry no recorded input.
+      await emitPlannerFacts(tx, {
+        userId,
+        cause: "rest_day",
+        taskIds: writtenTaskIds,
+        programDayIds: writtenDays.map((d) => d.id),
+        context: eventContext,
+      });
       options?.causal?.recordEvents(PLANNER_CAUSAL_STREAM, events);
     });
   }
@@ -478,6 +502,9 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       // Every program day a row was really inserted for / into (ON CONFLICT DO NOTHING
       // inserts that inserted nothing do not count).
       const changedDays = new Set<string>();
+      // W8-P — the rows really inserted (RETURNING), for their facts.
+      const writtenDayIds: string[] = [];
+      const writtenTaskIds: string[] = [];
 
       // 1. Insert program_days
       for (const d of slice) {
@@ -496,7 +523,10 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
           ON CONFLICT (user_id, date) DO NOTHING
           RETURNING id
         `;
-        if (insertedDay.length > 0) changedDays.add(insertedDay[0].id);
+        if (insertedDay.length > 0) {
+          changedDays.add(insertedDay[0].id);
+          writtenDayIds.push(insertedDay[0].id);
+        }
       }
 
       const insertedDays = await tx<{ id: string; date: string }[]>`
@@ -530,12 +560,22 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
             ON CONFLICT (user_id, program_day_id, sort_order) WHERE carried_from_task_id IS NULL DO NOTHING
             RETURNING id
           `;
-          if (insertedTask.length > 0) changedDays.add(dayId);
+          if (insertedTask.length > 0) {
+            changedDays.add(dayId);
+            writtenTaskIds.push(insertedTask[0].id);
+          }
           tasksCreated++;
         }
       }
 
       await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      await emitPlannerFacts(tx, {
+        userId,
+        cause: "provisioned",
+        taskIds: writtenTaskIds,
+        programDayIds: writtenDayIds,
+        context: eventContext,
+      });
 
       return {
         status: "provisioned",
@@ -600,6 +640,9 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       const carriedTaskIds: string[] = [];
       let carriedCount = 0;
       const changedDays = new Set<string>();
+      // W8-P — the rows really written (RETURNING) and the inputs `decideTaskCarry` really used per carried source.
+      const writtenTaskIds: string[] = [];
+      const carryInputs: PlannerCarryInputs = new Map();
       // W4-L D6 — move only as many tasks as fit into the next day; the rest stay `bekliyor` in the closing day.
       const plan = await carryPlanInto(tx, userId, nextDayId, pending.map((t) => t.id));
       let capacity = plan.capacity;
@@ -616,6 +659,11 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
         });
 
         if (decision.action === "carry") {
+          carryInputs.set(String(t.id).toLowerCase(), {
+            completedQuestions,
+            carryCountBefore: Number(t.carry_count ?? 0),
+            targetQuestionsBefore: t.target_questions !== null ? Number(t.target_questions) : null,
+          });
           if (plan.alreadyCarried.has(String(t.id).toLowerCase())) {
             carriedTaskIds.push(t.id);
             carriedCount++;
@@ -645,6 +693,7 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
           if (inserted.length > 0) {
             changedDays.add(nextDayId);
             capacity--;
+            writtenTaskIds.push(inserted[0].id);
           }
           carriedCount++;
         }
@@ -657,9 +706,11 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
           RETURNING id
         `;
         if (marked.length > 0) changedDays.add(day.id);
+        for (const m of marked) writtenTaskIds.push(m.id);
       }
 
       await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      await emitPlannerFacts(tx, { userId, cause: "carryover", taskIds: writtenTaskIds, carryInputs, context: eventContext });
       return carriedCount;
     });
   }
@@ -674,6 +725,7 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       `;
       // An already-sealed (or absent) day changes nothing and emits nothing.
       await emitPlannerDayChanges(tx, { userId, programDayIds: rows.map((r) => r.id), context: eventContext });
+      await emitPlannerFacts(tx, { userId, cause: "sealed", programDayIds: rows.map((r) => r.id), context: eventContext });
       return rows.length > 0;
     });
   }
@@ -736,6 +788,9 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       const reconciled: PlannerReconciledTaskDto[] = [];
       const affectedDates = new Set<string>();
       const changedDays = new Set<string>();
+      // W8-P — the rows really updated (RETURNING) and the progress total the decision really used.
+      const writtenTaskIds: string[] = [];
+      const reconcileInputs: PlannerReconcileInputs = new Map();
 
       for (const r of rows) {
         let status = r.status as PlannerTaskStatus;
@@ -745,26 +800,30 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
           const total = counts.get(r.id) ?? 0;
           const shouldComplete = total >= Number(r.target_questions);
           if (shouldComplete && r.status !== "tamamlandi") {
-            const updated = await tx<{ program_day_id: string }[]>`
+            const updated = await tx<{ id: string; program_day_id: string }[]>`
               UPDATE tasks SET status = 'tamamlandi', completed_at = NOW()
               WHERE id = ${r.id}::uuid AND user_id = ${userId}::uuid AND status <> 'tamamlandi'
-              RETURNING program_day_id
+              RETURNING id, program_day_id
             `;
             status = "tamamlandi";
             if (updated.length > 0) {
               changed = true;
               changedDays.add(updated[0].program_day_id);
+              writtenTaskIds.push(updated[0].id);
+              reconcileInputs.set(String(updated[0].id).toLowerCase(), { progressTotal: total });
             }
           } else if (!shouldComplete && r.status === "tamamlandi") {
-            const updated = await tx<{ program_day_id: string }[]>`
+            const updated = await tx<{ id: string; program_day_id: string }[]>`
               UPDATE tasks SET status = 'bekliyor', completed_at = NULL
               WHERE id = ${r.id}::uuid AND user_id = ${userId}::uuid AND status = 'tamamlandi'
-              RETURNING program_day_id
+              RETURNING id, program_day_id
             `;
             if (updated.length > 0) {
               status = "bekliyor";
               changed = true;
               changedDays.add(updated[0].program_day_id);
+              writtenTaskIds.push(updated[0].id);
+              reconcileInputs.set(String(updated[0].id).toLowerCase(), { progressTotal: total });
             }
           }
         }
@@ -774,6 +833,7 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       }
 
       await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      await emitPlannerFacts(tx, { userId, cause: "reconciled", taskIds: writtenTaskIds, reconcileInputs, context: eventContext });
       return { reconciled, affectedDates: [...affectedDates] };
     });
   }
@@ -1012,6 +1072,7 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
         RETURNING id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
       `;
       const events = await emitPlannerDayChanges(tx, { userId, programDayIds: [rows[0].program_day_id], context: eventContext });
+      await emitPlannerFacts(tx, { userId, cause: "appended", taskIds: [rows[0].id], context: eventContext });
       // W4-R — the appended day's `planner.day.changed` is the command's causal position (a dedupe hit above emits and
       // records nothing).
       options?.causal?.recordEvents(PLANNER_CAUSAL_STREAM, events);
@@ -1052,6 +1113,9 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       // Every program day a day row or a task row was really inserted for (ON CONFLICT
       // DO NOTHING inserts that inserted nothing do not count — a re-import emits nothing).
       const changedDays = new Set<string>();
+      // W8-P — the rows really inserted (RETURNING), for their facts.
+      const writtenDayIds: string[] = [];
+      const writtenTaskIds: string[] = [];
       let daysImported = 0;
       for (const d of days) {
         const res = await tx`
@@ -1067,6 +1131,7 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
         if (res.length > 0) {
           daysImported++;
           changedDays.add(String(res[0].id));
+          writtenDayIds.push(String(res[0].id));
         }
       }
 
@@ -1094,6 +1159,7 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
         if (res.length > 0) {
           tasksImported++;
           changedDays.add(String(res[0].program_day_id));
+          writtenTaskIds.push(String(res[0].id));
         }
       }
 
@@ -1107,6 +1173,13 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       }
 
       await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      await emitPlannerFacts(tx, {
+        userId,
+        cause: "imported",
+        taskIds: writtenTaskIds,
+        programDayIds: writtenDayIds,
+        context: eventContext,
+      });
       return { daysImported, tasksImported };
     });
   }

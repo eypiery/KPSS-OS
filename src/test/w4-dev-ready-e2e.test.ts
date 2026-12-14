@@ -322,6 +322,9 @@ async function relayAll(): Promise<number> {
   // W7-P isolation (W4-A precedent): progress writes also commit `learner_learning_facts` rows (the Learning facts,
   // pinned in progress-api `learning-fact-producer.test.ts`); this file pins the read-api source relay counts only.
   await progressDb.sql`DELETE FROM domain_outbox WHERE aggregate_type = 'learner_learning_facts'`;
+  // W8-P isolation (same precedent): planner writes also commit `learner_planner_facts` rows (the W8 Planner facts,
+  // pinned in planner-api `planner-fact-producer.test.ts`); this file pins the read-api source relay counts only.
+  await plannerDb.sql`DELETE FROM domain_outbox WHERE aggregate_type = 'learner_planner_facts'`;
   return (
     (await drain("progress", () => progressRelayDrainOnce(progressDb.sql, new ProgressBackbone(backboneDb.sql), opts))) +
     (await drain("planner", () => plannerRelayDrainOnce(plannerDb.sql, new PlannerBackbone(backboneDb.sql), opts))) +

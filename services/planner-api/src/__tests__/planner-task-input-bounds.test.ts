@@ -65,7 +65,7 @@ afterAll(async () => {
 async function footprint(userId: string): Promise<{ days: number; tasks: number; outbox: number; sequence: number }> {
   const [days] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM program_days WHERE user_id = ${userId}::uuid`;
   const [tasks] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM tasks WHERE user_id = ${userId}::uuid`;
-  const [outbox] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM domain_outbox WHERE aggregate_id = ${userId}`;
+  const [outbox] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */`;
   return { days: Number(days.n), tasks: Number(tasks.n), outbox: Number(outbox.n), sequence: await readPlannerStreamSequence(db.sql, userId) };
 }
 
@@ -204,7 +204,7 @@ describe("W4-L D1 — import refuses an unrepresentable task with a 400 before t
     const res = await post(userId, "/v1/planner/import", { days: [importedDay(userId, "2026-08-03", 3, tasks)] });
     expect(res.status).toBe(200);
     expect(await footprint(userId)).toEqual({ days: 1, tasks: 100, outbox: 1, sequence: 1 });
-    const [row] = await db.sql<{ size: number }[]>`SELECT pg_column_size((envelope::text)::jsonb)::int AS size FROM domain_outbox WHERE aggregate_id = ${userId}`;
+    const [row] = await db.sql<{ size: number }[]>`SELECT pg_column_size((envelope::text)::jsonb)::int AS size FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */`;
     // the UNCOMPRESSED size the CHECK measures (a stored datum may be TOAST-compressed): over the former 8 KiB and the
     // interim 64 KiB bounds, inside the amended 262 144-byte bound (W4-L D1 amended, §6.1)
     expect(Number(row.size)).toBeGreaterThan(65536);

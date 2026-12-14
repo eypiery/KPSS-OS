@@ -80,13 +80,13 @@ afterAll(async () => {
 async function footprint(userId: string): Promise<{ days: number; tasks: number; outbox: number; sequence: number }> {
   const [days] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM program_days WHERE user_id = ${userId}::uuid`;
   const [tasks] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM tasks WHERE user_id = ${userId}::uuid`;
-  const [outbox] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM domain_outbox WHERE aggregate_id = ${userId}`;
+  const [outbox] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */`;
   return { days: Number(days.n), tasks: Number(tasks.n), outbox: Number(outbox.n), sequence: await readPlannerStreamSequence(db.sql, userId) };
 }
 
 /** The events a write emitted (stream positions after `before`), each asserted strictly valid. */
 async function eventsAfter(userId: string, before: number): Promise<PlannerDayChangedEvent[]> {
-  const rows = await db.sql<{ envelope: unknown }[]>`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${userId}`;
+  const rows = await db.sql<{ envelope: unknown }[]>`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */`;
   const events = rows
     .map((r) => (typeof r.envelope === "string" ? JSON.parse(r.envelope) : r.envelope) as PlannerDayChangedEvent)
     .filter((e) => e.aggregateVersion > before)

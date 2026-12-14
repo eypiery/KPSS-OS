@@ -34,7 +34,7 @@ let userId: string;
 
 /** The learner's last committed outbox event sequence, read independently from the outbox rows. */
 async function lastOutboxSequence(): Promise<number> {
-  const rows = await db.sql<{ envelope: unknown }[]>`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${userId}`;
+  const rows = await db.sql<{ envelope: unknown }[]>`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */`;
   const versions = rows.map((r) => (typeof r.envelope === "string" ? JSON.parse(r.envelope) : r.envelope) as { aggregateVersion: number });
   return versions.reduce((max, e) => Math.max(max, e.aggregateVersion), 0);
 }

@@ -195,7 +195,7 @@ describe("W4-L snapshot — pagination, ordering, watermark", () => {
     if (day.tasks[0]) await repo.setTaskStatus(user, day.tasks[0].id, { status: "tamamlandi" });
     await repo.sealDay(user, day.date);
 
-    const rows = await db.sql<{ envelope: unknown }[]>`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${user}`;
+    const rows = await db.sql<{ envelope: unknown }[]>`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${user} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */`;
     const events = rows
       .map((r) => (typeof r.envelope === "string" ? JSON.parse(r.envelope) : r.envelope) as PlannerDayChangedEvent)
       .sort((a, b) => a.aggregateVersion - b.aggregateVersion);

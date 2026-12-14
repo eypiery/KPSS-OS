@@ -4,8 +4,8 @@
  *
  * The shared backbone stays generic (§J30 — any valid strict
  * `EnrichedEventEnvelope`). But the Planner source outbox has an explicit, closed
- * set of approved producer contracts — exactly `planner.day.changed` v1 (the W4-L
- * projection source fact) — so the relay validates every claimed source row
+ * set of approved producer contracts — `planner.day.changed` v1 (the W4-L
+ * projection source fact) plus, since W8-P, the two full-row Planner facts — so the relay validates every claimed source row
  * against this CONTRACT REGISTRY BEFORE handing it to the backbone. An
  * unsupported / corrupt / metadata-inconsistent row is never transported; it
  * stays unprocessed for remediation.
@@ -20,6 +20,15 @@
  */
 
 import {
+  hasPlannerFactAggregateIdentity,
+  hasPlannerProgramDayFactRowDigest,
+  hasPlannerTaskFactRowDigest,
+  LEARNER_PLANNER_FACTS_AGGREGATE_TYPE,
+  PLANNER_FACT_PRODUCER,
+  PLANNER_PROGRAM_DAY_STATE_CHANGED_EVENT_TYPE,
+  PLANNER_TASK_STATE_CHANGED_EVENT_TYPE,
+  validatePlannerProgramDayStateChangedEvent,
+  validatePlannerTaskStateChangedEvent,
   validatePlannerDayChangedEvent,
   PLANNER_DAY_CHANGED_AGGREGATE_TYPE,
   PLANNER_DAY_CHANGED_EVENT_TYPE,
@@ -54,8 +63,42 @@ const PLANNER_DAY_CHANGED_V1: PlannerSourceContract = {
   validateEnvelope: (e) => validatePlannerDayChangedEvent(e) && e.aggregateId === e.payload.userId,
 };
 
-/** The approved Planner source contracts — exactly `planner.day.changed` v1. Add new ones HERE — never loosen the fence. */
-export const SOURCE_CONTRACTS: readonly PlannerSourceContract[] = [PLANNER_DAY_CHANGED_V1];
+/**
+ * W8-P (WAVE8_EXECUTION_BRIEF §2 T4) — the two Planner FACTS on the learner's `learner_planner_facts` stream. Beyond
+ * the concrete v1 contract, the fence asserts the cross-field rules JSON Schema cannot express: the stream key is the
+ * owning learner, and `rowSha256` equals the digest recomputed over the payload's row state (T6).
+ */
+const PLANNER_PROGRAM_DAY_STATE_CHANGED_V1: PlannerSourceContract = {
+  eventType: PLANNER_PROGRAM_DAY_STATE_CHANGED_EVENT_TYPE,
+  isApprovedVersion: (v) => /^1\.\d+\.\d+$/.test(v),
+  approvedMajorLabel: "v1",
+  expectedProducer: PLANNER_FACT_PRODUCER,
+  expectedAggregateType: LEARNER_PLANNER_FACTS_AGGREGATE_TYPE,
+  validateEnvelope: (e) =>
+    validatePlannerProgramDayStateChangedEvent(e) &&
+    hasPlannerFactAggregateIdentity(e) &&
+    hasPlannerProgramDayFactRowDigest(e.payload),
+};
+
+const PLANNER_TASK_STATE_CHANGED_V1: PlannerSourceContract = {
+  eventType: PLANNER_TASK_STATE_CHANGED_EVENT_TYPE,
+  isApprovedVersion: (v) => /^1\.\d+\.\d+$/.test(v),
+  approvedMajorLabel: "v1",
+  expectedProducer: PLANNER_FACT_PRODUCER,
+  expectedAggregateType: LEARNER_PLANNER_FACTS_AGGREGATE_TYPE,
+  validateEnvelope: (e) =>
+    validatePlannerTaskStateChangedEvent(e) && hasPlannerFactAggregateIdentity(e) && hasPlannerTaskFactRowDigest(e.payload),
+};
+
+/**
+ * The approved Planner source contracts, in registration order: `planner.day.changed` v1 (W4-L), then the two W8-P
+ * facts. Add new ones HERE — never loosen the fence.
+ */
+export const SOURCE_CONTRACTS: readonly PlannerSourceContract[] = [
+  PLANNER_DAY_CHANGED_V1,
+  PLANNER_PROGRAM_DAY_STATE_CHANGED_V1,
+  PLANNER_TASK_STATE_CHANGED_V1,
+];
 
 export type SourceRowCheck = { ok: true } | { ok: false; reason: string };
 

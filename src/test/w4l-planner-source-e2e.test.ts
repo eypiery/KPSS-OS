@@ -133,6 +133,9 @@ afterAll(async () => {
 
 /** Drain the planner outbox to the backbone until nothing is pending. Returns the number published. */
 async function relayAll(): Promise<number> {
+  // W8-P isolation (W7-P precedent): planner writes also commit `learner_planner_facts` rows (the W8 Planner facts,
+  // pinned in planner-api `planner-fact-producer.test.ts`); this file pins the planner.day.changed relay counts only.
+  await plannerDb.sql`DELETE FROM domain_outbox WHERE aggregate_type = 'learner_planner_facts'`;
   let published = 0;
   for (let i = 0; i < 50; i++) {
     const r = await relayDrainOnce(plannerDb.sql, backbone, { batchSize: 200 });
