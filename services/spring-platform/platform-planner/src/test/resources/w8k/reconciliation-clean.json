@@ -1,0 +1,740 @@
+{
+  "fixture": "clean",
+  "asOf": "2026-07-20",
+  "consumer": "planner-shadow-w8k",
+  "runKey": "w8k-run",
+  "learners": [
+    {
+      "baseline": {
+        "userId": "00000000-0000-4000-8000-000000000001",
+        "plannerStreamPosition": 7,
+        "plannerFactStreamPosition": 10,
+        "days": [
+          {
+            "programDayId": "00000000-0000-4000-8000-000000000002",
+            "dayDate": "2026-07-15",
+            "dayNumber": 1,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": false,
+            "note": null,
+            "noteDigest": null,
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": "2026-07-16T21:00:00.000000Z",
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "e452424236da2904c92a8e385bc99c317970091a4687b1eb507cac2237e718fa"
+          },
+          {
+            "programDayId": "00000000-0000-4000-8000-000000000003",
+            "dayDate": "2026-07-16",
+            "dayNumber": 2,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": true,
+            "note": null,
+            "noteDigest": null,
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "06e53d4ef8c9b2a1d8644fea92760e29a43012c2ac2141a70547b8c5fa457d22"
+          },
+          {
+            "programDayId": "00000000-0000-4000-8000-000000000004",
+            "dayDate": "2026-07-17",
+            "dayNumber": 3,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": false,
+            "note": "Not: tekrar",
+            "noteDigest": {
+              "sha256": "de280d571ee654be1fdc7ac70ddf0942e086408adb6fdb53697f7733587e688b",
+              "length": 11
+            },
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "3a15d6c0cbe33482871a0c51b513f24f7a96335d24622aa1d8349b3986d1023b"
+          }
+        ],
+        "tasks": [
+          {
+            "taskId": "00000000-0000-4000-8000-000000000005",
+            "programDayId": "00000000-0000-4000-8000-000000000002",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "soru_cozumu",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": 30,
+            "status": "devredildi",
+            "carriedFromTaskId": null,
+            "carryCount": 0,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "bd68b7e6963776382b0106f02105f998099a1b0677e8128bb8b837b59a09dc83"
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000006",
+            "programDayId": "00000000-0000-4000-8000-000000000002",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "konu_calisma",
+            "title": "Gorev 2",
+            "titleDigest": {
+              "sha256": "21f39321de8a34e24abc7eea50e7ea3f0463de881d586465b4cb9bcd6d239cdb",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "tamamlandi",
+            "carriedFromTaskId": null,
+            "carryCount": 0,
+            "sortOrder": 2,
+            "completedAt": "2026-07-16T10:00:00.000000Z",
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "2010facd3a71c0909bbad6bf1d5796e5147f40842c816129f9e64a05d618dab7"
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000007",
+            "programDayId": "00000000-0000-4000-8000-000000000002",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "soru_cozumu",
+            "title": "Gorev 3",
+            "titleDigest": {
+              "sha256": "cf2e464e0b4cce284b3d81fd43679f2893f1b914cd34118b216702eea73bdcbb",
+              "length": 7
+            },
+            "targetQuestions": 10,
+            "status": "tamamlandi",
+            "carriedFromTaskId": null,
+            "carryCount": 0,
+            "sortOrder": 3,
+            "completedAt": "2026-07-16T10:00:00.000000Z",
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "a91c01539fb4e686b672b2763dd9605dfd88068a010df2f8df9fb6fe47808714"
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000008",
+            "programDayId": "00000000-0000-4000-8000-000000000003",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "soru_cozumu",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": 20,
+            "status": "devredildi",
+            "carriedFromTaskId": "00000000-0000-4000-8000-000000000005",
+            "carryCount": 1,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "f91f2fb91105147331456c8a536842d5df653f03eff65abe2849eabbbaeb2e78"
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000009",
+            "programDayId": "00000000-0000-4000-8000-000000000003",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "konu_calisma",
+            "title": "Gorev 2",
+            "titleDigest": {
+              "sha256": "21f39321de8a34e24abc7eea50e7ea3f0463de881d586465b4cb9bcd6d239cdb",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "devredildi",
+            "carriedFromTaskId": null,
+            "carryCount": 0,
+            "sortOrder": 2,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "7ad844afc388dada030f8558c28ed340095de0d47ef0b74c4d0c6decac93703a"
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-00000000000a",
+            "programDayId": "00000000-0000-4000-8000-000000000004",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "soru_cozumu",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": 20,
+            "status": "bekliyor",
+            "carriedFromTaskId": "00000000-0000-4000-8000-000000000008",
+            "carryCount": 0,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "bbd0e4b7784af0e38c6f6de0b0d512e686f170e7d6054deeba5ecc4b8cd86ba7"
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-00000000000b",
+            "programDayId": "00000000-0000-4000-8000-000000000004",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "konu_calisma",
+            "title": "Gorev 2",
+            "titleDigest": {
+              "sha256": "21f39321de8a34e24abc7eea50e7ea3f0463de881d586465b4cb9bcd6d239cdb",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "bekliyor",
+            "carriedFromTaskId": "00000000-0000-4000-8000-000000000009",
+            "carryCount": 0,
+            "sortOrder": 2,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "425b0d0f7253c1d1320f2859215c4cc21c2865393cceb864fb549fdf0614a3fe"
+          }
+        ]
+      },
+      "spring": {
+        "cursor": {
+          "appliedSequence": 10,
+          "status": "OPEN"
+        },
+        "checkpoint": null,
+        "incidents": 0,
+        "mirrorDays": [
+          {
+            "programDayId": "00000000-0000-4000-8000-000000000002",
+            "dayDate": "2026-07-15",
+            "dayNumber": 1,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": false,
+            "note": null,
+            "noteDigest": null,
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": "2026-07-16T21:00:00.000000Z",
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "e452424236da2904c92a8e385bc99c317970091a4687b1eb507cac2237e718fa",
+            "sourcePosition": 3
+          },
+          {
+            "programDayId": "00000000-0000-4000-8000-000000000003",
+            "dayDate": "2026-07-16",
+            "dayNumber": 2,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": true,
+            "note": null,
+            "noteDigest": null,
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "06e53d4ef8c9b2a1d8644fea92760e29a43012c2ac2141a70547b8c5fa457d22",
+            "sourcePosition": 3
+          },
+          {
+            "programDayId": "00000000-0000-4000-8000-000000000004",
+            "dayDate": "2026-07-17",
+            "dayNumber": 3,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": false,
+            "note": "Not: tekrar",
+            "noteDigest": {
+              "sha256": "de280d571ee654be1fdc7ac70ddf0942e086408adb6fdb53697f7733587e688b",
+              "length": 11
+            },
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "3a15d6c0cbe33482871a0c51b513f24f7a96335d24622aa1d8349b3986d1023b",
+            "sourcePosition": 3
+          }
+        ],
+        "mirrorTasks": [
+          {
+            "taskId": "00000000-0000-4000-8000-000000000005",
+            "programDayId": "00000000-0000-4000-8000-000000000002",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "soru_cozumu",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": 30,
+            "status": "devredildi",
+            "carriedFromTaskId": null,
+            "carryCount": 0,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "bd68b7e6963776382b0106f02105f998099a1b0677e8128bb8b837b59a09dc83",
+            "sourcePosition": 3
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000006",
+            "programDayId": "00000000-0000-4000-8000-000000000002",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "konu_calisma",
+            "title": "Gorev 2",
+            "titleDigest": {
+              "sha256": "21f39321de8a34e24abc7eea50e7ea3f0463de881d586465b4cb9bcd6d239cdb",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "tamamlandi",
+            "carriedFromTaskId": null,
+            "carryCount": 0,
+            "sortOrder": 2,
+            "completedAt": "2026-07-16T10:00:00.000000Z",
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "2010facd3a71c0909bbad6bf1d5796e5147f40842c816129f9e64a05d618dab7",
+            "sourcePosition": 3
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000007",
+            "programDayId": "00000000-0000-4000-8000-000000000002",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "soru_cozumu",
+            "title": "Gorev 3",
+            "titleDigest": {
+              "sha256": "cf2e464e0b4cce284b3d81fd43679f2893f1b914cd34118b216702eea73bdcbb",
+              "length": 7
+            },
+            "targetQuestions": 10,
+            "status": "tamamlandi",
+            "carriedFromTaskId": null,
+            "carryCount": 0,
+            "sortOrder": 3,
+            "completedAt": "2026-07-16T10:00:00.000000Z",
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "a91c01539fb4e686b672b2763dd9605dfd88068a010df2f8df9fb6fe47808714",
+            "sourcePosition": 3
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000008",
+            "programDayId": "00000000-0000-4000-8000-000000000003",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "soru_cozumu",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": 20,
+            "status": "devredildi",
+            "carriedFromTaskId": "00000000-0000-4000-8000-000000000005",
+            "carryCount": 1,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "f91f2fb91105147331456c8a536842d5df653f03eff65abe2849eabbbaeb2e78",
+            "sourcePosition": 3
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000009",
+            "programDayId": "00000000-0000-4000-8000-000000000003",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "konu_calisma",
+            "title": "Gorev 2",
+            "titleDigest": {
+              "sha256": "21f39321de8a34e24abc7eea50e7ea3f0463de881d586465b4cb9bcd6d239cdb",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "devredildi",
+            "carriedFromTaskId": null,
+            "carryCount": 0,
+            "sortOrder": 2,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "7ad844afc388dada030f8558c28ed340095de0d47ef0b74c4d0c6decac93703a",
+            "sourcePosition": 3
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-00000000000a",
+            "programDayId": "00000000-0000-4000-8000-000000000004",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "soru_cozumu",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": 20,
+            "status": "bekliyor",
+            "carriedFromTaskId": "00000000-0000-4000-8000-000000000008",
+            "carryCount": 0,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "bbd0e4b7784af0e38c6f6de0b0d512e686f170e7d6054deeba5ecc4b8cd86ba7",
+            "sourcePosition": 3
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-00000000000b",
+            "programDayId": "00000000-0000-4000-8000-000000000004",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "konu_calisma",
+            "title": "Gorev 2",
+            "titleDigest": {
+              "sha256": "21f39321de8a34e24abc7eea50e7ea3f0463de881d586465b4cb9bcd6d239cdb",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "bekliyor",
+            "carriedFromTaskId": "00000000-0000-4000-8000-000000000009",
+            "carryCount": 0,
+            "sortOrder": 2,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "425b0d0f7253c1d1320f2859215c4cc21c2865393cceb864fb549fdf0614a3fe",
+            "sourcePosition": 3
+          }
+        ],
+        "sealedRecords": [
+          {
+            "legacyDayId": "00000000-0000-4000-8000-000000000002",
+            "dayDateToken": "2026-07-15",
+            "closedAtToken": "2026-07-16T21:00:00.000000Z",
+            "sealOrigin": "MIGRATION_BASELINE",
+            "dayRowSha256": "e452424236da2904c92a8e385bc99c317970091a4687b1eb507cac2237e718fa",
+            "taskSetSha256": "5bca4e07938e6aa207e466afbe2c671220e12c8e68b7163112a7331e649af8e0",
+            "taskCount": 3
+          }
+        ],
+        "postSealCounts": {}
+      }
+    },
+    {
+      "baseline": {
+        "userId": "00000000-0000-4000-8000-00000000000c",
+        "plannerStreamPosition": 7,
+        "plannerFactStreamPosition": 5,
+        "days": [
+          {
+            "programDayId": "00000000-0000-4000-8000-00000000000d",
+            "dayDate": "UNREPRESENTABLE",
+            "dayNumber": 4,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": false,
+            "note": null,
+            "noteDigest": null,
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "8c676817f19b1364bb9b2ddf1ae16b651b2f102804a3041eb600fca415f56397"
+          },
+          {
+            "programDayId": "00000000-0000-4000-8000-00000000000e",
+            "dayDate": "2026-07-18",
+            "dayNumber": 5,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": false,
+            "note": null,
+            "noteDigest": null,
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "71de31e7064addf96c540bb5b76eb0900767e4b4fdd8db643a657dd8df86738d"
+          }
+        ],
+        "tasks": [
+          {
+            "taskId": "00000000-0000-4000-8000-00000000000f",
+            "programDayId": "00000000-0000-4000-8000-00000000000d",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "konu_calisma",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "bekliyor",
+            "carriedFromTaskId": null,
+            "carryCount": 2,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "ab362ce5f503bcf067dd543b2142f2325cf5b2878a7b6236b4387761ae33daf4"
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000010",
+            "programDayId": "00000000-0000-4000-8000-00000000000e",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "deneme",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "bekliyor",
+            "carriedFromTaskId": null,
+            "carryCount": 2,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "534f7af72aa236bd753278ef3f0cbdd7a2e8ecf96edef2cfa7ead05f89446197"
+          }
+        ]
+      },
+      "spring": {
+        "cursor": {
+          "appliedSequence": 5,
+          "status": "OPEN"
+        },
+        "checkpoint": null,
+        "incidents": 0,
+        "mirrorDays": [
+          {
+            "programDayId": "00000000-0000-4000-8000-00000000000d",
+            "dayDate": "UNREPRESENTABLE",
+            "dayNumber": 4,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": false,
+            "note": null,
+            "noteDigest": null,
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "8c676817f19b1364bb9b2ddf1ae16b651b2f102804a3041eb600fca415f56397",
+            "sourcePosition": 5
+          },
+          {
+            "programDayId": "00000000-0000-4000-8000-00000000000e",
+            "dayDate": "2026-07-18",
+            "dayNumber": 5,
+            "phase": "temel",
+            "isBuffer": false,
+            "isExamDay": false,
+            "isRestDay": false,
+            "note": null,
+            "noteDigest": null,
+            "editNote": null,
+            "editNoteDigest": null,
+            "editedAt": null,
+            "closedAt": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "71de31e7064addf96c540bb5b76eb0900767e4b4fdd8db643a657dd8df86738d",
+            "sourcePosition": 5
+          }
+        ],
+        "mirrorTasks": [
+          {
+            "taskId": "00000000-0000-4000-8000-00000000000f",
+            "programDayId": "00000000-0000-4000-8000-00000000000d",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "konu_calisma",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "bekliyor",
+            "carriedFromTaskId": null,
+            "carryCount": 2,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "ab362ce5f503bcf067dd543b2142f2325cf5b2878a7b6236b4387761ae33daf4",
+            "sourcePosition": 5
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-000000000010",
+            "programDayId": "00000000-0000-4000-8000-00000000000e",
+            "subjectKey": "matematik",
+            "topicKey": "temel-kavramlar",
+            "topicKeyOversize": null,
+            "type": "deneme",
+            "title": "Gorev 1",
+            "titleDigest": {
+              "sha256": "354e8eabff490feb3235827d268c9b07a705fb88de55e2537569344780695692",
+              "length": 7
+            },
+            "targetQuestions": null,
+            "status": "bekliyor",
+            "carriedFromTaskId": null,
+            "carryCount": 2,
+            "sortOrder": 1,
+            "completedAt": null,
+            "cancelNote": null,
+            "cancelNoteDigest": null,
+            "createdAt": "2026-07-15T06:00:00.000001Z",
+            "updatedAt": "2026-07-15T06:00:00.000001Z",
+            "rowSha256": "534f7af72aa236bd753278ef3f0cbdd7a2e8ecf96edef2cfa7ead05f89446197",
+            "sourcePosition": 5
+          }
+        ],
+        "sealedRecords": [],
+        "postSealCounts": {}
+      }
+    },
+    {
+      "baseline": {
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "plannerStreamPosition": 0,
+        "plannerFactStreamPosition": 0,
+        "days": [],
+        "tasks": []
+      },
+      "spring": {
+        "cursor": null,
+        "checkpoint": {
+          "status": "REJECTED",
+          "rejectionReason": "NO_BASELINE",
+          "plannerFactStream": 0
+        },
+        "incidents": 0,
+        "mirrorDays": [],
+        "mirrorTasks": [],
+        "sealedRecords": [],
+        "postSealCounts": {}
+      }
+    },
+    {
+      "baseline": {
+        "userId": "00000000-0000-4000-8000-000000000012",
+        "plannerStreamPosition": 0,
+        "plannerFactStreamPosition": 0,
+        "days": [],
+        "tasks": []
+      },
+      "spring": {
+        "cursor": null,
+        "checkpoint": null,
+        "incidents": 0,
+        "mirrorDays": [],
+        "mirrorTasks": [],
+        "sealedRecords": [],
+        "postSealCounts": {}
+      }
+    }
+  ]
+}
