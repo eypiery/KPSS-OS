@@ -151,10 +151,12 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     label: "AI Platform",
     targetRuntime: "node",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "ai-api persistence plus partial Core orchestration",
+    currentAuthority:
+      "ai-api persistence plus Core orchestration fallback (flag-on ai-api orchestration/projection/retrieval/tool-gateway built locally off by default)",
     currentExtractionStatus: "SEALED",
     domainDefinitionKey: "ai",
-    notes: "AI persistence is sealed; target AI boundary hardening/projection routing is still migration work.",
+    notes:
+      "Wave 10 hardens ai-api (consolidated orchestration + /v1/chat fail-closed re-host, published-plane lexical retrieval, validated tool gateway with H caller ceiling across owner routes, and read-api AI learner-context projection + PG17 equivalence) behind off-by-default flags with synthetic credentials, fake providers and local services (LOCAL / DEV only, non-authoritative, no production deployment). Core orchestration remains the flag-off fallback (carved out under W10-OWN-3), Learning ai-context/Prep scope/tool binding/released-review remain carved out under W10-OWN-1..5 and human policies remain open under W10-HUM-*. DEV_READY(10) is PASS, CLOSED (WAVE10_CLOSURE.md) as a local qualification only, and no stage is EXTERNAL_CERTIFIED.",
   },
   social: {
     label: "Social",

@@ -1632,6 +1632,127 @@ close without it.
 
 ---
 
+## 4I. Wave 10 deferred external gates (`W10-EXT-*`, `WAVE10_CLOSURE.md`)
+
+> Wave 10 (`DEV_READY(10)` — `PASS, CLOSED`) qualifies locally with fake AI providers, hermetic local HTTP services, and synthetic credentials only (`blockingForDevelopment: NO` under §M8.1; `blockingForProductionCutover: YES`). None of the gates below are certified locally, and `ai-platform` keeps `LEGACY_AUTHORITY`.
+
+### 4I.1 `W10-EXT-LIVE-MODEL-EVAL`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W10-EXT-LIVE-MODEL-EVAL` |
+| `wave` | Wave 10 — AI Boundary Hardening (§M24) |
+| `requirement` | Execute AI quality, tool-output format, and critic safety evaluation against real model providers under approved `W10-HUM-EVAL-THRESHOLDS`. |
+| `localStatus` | `NOT_APPLICABLE` (local qualification runs fake providers only; real provider keys/network deferred). |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Real LLM provider accounts (NVIDIA NIM / configured providers) and network egress. |
+| `requiredSecretNames` | `NVIDIA_API_KEY` (and configured provider keys; names only). |
+| `requiredEvidence` | Signed evaluation report meeting `W10-HUM-EVAL-THRESHOLDS` against real provider endpoints. |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4I.2 `W10-EXT-HOSTED-CI`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W10-EXT-HOSTED-CI` |
+| `wave` | Wave 10 — AI Boundary Hardening (§M24) |
+| `requirement` | Run all Wave 10 unit, live-PG equivalence, and `W10-X` cross-service E2E suites plus `ai-boundary-gate.ts` on hosted CI runners. |
+| `localStatus` | `PASS` (local Windows mirror + local PG17 `EV10` green, 52/52 commands exit 0). |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Hosted CI runner with PG17 service container. |
+| `requiredSecretNames` | Hosted CI database & runner secrets (names only). |
+| `requiredEvidence` | Hosted CI workflow URL + archived `evidence-index.json` and `w10-gate-report.json`. |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4I.3 `W10-EXT-DEPLOYED-AI-PATH`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W10-EXT-DEPLOYED-AI-PATH` |
+| `wave` | Wave 10 — AI Boundary Hardening (§M24) |
+| `requirement` | Build the `services/ai-api/Dockerfile` image (incl. `@kpss/curriculum`) and validate the deployed `core -> ai-api -> read-api / owners / content-api` path in staging. |
+| `localStatus` | `PASS` (local process composition proven in `W10-X` / `W10-K`; container image build and staging deployment deferred). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Container registry/builder and staging deployment of Core, `ai-api`, `read-api`, and domain APIs. |
+| `requiredSecretNames` | `AI_API_READ_API_SERVICE_SECRET`, `AI_API_PROGRESS_SERVICE_SECRET`, `AI_API_SETTINGS_SERVICE_SECRET`, `AI_API_EXAMS_SERVICE_SECRET`, `AI_API_PLANNER_SERVICE_SECRET`, `AI_SERVICE_SECRET`. |
+| `requiredEvidence` | Passing container build log + staging smoke trace across all upstreams. |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4I.4 `W10-EXT-SERVICE-IDENTITY`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W10-EXT-SERVICE-IDENTITY` |
+| `wave` | Wave 10 — AI Boundary Hardening (§M24) |
+| `requirement` | Provision distinct Stage-1 workload secrets/identities for `ai-api`, `read-api`, `core`, and owner internal routes in KMS/secret manager. |
+| `localStatus` | `PASS` (fail-closed ceiling and synthetic workload identities proven locally). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Secret manager / KMS for inter-service credentials. |
+| `requiredSecretNames` | `AI_SERVICE_AUTH_CALLERS_JSON`, `READ_API_SERVICE_AUTH_CALLERS_JSON`, `PROGRESS_SERVICE_AUTH_CALLERS_JSON`, `PLANNER_SERVICE_AUTH_CALLERS_JSON`, `EXAMS_SERVICE_AUTH_CALLERS_JSON`, `SETTINGS_SERVICE_AUTH_CALLERS_JSON`. |
+| `requiredEvidence` | KMS audit showing per-caller credentials with fail-closed ceiling verified. |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4I.5 `W10-EXT-RETRIEVAL-SCALE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W10-EXT-RETRIEVAL-SCALE` |
+| `wave` | Wave 10 — AI Boundary Hardening (§M24) |
+| `requirement` | Validate retrieval index build, memory footprint, and latency at production corpus scale (plus vector/embedding decision if enabled). |
+| `localStatus` | `PASS` (lexical retrieval over `content-api` baked `g0` generation verified locally). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Staging environment loaded with full production curriculum corpus. |
+| `requiredEvidence` | Load/latency benchmark over full corpus within p95 budget. |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4I.6 `W10-EXT-CJ-AI-TUTOR`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W10-EXT-CJ-AI-TUTOR` |
+| `wave` | Wave 10 — AI Boundary Hardening (§M24) |
+| `requirement` | Run Playwright §M38 `CJ-AI-TUTOR` end-to-end journey against deployed `core -> ai-api` in hosted CI. |
+| `localStatus` | `PASS` (coach browser contract parity & NDJSON framing verified locally; live hosted Supabase UI run deferred). |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Hosted CI + Supabase test project (`W5-EXT-SUPABASE-TEST-PROJECT`). |
+| `requiredEvidence` | Green Playwright run report for `CJ-AI-TUTOR` on `main`. |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4I.7 `W10-EXT-CUTOVER`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W10-EXT-CUTOVER` |
+| `wave` | Wave 10 — AI Boundary Hardening (§M24) |
+| `requirement` | Enable production flags (`AI_COACH_ORCHESTRATION_ENABLED=true`, `AI_CONTEXT_SOURCE=projection`), complete stabilization window, and retire Core `src/application/ai/**` fallback path after prerequisite gates certify. |
+| `localStatus` | `BLOCKED` (§M8.1 forbids `TARGET_AUTHORITY` / production cutover in `DEV_READY`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W10-EXT-LIVE-MODEL-EVAL`, `W10-EXT-HOSTED-CI`, `W10-EXT-DEPLOYED-AI-PATH`, `W10-EXT-SERVICE-IDENTITY`, `W10-EXT-RETRIEVAL-SCALE`, `W10-EXT-CJ-AI-TUTOR` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+---
+
 ## 5. Policy Decision Register — Account Lifecycle Stage 6
 
 The Stage-6 LOCAL PREP work identified unresolved runbook values.

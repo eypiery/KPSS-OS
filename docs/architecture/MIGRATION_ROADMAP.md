@@ -1675,11 +1675,15 @@ Planner / Assessment (regression test).
 with a local / mock / hermetic AI provider: the projection contract, the
 `AI → validated args → owner Command` path, the published-plane retrieval
 boundary, and the outage-isolation regression test are all provable locally with
-no external credentials or network. **Live provider / model evaluation** (the
-§AI-required evaluation against a real model set) is `EXTERNAL_CERTIFIED` work —
-it needs real provider credentials and network and is deferred accordingly. AI
-target ownership (AI Platform = Node, no educational business truth) is
-unchanged.
+no external credentials or network. **Wave 10 closure note:** `DEV_READY(10)` —
+**PASS, CLOSED** locally (`WAVE10_CLOSURE.md`, fake providers and local services
+with synthetic credentials only, flags off by default, Core fallback retained under
+`W10-OWN-3`, no stage is `EXTERNAL_CERTIFIED`; external gates deferred to
+`DEFERRED_EXTERNAL_GATES.md` §4I and `W10-HUM-*` policies remain open). **Live
+provider / model evaluation** (the §AI-required evaluation against a real model set)
+is `EXTERNAL_CERTIFIED` work — it needs real provider credentials and network and
+is deferred accordingly (`W10-EXT-LIVE-MODEL-EVAL`). AI target ownership (`ai-platform`
+= Node, no educational business truth, currently `LEGACY_AUTHORITY`) is unchanged.
 
 ---
 
@@ -2270,7 +2274,7 @@ Recovery are the operational levers.
 | Historical data | immutable owner-local sealed records + derived composition; `MIGRATION_BASELINE` for aggregates | §FTA14; historical truth preserved | one cross-domain historical snapshot transaction (prohibited) | Wave 7 / 8 / 9 | — | **LOCKED** |
 | Assessment | greenfield attempt engine + migrate historical denemeler as `MIGRATION_BASELINE` results (`DEV_READY(9) — PASS, CLOSED` local only, off by default, non-authoritative, `WAVE9_CLOSURE.md`) | `exams-api` has no attempt engine today (`LEGACY_AUTHORITY` kept until `W9-EXT-CUTOVER`) | reconstruct fake attempts from denemeler (prohibited, M4.9) | Wave 5 QB + Wave 3 Exam Catalog / Preparation (+ Wave 6 pinning availability; C13) | off by default locally; traffic fallback to fenced `exams-api` under `W9-EXT-CUTOVER` | **LOCKED (local `DEV_READY(9)` PASS, CLOSED; cutover deferred to `W9-EXT-CUTOVER`)** |
 | Active attempt cutover | grandfather-on-legacy / new-on-Spring (no cross-engine split) | correctness > convenience | resumable cross-engine attempt migration (unsafe) | Wave 9 | grandfathered attempts finish on legacy | **LOCKED** |
-| AI | harden in place (Node); no rewrite; projection + owner Commands | §FTA21; AI owns no truth | rewrite AI into Spring (prohibited) | Wave 7/8/9 contracts | revert to the edge-context fan-out | **LOCKED** |
+| AI | harden in place (Node); no rewrite; projection + owner Commands | §FTA21; AI owns no truth | rewrite AI into Spring (prohibited) | Wave 7/8/9 contracts | revert to the edge-context fan-out (off by default) | **LOCKED (`DEV_READY(10)` PASS, CLOSED local only with fake providers, `WAVE10_CLOSURE.md`; `W10-OWN-1..5` & `W10-HUM-*` carved out; cutover deferred to `W10-EXT-CUTOVER`)** |
 | Go Realtime Game | greenfield, last, gated on `FinalizeGameSession` | §FTA24 / §FTA25; Go = active session only | rewrite general realtime into Go (prohibited) | Wave 11 `FinalizeGameSession` (`DONE_LOCAL` in `DEV_READY(11)`, `WAVE11_CLOSURE.md`, off by default) | disable the Go path for a cohort; Game Core dedup is the safety net | **LOCKED (Wave 11 prerequisite `DONE_LOCAL`; Go M26 unstarted until Wave 12)** |
 | Physical DB | shared cluster acceptable initially; logical ownership enforced (schema + role) | §D4.3; avoids premature infra work | physical DB-per-context immediately | M28 | — | **LOCKED** |
 | Cross-domain FK | convert `auth.users` cascade FKs to plain `user_id` + application-managed deletion | §D2.1 / §SEC4; enables the deletion workflow | keep cascade FKs | M40 deletion workflow live | schema migration reversible (expand/contract) | **LOCKED** |
@@ -2335,8 +2339,8 @@ grounded in a real planning request or a canonical §O value.
   learner client.
 - [ ] The Operational Read API and projections are derived, rebuildable, and
   never an OLTP authority.
-- [ ] AI has no foreign-domain DB access; AI mutations route through owner
-  Commands; retrieval is from published planes.
+- [ ] AI has no foreign-domain DB access on any path; AI mutations route through owner
+  Commands; retrieval is from published planes. *(Local `DEV_READY(10)` PASS, CLOSED behind flags in `WAVE10_CLOSURE.md` using fake providers and local services; Core fallback remains under `W10-OWN-3` until `W10-EXT-CUTOVER`.)*
 - [ ] No cross-domain DB access exists anywhere (connection audit + boundary
   tests green).
 - [ ] No shared universal internal secret; no plain `x-user-id` delegation;
