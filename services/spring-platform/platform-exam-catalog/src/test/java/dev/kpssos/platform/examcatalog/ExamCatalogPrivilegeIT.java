@@ -71,6 +71,42 @@ class ExamCatalogPrivilegeIT {
     }
   }
 
+  /** W9-K (V022, WAVE9 T2a): the scoring policy table is SELECT/INSERT for the runtime role, never UPDATE/DELETE. */
+  @Test
+  void theRuntimeRoleCanSelectAndInsertScoringPoliciesButNeverUpdateOrDelete() {
+    try (ExamCatalogProvisioning p = ExamCatalogProvisioning.migrated();
+        ContextBoundDataSource runtime = runtime(p)) {
+      JdbcClient app = runtime.jdbc();
+      String defId = UUID.randomUUID().toString();
+      String versionId = UUID.randomUUID().toString();
+      app.sql("INSERT INTO exam_catalog.exam_definition (id, code, name) VALUES (?::uuid, 'kpss-policy', 'KPSS')").param(defId).update();
+      app.sql("INSERT INTO exam_catalog.exam_version (id, exam_definition_id, published_at) VALUES (?::uuid, ?::uuid, now())")
+          .params(versionId, defId)
+          .update();
+
+      assertThatCode(
+              () ->
+                  app.sql(
+                          "INSERT INTO exam_catalog.exam_scoring_policy"
+                              + " (id, exam_version_id, rule_kind, wrong_answers_per_deduction, net_scale, policy_hash, provenance)"
+                              + " VALUES (?::uuid, ?::uuid, 'NET_WRONG_PENALTY', 4, 2, repeat('a', 64), 'test')")
+                      .params(UUID.randomUUID().toString(), versionId)
+                      .update())
+          .doesNotThrowAnyException();
+      assertThatCode(() -> app.sql("SELECT count(*) FROM exam_catalog.exam_scoring_policy").query().listOfRows())
+          .doesNotThrowAnyException();
+
+      for (String forbidden :
+          new String[] {
+            "UPDATE exam_catalog.exam_scoring_policy SET provenance = 'x'",
+            "DELETE FROM exam_catalog.exam_scoring_policy",
+            "TRUNCATE exam_catalog.exam_scoring_policy"
+          }) {
+        assertThatThrownBy(() -> app.sql(forbidden).update()).as("runtime role must be denied: %s", forbidden).hasStackTraceContaining("permission denied");
+      }
+    }
+  }
+
   @Test
   void theRuntimeRoleCannotRunDdlInItsOwnSchema() {
     try (ExamCatalogProvisioning p = ExamCatalogProvisioning.migrated();

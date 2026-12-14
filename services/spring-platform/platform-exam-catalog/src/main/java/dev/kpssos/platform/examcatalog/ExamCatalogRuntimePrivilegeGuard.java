@@ -36,7 +36,12 @@ public final class ExamCatalogRuntimePrivilegeGuard implements ApplicationRunner
           + "  AND COALESCE(has_table_privilege(to_regclass('exam_catalog.platform_outbox'), 'SELECT'), false)"
           + "  AND COALESCE(has_table_privilege(to_regclass('exam_catalog.platform_outbox'), 'INSERT'), false)"
           + "  AND COALESCE(has_table_privilege(to_regclass('exam_catalog.platform_outbox'), 'UPDATE'), false)"
-          + "  AND NOT COALESCE(has_table_privilege(to_regclass('exam_catalog.platform_outbox'), 'DELETE'), false)";
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('exam_catalog.platform_outbox'), 'DELETE'), false)"
+          // W9-K (V022): the insert-only scoring policy table — SELECT/INSERT, never UPDATE/DELETE.
+          + "  AND COALESCE(has_table_privilege(to_regclass('exam_catalog.exam_scoring_policy'), 'SELECT'), false)"
+          + "  AND COALESCE(has_table_privilege(to_regclass('exam_catalog.exam_scoring_policy'), 'INSERT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('exam_catalog.exam_scoring_policy'), 'UPDATE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('exam_catalog.exam_scoring_policy'), 'DELETE'), false)";
 
   private final ContextBoundDataSource dataSource;
   private final StructuredLogger log;
@@ -74,8 +79,9 @@ public final class ExamCatalogRuntimePrivilegeGuard implements ApplicationRunner
       throw new PlatformConfigurationException(
           "the Exam Catalog runtime role does not match its canonical least-privilege boundary"
               + " (expected: schema USAGE + SELECT/INSERT on the definition/version/section"
-              + " tables + SELECT/INSERT/UPDATE on the outbox table + NO UPDATE/DELETE on the"
-              + " immutable exam tables + NO DELETE on the outbox table). Provision the role"
+              + " tables and the scoring policy table + SELECT/INSERT/UPDATE on the outbox table + NO"
+              + " UPDATE/DELETE on the immutable exam and scoring policy tables + NO DELETE on the"
+              + " outbox table). Provision the role"
               + " BEFORE running the platform migrations, or run the migrations again after the"
               + " role exists, and restart.");
     }

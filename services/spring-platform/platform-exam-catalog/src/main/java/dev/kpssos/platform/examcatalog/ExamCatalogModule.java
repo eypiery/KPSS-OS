@@ -1,6 +1,11 @@
 package dev.kpssos.platform.examcatalog;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.kpssos.platform.examcatalog.scoring.BundledScoringPolicySource;
+import dev.kpssos.platform.examcatalog.scoring.ExamScoringPolicyQuery;
+import dev.kpssos.platform.examcatalog.scoring.ExamScoringPolicyRegistration;
+import dev.kpssos.platform.examcatalog.scoring.ExamScoringPolicyRepository;
+import dev.kpssos.platform.examcatalog.scoring.PostgresExamScoringPolicyRepository;
 import dev.kpssos.platform.foundation.FoundationProperties;
 import dev.kpssos.platform.foundation.logging.StructuredLogger;
 import dev.kpssos.platform.foundation.outbox.EventBackbone;
@@ -80,6 +85,32 @@ public class ExamCatalogModule {
   @Bean
   public ExamCatalogPublicationService examCatalogPublicationService(ExamCatalogRepository examCatalogRepository, KpssExamSource kpssExamSource) {
     return new ExamCatalogPublicationService(examCatalogRepository, kpssExamSource);
+  }
+
+  /** W9-K (D-W9-1): the insert-only scoring-policy store, over this context's own pool. */
+  @Bean
+  public ExamScoringPolicyRepository examScoringPolicyRepository(ContextBoundDataSource examCatalogDataSource) {
+    return new PostgresExamScoringPolicyRepository(examCatalogDataSource.dataSource());
+  }
+
+  /** W9-K: the public, read-only scoring-policy query (T12 seam). */
+  @Bean
+  public ExamScoringPolicyQuery examScoringPolicyQuery(
+      ExamScoringPolicyRepository examScoringPolicyRepository, ExamCatalogRepository examCatalogRepository) {
+    return new ExamScoringPolicyQuery(examScoringPolicyRepository, examCatalogRepository);
+  }
+
+  /** W9-K: the idempotent registration capability; it runs only through the off-by-default operator runner. */
+  @Bean
+  public ExamScoringPolicyRegistration examScoringPolicyRegistration(
+      ExamCatalogRepository examCatalogRepository, ExamScoringPolicyRepository examScoringPolicyRepository) {
+    return new ExamScoringPolicyRegistration(examCatalogRepository, examScoringPolicyRepository);
+  }
+
+  /** W9-K: the checked-in KPSS v1 scoring policy file (a classpath read; nothing is read at bean creation). */
+  @Bean
+  public BundledScoringPolicySource kpssScoringPolicySource(ObjectMapper objectMapper) {
+    return BundledScoringPolicySource.kpssV1(objectMapper);
   }
 
   @Bean

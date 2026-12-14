@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "decision": "WAVE9_EXECUTION_BRIEF D-W9-1 (owner approval W9-OWN-1): the KPSS v1 net rule moves into Exam Catalog as an immutable scoring policy, 1:1 with the KPSS v1 exam version.",
+    "source": "The legacy net formula `correct - wrong / 4.0` (blank counts 0), present in two copies: services/exams-api/src/domain/net-calculator.ts and src/domain/net.ts. The legacy subject net is NUMERIC(5,2), hence netScale 2.",
+    "identity": "examVersionId must equal ExamCatalogIdentity.examVersionId(examCode, examVersionMarker); the registration refuses this file otherwise."
+  },
+  "examCode": "kpss",
+  "examVersionMarker": "1.0",
+  "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+  "ruleKind": "NET_WRONG_PENALTY",
+  "wrongAnswersPerDeduction": 4,
+  "netScale": 2,
+  "provenance": "legacy:services/exams-api/src/domain/net-calculator.ts + src/domain/net.ts"
+}

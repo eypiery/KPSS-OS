@@ -30,7 +30,8 @@ class ExamCatalogSchemaIT {
           jdbc.sql("SELECT table_name FROM information_schema.tables WHERE table_schema = 'exam_catalog' ORDER BY table_name")
               .query(String.class)
               .list();
-      assertThat(tables).containsExactly("exam_definition", "exam_version", "exam_version_section", "platform_outbox");
+      // W9-K (V022, WAVE9 T2a): the insert-only scoring policy table joins the exact list.
+      assertThat(tables).containsExactly("exam_definition", "exam_scoring_policy", "exam_version", "exam_version_section", "platform_outbox");
 
       // Verified against the REAL committed migration set (MigrationInventory), never a
       // hardcoded count/list (MIGRATION-INVENTORY TEST POLICY, Wave 3 W3-C).
