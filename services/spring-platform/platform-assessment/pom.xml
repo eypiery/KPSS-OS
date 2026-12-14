@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kpssos.platform</groupId>
+    <artifactId>spring-platform-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>platform-assessment</artifactId>
+  <name>KPSS-OS Spring Platform — Assessment</name>
+  <description>
+    The Assessment bounded context (MIGRATION_ROADMAP §M22 / §M23, Wave 9 W9-A). A JAR module inside the modular
+    monolith — NOT a separate Spring Boot application, NOT a separate deployable. It owns, in its OWN logical schema
+    (`assessment`, Flyway V021): the pinned copies of published questions and their grading keys (materialized in-process
+    on publish, D-W9-2), the greenfield attempt engine's attempts and answers, the results of Spring attempts and of the
+    migrated historical denemeler (MIGRATION_BASELINE), the backfill checkpoints and its own transactional outbox —
+    behind context-bound, search-path-pinned, non-privileged DB roles (runtime `kpss_assessment_app`, key reader
+    `kpss_assessment_grader`, historical import `kpss_assessment_backfill`).
+
+    NON-AUTHORITATIVE in Wave 9: exams-api stays the legacy writer. Off by default. No HTTP route exists here; the
+    composition root wires stores, pinning, the attempt engine, the backfill and the off-by-default transport.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Explicit SQL only (JdbcClient + HikariCP). No JPA / Hibernate — auto-DDL is impossible
+         by construction. Transitive from platform-foundation, declared for clarity. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+    </dependency>
+
+    <!-- test -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-sdk-testing</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit-junit5</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

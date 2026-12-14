@@ -4,6 +4,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -20,8 +21,9 @@ import com.tngtech.archunit.lang.ArchRule;
  * ({@code dev.kpssos.platform.preparation}). Wave 5 W5-A added the Knowledge Engine
  * ({@code dev.kpssos.platform.knowledgeengine}). Wave 5 W5-K added the Question Bank
  * ({@code dev.kpssos.platform.questionbank}). Wave 7 W7-A added Learning ({@code dev.kpssos.platform.learning}). Wave 8
- * W8-A added the Planner ({@code dev.kpssos.platform.planner}). The "no business context" rule now bans every <b>other</b> context; a dedicated rule keeps each provisioned context inside
- * its own lane.
+ * W8-A added the Planner ({@code dev.kpssos.platform.planner}). Wave 9 W9-A added Assessment ({@code
+ * dev.kpssos.platform.assessment}). The "no business context" rule now bans every <b>other</b> context; a dedicated rule
+ * keeps each provisioned context inside its own lane.
  *
  * <p>Wave 5 W5-W wired the cross-context ports in the composition root. The {@code *_composition_*}
  * rules keep that bridge narrow: the Question Bank adapters reach the Knowledge Engine only through
@@ -149,9 +151,78 @@ class SpringFoundationBoundaryTest {
             return false;
           });
 
+  /** T12 (WAVE9_EXECUTION_BRIEF §2): the Question Bank types only {@code app.assessment.snapshot..} may name. */
+  private static final java.util.Set<String> ASSESSMENT_SNAPSHOT_QUESTION_BANK_SEAMS =
+      java.util.Set.of(
+          "dev.kpssos.platform.questionbank.derivation.QuestionArtifactDeriver",
+          "dev.kpssos.platform.questionbank.derivation.DerivedQuestionArtifacts",
+          "dev.kpssos.platform.questionbank.derivation.SecureGradingArtifact",
+          "dev.kpssos.platform.questionbank.delivery.AttemptServingQuestionSnapshot",
+          "dev.kpssos.platform.questionbank.delivery.DeliveryOption",
+          "dev.kpssos.platform.questionbank.delivery.LearnerQuestionArtifact",
+          "dev.kpssos.platform.questionbank.domain.QuestionSubject",
+          "dev.kpssos.platform.questionbank.domain.Difficulty",
+          "dev.kpssos.platform.questionbank.domain.RationaleReleasePolicy");
+
+  /** T12: the seams every {@code app.assessment..} class may name (other than the snapshot-only Question Bank types). */
+  private static final java.util.Set<String> ASSESSMENT_COMPOSITION_SEAMS =
+      java.util.Set.of(
+          "dev.kpssos.platform.examcatalog.scoring.ExamScoringPolicyQuery",
+          "dev.kpssos.platform.examcatalog.scoring.ExamScoringPolicy",
+          "dev.kpssos.platform.preparation.MigratedBaselinePreparationQuery",
+          "dev.kpssos.platform.preparation.BaselineTarget",
+          "dev.kpssos.platform.account.MaterializationEligibilityQuery",
+          "dev.kpssos.platform.curriculum.CurriculumRegistryRepository",
+          "dev.kpssos.platform.curriculum.CurriculumVersion",
+          "dev.kpssos.platform.curriculum.CurriculumSubject",
+          "dev.kpssos.platform.curriculum.CurriculumTopic");
+
+  /** {@code clazz} is one of {@code fqcns} or a nested ({@code $}) class of one of them (T12). */
+  private static boolean listedOrNested(JavaClass clazz, java.util.Set<String> fqcns) {
+    String name = clazz.getName();
+    return fqcns.contains(name) || fqcns.stream().anyMatch(listed -> name.startsWith(listed + "$"));
+  }
+
+  /**
+   * The exact W9-A seam rule (WAVE9_EXECUTION_BRIEF §2 T12) of {@link
+   * #assessment_composition_reaches_other_contexts_only_through_their_seams}, over (origin, target) because one clause
+   * depends on WHERE the dependency starts. A dependency of an {@code app.assessment..} class is forbidden iff its target
+   * is: (1) in {@code questionbank..}, unless the origin is in {@code app.assessment.snapshot..} and the target is a
+   * listed Question Bank type (or nested in one); (2) in {@code examcatalog..}, {@code preparation..}, {@code account..}
+   * or {@code curriculum..} and not a listed seam (or nested in one); (3) in {@code knowledgeengine..}, {@code
+   * learning..}, {@code planner..} or any other business context; (4) in {@code app..} outside {@code app.assessment..}.
+   * The foundation, the Assessment module, the generated contracts and libraries are always allowed. Package-private so
+   * the bite test can evaluate it.
+   */
+  static boolean assessmentCompositionForbids(JavaClass origin, JavaClass target) {
+    if (inPackage(target, "dev.kpssos.platform.questionbank")) {
+      return !(inPackage(origin, "dev.kpssos.platform.app.assessment.snapshot")
+          && listedOrNested(target, ASSESSMENT_SNAPSHOT_QUESTION_BANK_SEAMS));
+    }
+    if (inPackage(target, "dev.kpssos.platform.examcatalog")
+        || inPackage(target, "dev.kpssos.platform.preparation")
+        || inPackage(target, "dev.kpssos.platform.account")
+        || inPackage(target, "dev.kpssos.platform.curriculum")) {
+      return !listedOrNested(target, ASSESSMENT_COMPOSITION_SEAMS);
+    }
+    if (inPackage(target, "dev.kpssos.platform.app")) {
+      return !inPackage(target, "dev.kpssos.platform.app.assessment");
+    }
+    if (inPackage(target, "dev.kpssos.platform.foundation") || inPackage(target, "dev.kpssos.platform.assessment")) {
+      return false;
+    }
+    // knowledgeengine, learning, planner and any other business context
+    return target.getPackageName().startsWith("dev.kpssos.platform.");
+  }
+
+  static final DescribedPredicate<Dependency> ASSESSMENT_COMPOSITION_FORBIDDEN_DEPENDENCY =
+      DescribedPredicate.describe(
+          "a dependency outside the seams the Assessment composition may use (T12)",
+          dependency -> assessmentCompositionForbids(dependency.getOriginClass(), dependency.getTargetClass()));
+
   /**
    * Only the foundation + Account Lifecycle + Curriculum Registry + Exam Catalog + Preparation +
-   * Knowledge Engine + Question Bank + Learning + Planner exist.
+   * Knowledge Engine + Question Bank + Learning + Planner + Assessment exist.
    */
   @ArchTest
   static final ArchRule no_business_context_package =
@@ -159,13 +230,12 @@ class SpringFoundationBoundaryTest {
           .should()
           .resideInAnyPackage(
               "..platform.catalog..",
-              "..platform.knowledge..",
-              "..platform.assessment..")
+              "..platform.knowledge..")
           .because(
               "only Account Lifecycle (Wave 2 W2-B), Curriculum Registry (Wave 3 W3-B), Exam"
                   + " Catalog (Wave 3 W3-C), Preparation (Wave 3 W3-D), the Knowledge Engine (Wave 5"
-                  + " W5-A), the Question Bank (Wave 5 W5-K), Learning (Wave 7 W7-A) and the Planner (Wave 8 W8-A)"
-                  + " are provisioned; every later context starts at its own slice");
+                  + " W5-A), the Question Bank (Wave 5 W5-K), Learning (Wave 7 W7-A), the Planner (Wave 8 W8-A)"
+                  + " and Assessment (Wave 9 W9-A) are provisioned; every later context starts at its own slice");
 
   /**
    * Account Lifecycle ({@code ..platform.account..}) may depend on the foundation, the
@@ -485,6 +555,52 @@ class SpringFoundationBoundaryTest {
           .allowEmptyShould(true)
           .because("W8-A: the Planner shadow consumer is not wired in Wave 8 (tests assemble it, T12)");
 
+  /**
+   * Assessment ({@code ..platform.assessment..}, Wave 9 W9-A) may depend on the foundation, the generated neutral
+   * contracts, its own package and libraries — never the app, never a sibling business context (§M28). In particular it
+   * never reaches the Question Bank: attempt-time code reads only the Assessment-owned pinned copies (T5). Every
+   * cross-context input reaches it through its own ports, implemented in the composition root (WAVE9_EXECUTION_BRIEF §2
+   * T1 / T12).
+   */
+  @ArchTest
+  static final ArchRule assessment_stays_in_its_lane =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.assessment..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "..platform.app..",
+              "..platform.account..",
+              "..platform.curriculum..",
+              "..platform.examcatalog..",
+              "..platform.preparation..",
+              "..platform.knowledgeengine..",
+              "..platform.questionbank..",
+              "..platform.catalog..",
+              "..platform.knowledge..",
+              "..platform.learning..",
+              "..platform.planner..")
+          .because(
+              "a bounded context depends only on the foundation + published contracts + itself (§M28);"
+                  + " it never reaches into the app or a sibling context");
+
+  /**
+   * W9-A (WAVE9_EXECUTION_BRIEF §2 T12): the Assessment composition ({@code ..platform.app.assessment..}) reaches other
+   * contexts ONLY through their seams — the exact rule {@link #assessmentCompositionForbids}; the Question Bank secure
+   * plane only from {@code app.assessment.snapshot..}. Bound at the R2 gate on the combined tree (A, K, S, E, H). Its
+   * bite case is the plain-JUnit {@code AssessmentCompositionSeamBiteTest}.
+   */
+  @ArchTest
+  static final ArchRule assessment_composition_reaches_other_contexts_only_through_their_seams =
+      classes()
+          .that()
+          .resideInAPackage("..platform.app.assessment..")
+          .should(com.tngtech.archunit.lang.conditions.ArchConditions.onlyHaveDependenciesWhere(
+              DescribedPredicate.not(ASSESSMENT_COMPOSITION_FORBIDDEN_DEPENDENCY)))
+          .allowEmptyShould(true)
+          .because("W9-A: the Assessment composition builds its cross-context graph only through the seams of the contexts (T12)");
+
   /** W7-A (T12): the curriculum learning-map seam ({@code curriculum.learningmap}) stays curriculum-local. */
   @ArchTest
   static final ArchRule learning_map_seam_stays_curriculum_local =
@@ -712,6 +828,18 @@ class SpringFoundationBoundaryTest {
           .beAnnotatedWith(org.springframework.stereotype.Controller.class)
           .because("W8-A has no HTTP route for the Planner");
 
+  /** W9-A: the Assessment module exposes NO HTTP route; the W9-P transport lives in {@code app.assessment.transport}. */
+  @ArchTest
+  static final ArchRule assessment_has_no_http_controller =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.assessment..")
+          .should()
+          .beAnnotatedWith(org.springframework.web.bind.annotation.RestController.class)
+          .orShould()
+          .beAnnotatedWith(org.springframework.stereotype.Controller.class)
+          .because("W9-A has no HTTP route inside the Assessment module");
+
   /** The ONLY cross-package dev.kpssos dependency is the generated neutral contracts (M9.1). */
   @ArchTest
   static final ArchRule only_neutral_contracts_are_consumed_from_outside =
@@ -754,7 +882,8 @@ class SpringFoundationBoundaryTest {
               "..platform.knowledgeengine..",
               "..platform.questionbank..",
               "..platform.learning..",
-              "..platform.planner..")
+              "..platform.planner..",
+              "..platform.assessment..")
           .because("technical primitives never depend on a business context (§M9.6)");
 
   /** No cross-context / any-schema data-access shortcut helper. */

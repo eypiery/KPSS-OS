@@ -268,3 +268,49 @@ kpss:
         credential: ${KPSS_PLATFORM_PLANNER_BASELINE_CREDENTIAL:}
       shadow:
         max-hold-passes: 20
+    # Assessment bounded context (Wave 9 W9-A, §M22 / §M23 / §M28) — dev.kpssos.platform.assessment.AssessmentModule is
+    # @ConditionalOnProperty(kpss.platform.assessment.datasource.jdbc-url) and OFF by default. That key is deliberately
+    # NOT declared below (same discipline as every context above: an empty-string yaml default would wrongly activate the
+    # module). The context is wired ONLY when KPSS_PLATFORM_ASSESSMENT_DATASOURCE_JDBC_URL is set, alongside:
+    #   KPSS_PLATFORM_ASSESSMENT_DATASOURCE_USERNAME / _PASSWORD — the context's OWN non-privileged runtime role
+    #       kpss_assessment_app (V021 matrix: SELECT+INSERT on the pinned / attempt / result / incident / outbox tables,
+    #       INSERT only on grading_key (no readable column), SELECT+INSERT+UPDATE on pin_cursor, column UPDATE only on
+    #       attempt (status, submitted_at), attempt_answer (selected_option_id, answered_at) and the outbox delivery
+    #       columns; no DELETE; no privilege outside assessment, question_bank included). NOT the grader or backfill
+    #       role, NOT the foundation runtime DataSource, NOT a schema owner.
+    #   KPSS_PLATFORM_ASSESSMENT_DATASOURCE_SCHEMA                — default and only legal value "assessment"
+    #   KPSS_PLATFORM_ASSESSMENT_DATASOURCE_MAX_POOL_SIZE         — default 4
+    #   KPSS_PLATFORM_ASSESSMENT_DATASOURCE_CONNECT_TIMEOUT_SECONDS / _SOCKET_TIMEOUT_SECONDS — default 10 / 30
+    # Two optional pools, each wired only when its OWN jdbc-url is also set (likewise never declared below), each checked
+    # against its exact boundary at startup:
+    #   KPSS_PLATFORM_ASSESSMENT_GRADING_DATASOURCE_JDBC_URL / _USERNAME / _PASSWORD — role kpss_assessment_grader (V021:
+    #       SELECT on grading_key and nothing else), the submit-time key reader.
+    #   KPSS_PLATFORM_ASSESSMENT_BACKFILL_DATASOURCE_JDBC_URL / _USERNAME / _PASSWORD — role kpss_assessment_backfill
+    #       (V021: SELECT+INSERT+UPDATE+DELETE on the result and backfill state tables only), the historical set-replace.
+    # Readiness key: assessment. NON-AUTHORITATIVE: exams-api stays the legacy writer; the completed-event relay is off.
+    # The keys declared below are inert while the context is not wired, and all off / empty by default:
+    #   pinning.enabled — the question pinning consumer (W9-S). Its dedicated READ-ONLY backbone pool is NOT declared here
+    #       (same reason as above): KPSS_PLATFORM_ASSESSMENT_PINNING_BACKBONE_READER_DATASOURCE_JDBC_URL / _USERNAME /
+    #       _PASSWORD (a role with SELECT on platform_event_backbone only, provisioned by the operator; never the runtime
+    #       pool or an assessment pool). enabled=true without that jdbc-url refuses to start.
+    #   backfill.enabled / run-key — the OPERATOR historical backfill (W9-H): needs the backfill pool above.
+    #   baseline-client.* — assessment.get-historical-results-baseline v1 (GET
+    #       /v1/internal/exams/historical-results-baseline): the exams-api base URL, page size 1..20, caller id
+    #       platform-assessment and the Stage-1 credential, which is ENVIRONMENT ONLY (never committed); a client built
+    #       with it empty refuses to start.
+    #   attempt-routes.enabled / results-route.enabled — the W9-P transport (BFF caller core + the delegated user JWT).
+    assessment:
+      pinning:
+        enabled: ${KPSS_PLATFORM_ASSESSMENT_PINNING_ENABLED:false}
+      backfill:
+        enabled: ${KPSS_PLATFORM_ASSESSMENT_BACKFILL_ENABLED:false}
+        run-key: ${KPSS_PLATFORM_ASSESSMENT_BACKFILL_RUN_KEY:}
+      baseline-client:
+        base-url: ${KPSS_PLATFORM_ASSESSMENT_BASELINE_BASE_URL:}
+        page-size: 20
+        caller-id: platform-assessment
+        credential: ${KPSS_PLATFORM_ASSESSMENT_BASELINE_CREDENTIAL:}
+      attempt-routes:
+        enabled: ${KPSS_PLATFORM_ASSESSMENT_ATTEMPT_ROUTES_ENABLED:false}
+      results-route:
+        enabled: ${KPSS_PLATFORM_ASSESSMENT_RESULTS_ROUTE_ENABLED:false}

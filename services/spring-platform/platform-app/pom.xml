@@ -81,6 +81,13 @@
       <artifactId>platform-planner</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- The Assessment bounded context (Wave 9 W9-A) — a sibling JAR module in the SAME modular monolith —
+         @Import-ed by PlatformApplication, its beans gated on config (off by default). -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-assessment</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <!-- test -->
     <dependency>

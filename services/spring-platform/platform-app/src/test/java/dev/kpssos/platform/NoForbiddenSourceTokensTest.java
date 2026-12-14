@@ -39,6 +39,9 @@ import org.junit.jupiter.api.io.TempDir;
  *
  * <p>Wave 8 W8-A (WAVE8_EXECUTION_BRIEF §4 W8-A): {@code platform-planner/src/main} joins the scan with no exemption —
  * every token, the two Learning aggregate-name tokens included, stays forbidden there.
+ *
+ * <p>Wave 9 W9-A (WAVE9_EXECUTION_BRIEF §4 W9-A): {@code platform-assessment/src/main} joins the scan with no exemption
+ * either.
  */
 class NoForbiddenSourceTokensTest {
 
@@ -81,6 +84,7 @@ class NoForbiddenSourceTokensTest {
           "platform-question-bank",
           "platform-learning",
           "platform-planner",
+          "platform-assessment",
           "platform-app");
 
   /** True iff {@code token} is allowed in {@code file} (only the Learning aggregate tokens, only under their roots). */
@@ -143,6 +147,25 @@ class NoForbiddenSourceTokensTest {
     assertThat(roots.stream().anyMatch(r -> Files.isDirectory(r) && r.normalize().toString().replace('\\', '/').endsWith("platform-planner/src/main")))
         .as("platform-planner/src/main is scanned")
         .isTrue();
+    // W9-A: the Assessment module is part of the scan too
+    assertThat(roots.stream().anyMatch(r -> Files.isDirectory(r) && r.normalize().toString().replace('\\', '/').endsWith("platform-assessment/src/main")))
+        .as("platform-assessment/src/main is scanned")
+        .isTrue();
+  }
+
+  /** W9-A bite case: the Assessment root is scanned without any exemption. */
+  @Test
+  void theAssessmentRootHasNoExemption(@TempDir Path tmp) throws IOException {
+    write(tmp, "platform-assessment/src/main/java/dev/kpssos/platform/assessment/Bad.java", "class Bad { GlobalLearnerKnowledge k; }");
+    write(tmp, "platform-assessment/src/main/resources/db/x.sql", "-- createAdminClient");
+    write(tmp, "platform-assessment/src/main/java/dev/kpssos/platform/assessment/Good.java", "class Good { }");
+    ScanResult result = scan(List.of(tmp.resolve("platform-assessment/src/main")));
+    assertThat(result.scanned()).isEqualTo(3);
+    assertThat(result.hits())
+        .hasSize(2)
+        .anySatisfy(h -> assertThat(h).contains("Bad.java").endsWith(":: GlobalLearnerKnowledge"))
+        .anySatisfy(h -> assertThat(h).contains("x.sql").endsWith(":: createAdminClient"));
+    assertThat(SCANNED_MODULES).contains("platform-assessment");
   }
 
   /** W8-A bite case: the Planner root is scanned without any exemption (a Learning aggregate token fails there). */

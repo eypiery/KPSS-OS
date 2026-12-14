@@ -1,6 +1,7 @@
 package dev.kpssos.platform.app;
 
 import dev.kpssos.platform.account.AccountLifecycleModule;
+import dev.kpssos.platform.assessment.AssessmentModule;
 import dev.kpssos.platform.curriculum.CurriculumRegistryModule;
 import dev.kpssos.platform.examcatalog.ExamCatalogModule;
 import dev.kpssos.platform.foundation.FoundationModule;
@@ -21,7 +22,8 @@ import org.springframework.context.annotation.Import;
  * {@link ExamCatalogModule} (Wave 3 W3-C), {@link PreparationModule} (Wave 3 W3-D),
  * {@link KnowledgeEngineModule} (Wave 5 W5-A, non-authoritative, off by default),
  * {@link QuestionBankModule} (Wave 5 W5-K, off by default), {@link LearningModule} (Wave 7 W7-A,
- * non-authoritative, off by default) and {@link PlannerModule} (Wave 8 W8-A, non-authoritative, off by default) — sibling
+ * non-authoritative, off by default), {@link PlannerModule} (Wave 8 W8-A, non-authoritative, off by default) and
+ * {@link AssessmentModule} (Wave 9 W9-A, non-authoritative, off by default) — sibling
  * JAR modules in the SAME monolith, each with its own {@code @Configuration}, its own logical
  * schema, its own non-privileged DB role and its own datastore boundary. Each context's beans are gated on its own {@code
  * kpss.platform.<context>.datasource.jdbc-url}; absent = that context is not wired. No
@@ -47,7 +49,8 @@ import org.springframework.context.annotation.Import;
   KnowledgeEngineModule.class,
   QuestionBankModule.class,
   LearningModule.class,
-  PlannerModule.class
+  PlannerModule.class,
+  AssessmentModule.class
 })
 public class PlatformApplication {
 

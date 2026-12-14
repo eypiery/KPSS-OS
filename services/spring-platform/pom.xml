@@ -42,6 +42,7 @@
     <module>platform-question-bank</module>
     <module>platform-learning</module>
     <module>platform-planner</module>
+    <module>platform-assessment</module>
     <module>platform-app</module>
   </modules>
 
