@@ -595,6 +595,7 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
       "scripts/ke/run-authoring-relay.ts",
       "services/content-api/src/materializer/config.ts",
       "services/progress-api/src/events/platform-relay-config.ts",
+      "services/planner-api/src/events/platform-relay-config.ts",
       "services/game-api/src/events/platform-relay-config.ts",
       "services/social-api/src/events/platform-relay-config.ts",
       "services/notifications-api/src/backbone/consumer-config.ts",

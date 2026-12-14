@@ -522,6 +522,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         "scripts/ke/run-authoring-relay.ts",
         configPath,
         "services/progress-api/src/events/platform-relay-config.ts",
+        "services/planner-api/src/events/platform-relay-config.ts",
         ...W11R_BACKBONE_CONFIG_FILES,
       ]);
 

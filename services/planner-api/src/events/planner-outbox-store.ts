@@ -10,6 +10,7 @@
 import type postgres from "postgres";
 import { sanitizeOutboxError } from "./sanitize-error.js";
 import { runCancellableSourceQuery } from "./source-query.js";
+import { PLATFORM_RELAY_EVENT_TYPES } from "./platform-outbox-relay.js";
 
 /** A `postgres.Sql` client or an in-flight transaction handle — both are callable. */
 export type SqlExecutor = postgres.Sql | postgres.TransactionSql;
@@ -190,12 +191,20 @@ export async function pruneProcessedOutbox(
     throw new Error("pruneProcessedOutbox: an explicit positive `limit` is required");
   }
   const bounded = Math.min(Math.trunc(limit), MAX_PRUNE_LIMIT);
+  // W8-T (T5) — a row of the two platform-relayed Planner fact types is pruned only once the platform relay delivered
+  // it (anti-join on `domain_outbox_platform_delivery`); unconditional, so it errs towards retention while that relay is
+  // disabled. Every other event type prunes exactly as before.
+  const [p0, p1] = PLATFORM_RELAY_EVENT_TYPES;
   const deleted = await sql<{ event_id: string }[]>`
     DELETE FROM domain_outbox
     WHERE event_id IN (
-      SELECT event_id FROM domain_outbox
-      WHERE processed_at IS NOT NULL AND processed_at < ${before.toISOString()}::timestamptz
-      ORDER BY processed_at
+      SELECT o.event_id FROM domain_outbox o
+      WHERE o.processed_at IS NOT NULL AND o.processed_at < ${before.toISOString()}::timestamptz
+        AND (
+          o.event_type NOT IN (${p0}, ${p1})
+          OR EXISTS (SELECT 1 FROM domain_outbox_platform_delivery d WHERE d.event_id = o.event_id)
+        )
+      ORDER BY o.processed_at
       LIMIT ${bounded}
     )
     RETURNING event_id
