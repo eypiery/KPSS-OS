@@ -79,9 +79,9 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     label: "Exam Catalog",
     targetRuntime: "spring",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "Core curriculum rows and exams-api scoring/result logic",
+    currentAuthority: "Core curriculum rows and exams-api scoring/result logic (no live Wave 9 traffic)",
     notes:
-      "Wave 3 Spring Exam Catalog publishes an immutable KPSS ExamVersion v1 LOCAL / DEV only (non-authoritative); scoring authority stays in exams-api and DEV_READY(3) is PASS, CLOSED (WAVE3_CLOSURE.md) as a local qualification only, with the topic->concept mapping carved out (W3-OWN-1).",
+      "Wave 3 Spring Exam Catalog publishes an immutable KPSS ExamVersion v1 LOCAL / DEV only (non-authoritative); scoring authority stays in exams-api and DEV_READY(3) is PASS, CLOSED (WAVE3_CLOSURE.md) as a local qualification only, with the topic->concept mapping carved out (W3-OWN-1). Wave 9 adds V022__exam_catalog_scoring_policy.sql and ExamScoringPolicy (off by default, local only, non-authoritative; no stage is EXTERNAL_CERTIFIED) in WAVE9_CLOSURE.md.",
   },
   "curriculum-registry": {
     label: "Curriculum Registry",
@@ -132,10 +132,11 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     label: "Assessment",
     targetRuntime: "spring",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "exams-api practice-exam results",
+    currentAuthority: "exams-api (practice-exam results and trend inputs; no live attempt engine in production)",
     currentExtractionStatus: "SEALED",
     domainDefinitionKey: "exams",
-    notes: "Current Exams service stores deneme results; target Assessment attempt engine is not authoritative.",
+    notes:
+      "Wave 9 Spring Assessment (schema assessment, V021: pinned_question, grading_key, attempt engine with deterministic server-side grading, MIGRATION_BASELINE backfill, shadow TrendInputProjection, assessment.attempt.completed v1 outbox, parity CLI and local pre-authority W9-N fence/census; plus Exam Catalog V022 ExamScoringPolicy and off-by-default exams-api historical-results-baseline route) is built LOCAL / DEV only and is non-authoritative (every Spring Assessment/pinning/backfill/route bean is off by default, no production deployment, exams-api stays LEGACY_AUTHORITY). DEV_READY(9) is PASS, CLOSED (WAVE9_CLOSURE.md) as a local qualification only (no stage is EXTERNAL_CERTIFIED), with learning fold, review projection, blueprint/timer, multi-Preparation attempts and trend tie-break carved out under W9-OWN-1 and historical topic->concept mapping carved out under W3-OWN-2.",
   },
   "content-delivery": {
     label: "Content Delivery",

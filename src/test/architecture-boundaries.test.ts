@@ -204,18 +204,18 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       expect(migrationGovernance["realtime-game"].migrationState).toBe("LEGACY_AUTHORITY");
     });
 
-    it("keeps the Wave 2 / 3 / 5 / 6 / 7 / 8 / 11 governance notes truthful: local Spring and Node work exists, authority has not moved", () => {
+    it("keeps the Wave 2 / 3 / 5 / 6 / 7 / 8 / 9 / 11 governance notes truthful: local Spring and Node work exists, authority has not moved", () => {
       // W2-N2 / W3: the notes once said the Spring pilot "has not begun" / "has not been bootstrapped". Local,
       // non-authoritative Spring modules now exist, so those claims are stale — but nothing about them moved authority or
       // certified anything externally. The DEV_READY status a note states must be the one its wave's closure record states
-      // (WAVE2_CLOSURE.md / WAVE3_CLOSURE.md / WAVE5_CLOSURE.md / WAVE6_CLOSURE.md / WAVE7_CLOSURE.md / WAVE8_CLOSURE.md / WAVE11_CLOSURE.md), so the two cannot drift apart. A
+      // (WAVE2_CLOSURE.md / WAVE3_CLOSURE.md / WAVE5_CLOSURE.md / WAVE6_CLOSURE.md / WAVE7_CLOSURE.md / WAVE8_CLOSURE.md / WAVE9_CLOSURE.md / WAVE11_CLOSURE.md), so the two cannot drift apart. A
       // record may say PASS only when its exit table holds no NOT MET row, and a note may never claim a closure the record
       // does not state. A record may say CLOSED only on top of PASS and only when its closure-approval decision is
       // recorded as decided; a carve-out named in the record's status line must be named by every note of that wave.
       // W6-O generalised this block once (Wave 6 brief C17 / C23); W7-O extends it to Wave 7 / learning; W8-O extends it to
-      // Wave 8 / planner; W11-O extends it to Wave 11. Its title must keep matching the W6-G / W7-G / W8-G locator
+      // Wave 8 / planner; W9-O extends it to Wave 9 / assessment; W11-O extends it to Wave 11. Its title must keep matching the W6-G / W7-G / W8-G locator
       // `^keeps the Wave .* governance notes truthful`.
-      type GovernedWave = 2 | 3 | 5 | 6 | 7 | 8 | 11;
+      type GovernedWave = 2 | 3 | 5 | 6 | 7 | 8 | 9 | 11;
       const closureApproval: Record<GovernedWave, string> = {
         2: "W2-OWN-4",
         3: "W3-OWN-5",
@@ -223,6 +223,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         6: "W6-OWN-1",
         7: "W7-OWN-1",
         8: "W8-OWN-3",
+        9: "W9-OWN-CLOSURE",
         11: "W11-OWN-12",
       };
       const closure = (wave: GovernedWave): { status: string; closed: boolean; record: string } => {
@@ -237,7 +238,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         record.split(/\r?\n/).filter((line) => line.startsWith("| ") && /^\s*\**\s*(NOT MET|PENDING_REVIEW)\b/.test(line.split("|")[2] ?? ""));
       // A draft record marks every value only an evidence run can give as <<EV:...>>; a PASS record must have filled all of them.
       const evidencePlaceholderLines = (record: string): string[] => record.split(/\r?\n/).filter((line) => line.includes("<<EV:"));
-      const governedWaves: readonly GovernedWave[] = [2, 3, 5, 6, 7, 8, 11];
+      const governedWaves: readonly GovernedWave[] = [2, 3, 5, 6, 7, 8, 9, 11];
       for (const wave of governedWaves) {
         const { status, record } = closure(wave);
         if (status === "PASS") {
@@ -259,6 +260,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         ["content-delivery", 6],
         ["learning", 7],
         ["planner", 8],
+        ["assessment", 9],
         ["content-delivery", 11],
         ["social", 11],
         ["notifications", 11],

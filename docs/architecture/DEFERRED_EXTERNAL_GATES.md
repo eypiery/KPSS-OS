@@ -1363,6 +1363,164 @@ close without it.
 
 ---
 
+## 4G. Current Wave-9 deferred external gates
+
+> Added by `W9-O` (`WAVE9_CLOSURE.md`, `DEV_READY(9) — PASS, CLOSED`, local qualification only, `2026-12-15`, `evidenceCommit: 0f2cae553a4a400383ccf3e7c84f78d21d9a11a9`). All eight `W9-EXT-*` gates stay `EXTERNAL` (`DEFERRED` or `BLOCKED`), `exams-api` stays `LEGACY_AUTHORITY`, no cron job has been re-pointed, and `assessment.targetProvisioned` stays `false`.
+
+### 4G.1 `W9-EXT-HOSTED-CI`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W9-EXT-HOSTED-CI` |
+| `wave` | Wave 9 — Assessment (`DEV_READY(9)`, §M22) |
+| `requirement` | Run Wave 9 Spring, vitest, `W9-X` E2E, and live-PG17 lanes in hosted GitHub Actions CI. |
+| `localStatus` | `PASS` — verified locally in `EV9` (`19/19` commands exit `0`, 2777 Spring tests, 292 vitest tests). |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Hosted GitHub Actions billing enabled + PostgreSQL 17 service container. |
+| `requiredSecretNames` | None (hermetic synthetic test credentials inside ephemeral CI jobs) |
+| `requiredEvidence` | Passing hosted CI workflow run log covering `collect-evidence.ts` and `assessment-readiness-gate.ts`. |
+| `estimatedExecutionSteps` | Restore CI billing -> trigger Wave 9 verification workflow -> archive CI evidence index. |
+| `dependencyGateIds` | None |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4G.2 `W9-EXT-PROD-HISTORICAL-BACKFILL`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W9-EXT-PROD-HISTORICAL-BACKFILL` |
+| `wave` | Wave 9 — Assessment (§M22 / §M32 / §M33) |
+| `requirement` | Execute read-only production historical denemeler backfill, per-record `sha256(JCS)` hash reconciliation (`AssessmentParityCli`), and deletion-status census against governance-approved production data. |
+| `localStatus` | `PASS` — local seeded `W9-H` backfill, `W9-N` census, and `W9-R` parity CLI (`CLEAN`) proven. |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Provisioned Spring Assessment DB + governance-approved read-only `exams-api` baseline endpoint + Account Lifecycle & Preparation baselines. |
+| `requiredSecretNames` | `KPSS_PLATFORM_ASSESSMENT_BACKFILL_DATABASE_URL`, `KPSS_EXAMS_BASELINE_CALLER_CREDENTIAL` |
+| `requiredEvidence` | Redacted parity report (`CLEAN`) + checkpoint/watermark audit log with zero unmapped anomalies. |
+| `estimatedExecutionSteps` | Obtain governance sign-off -> enable `backfill` against production baseline -> run `run-parity.ts` -> review redacted report. |
+| `dependencyGateIds` | `W9-EXT-SERVICE-IDENTITY`, `W9-EXT-PROVIDER-BACKUP-RESTORE` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4G.3 `W9-EXT-SERVICE-IDENTITY`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W9-EXT-SERVICE-IDENTITY` |
+| `wave` | Wave 9 — Assessment (§M30 / T9) |
+| `requirement` | Provision deployed Stage-1 workload identity registering `platform-assessment` on `exams-api` (`EXAMS_SERVICE_AUTH_CALLERS_JSON`) and BFF `core` on Spring Assessment routes (`KPSS_PLATFORM_SERVICE_AUTH_CALLERS_JSON`). |
+| `localStatus` | `PASS` — Stage-1 caller ceiling verified locally in `W9-B`, `W9-P`, and `W9-X`. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Secret manager / deployment environment config for `exams-api`, `core`, and `platform-app`. |
+| `requiredSecretNames` | `EXAMS_SERVICE_AUTH_CALLERS_JSON`, `KPSS_PLATFORM_SERVICE_AUTH_CALLERS_JSON`, `KPSS_PLATFORM_ASSESSMENT_DATABASE_URL`, `KPSS_PLATFORM_ASSESSMENT_GRADING_DATABASE_URL` |
+| `requiredEvidence` | Live smoke test showing non-allowed callers rejected `403` and registered `core` + `platform-assessment` pairs accepted. |
+| `estimatedExecutionSteps` | Mint pair credentials -> store in secret manager -> deploy config -> verify `403`/`401` ceiling. |
+| `dependencyGateIds` | None |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4G.4 `W9-EXT-DEPLOYED-PIPELINE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W9-EXT-DEPLOYED-PIPELINE` |
+| `wave` | Wave 9 — Assessment (T5 / T6 / `D-W9-3`) |
+| `requirement` | Deploy QB outbox relay -> `AssessmentPinningLifecycle` consumer (with dedicated `backbone-reader` DB role) -> `assessment.attempt.completed` v1 outbox relay, with lag and incident telemetry. |
+| `localStatus` | `PASS` — local 487-question pinning, `n = 120` outbox insert, and QB outage isolation verified. |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Staging PostgreSQL 17 cluster, backbone DB, deployed `platform-app` worker & telemetry collector. |
+| `requiredSecretNames` | `KPSS_PLATFORM_ASSESSMENT_PINNING_BACKBONE_READER_DATABASE_URL` |
+| `requiredEvidence` | Staging lag & `pin_incident = 0` telemetry snapshot with QB schema isolation check. |
+| `estimatedExecutionSteps` | Provision `backbone-reader` role -> enable pinning lifecycle in staging -> soak-test relay lag & incident counters. |
+| `dependencyGateIds` | `W9-EXT-SERVICE-IDENTITY` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4G.5 `W9-EXT-CUTOVER`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W9-EXT-CUTOVER` |
+| `wave` | Wave 9 — Assessment (production cutover deferred under `W9-EXT-CUTOVER`, §M22.4 / §M34 / §M35 / §M36) |
+| `requirement` | Transfer `TARGET_AUTHORITY(assessment)` (forbidden under `DEV_READY`), execute production `exams-api` writer fence with independent verification (§M35), route BFF attempt/result traffic to Spring, demote `exams-api` to historical read-only adapter, re-point trend cron away from `src/application/cron.ts` to Spring `TrendInputProjection` worker, resolve open owner items & `D-W9-13` thresholds, and execute a §M36 rollback drill. |
+| `localStatus` | `BLOCKED` — never `TARGET_AUTHORITY` under `DEV_READY` (§M8.1). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Live Spring Assessment + fenced `exams-api` + Staging/Prod observability + owner sign-offs (`W9-OWN-1`, `W3-OWN-2`). |
+| `requiredSecretNames` | `KPSS_PLATFORM_ASSESSMENT_DATABASE_URL`, `KPSS_PLATFORM_ASSESSMENT_GRADING_DATABASE_URL`, `KPSS_PLATFORM_SERVICE_AUTH_CALLERS_JSON` |
+| `requiredEvidence` | Signed cutover checklist, independent fence verification, clean final parity report, and rollback drill log. |
+| `estimatedExecutionSteps` | Complete `W9-EXT-PROD-HISTORICAL-BACKFILL` & `W9-EXT-DEPLOYED-PIPELINE` -> freeze/fence `exams-api` -> switch BFF + trend worker -> verify §M36 fallback. |
+| `dependencyGateIds` | `W9-EXT-HOSTED-CI`, `W9-EXT-PROD-HISTORICAL-BACKFILL`, `W9-EXT-SERVICE-IDENTITY`, `W9-EXT-DEPLOYED-PIPELINE`, `W9-EXT-PROVIDER-BACKUP-RESTORE` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4G.6 `W9-EXT-CRITICAL-JOURNEY`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W9-EXT-CRITICAL-JOURNEY` |
+| `wave` | Wave 9 — Assessment (§M38 / `C12`) |
+| `requirement` | Execute the §M38 `start -> submit -> grading` browser critical journey in hosted CI (requires learner attempt UI, which stays open product work per `C12`). |
+| `localStatus` | `NOT_APPLICABLE` — learner attempt UI does not exist in Wave 9; API lifecycle proven locally in `W9-P` / `W9-X`. |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Learner attempt UI + hosted Playwright runner + live Spring Assessment routes. |
+| `requiredSecretNames` | None beyond deployed BFF/Supabase test-project config |
+| `requiredEvidence` | Hosted Playwright run log for the §M38 attempt/submit/grading critical journey. |
+| `estimatedExecutionSteps` | Deliver learner attempt UI -> add Playwright spec -> pass in hosted CI. |
+| `dependencyGateIds` | `W9-EXT-HOSTED-CI`, `W9-EXT-CUTOVER` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4G.7 `W9-EXT-RETIRE-EXAMS-API`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W9-EXT-RETIRE-EXAMS-API` |
+| `wave` | Wave 9 — Assessment (§M4.12 / §M27) |
+| `requirement` | Retire `exams-api` after the historical-read compatibility window closes (entry/exit conditions and retirement owner open per §M4.12; never delete schemas or credentials prematurely). |
+| `localStatus` | `BLOCKED` — follows `W9-EXT-CUTOVER` and post-cutover stabilization window. |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `NO` (post-cutover stabilization) |
+| `requiredInfrastructure` | Stabilized authoritative Spring Assessment serving both live attempts and migrated historical results. |
+| `requiredSecretNames` | None (retain historical credentials per runbook during stabilization) |
+| `requiredEvidence` | Zero legacy reads/writes across the stabilization window + retirement owner sign-off. |
+| `estimatedExecutionSteps` | Observe read-only window -> verify zero callers -> decommission `exams-api` runtime per Wave 13 retirement plan. |
+| `dependencyGateIds` | `W9-EXT-CUTOVER` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4G.8 `W9-EXT-PROVIDER-BACKUP-RESTORE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W9-EXT-PROVIDER-BACKUP-RESTORE` |
+| `wave` | Wave 9 — Assessment (§M2.6 / §DP22 / §DP23) |
+| `requirement` | Verify paid provider backups and scratch-restore drill including schema `assessment` (`V021`) and `exam_catalog.exam_scoring_policy` (`V022`). |
+| `localStatus` | `NOT_APPLICABLE` — local `DEV_READY(9)` uses ephemeral PostgreSQL 17 Testcontainers + local Docker PG17. |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Paid database provider PITR / encrypted backup storage + isolated scratch restore target. |
+| `requiredSecretNames` | Provider backup / restore operator credentials (stored in vault, never repo) |
+| `requiredEvidence` | Redacted scratch-restore verification log validating checksums on `assessment.*` and `exam_catalog.exam_scoring_policy`. |
+| `estimatedExecutionSteps` | Take encrypted provider snapshot -> restore to scratch DB -> verify table row counts & trigger invariants. |
+| `dependencyGateIds` | None |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+---
+
 ## 4H. Current Wave-11 deferred external gates
 
 > Ledger section letter `§4H` assigned per `CROSS_WAVE_SCHEDULE.md` **D-XW-2** (`§4F` Wave 8 and `§4G` Wave 9 remain reserved until their respective closures). Added by `W11-O` (`WAVE11_CLOSURE.md`, `DEV_READY(11) — PASS, CLOSED` local qualification only, `2026-12-14`, `evidenceCommit: 8bc571bef025f42121ba1bfced45c09ac662985d`). All seven `W11-EXT-*` gates stay `DEFERRED` or `BLOCKED` and authorize zero production deployment or `TARGET_AUTHORITY`. Note: `W11-HUM-C7` (`PUT /v1/settings/import` rotation markers) is a human decision tracked as `NEEDS_HUMAN` in `WAVE11_CLOSURE.md`, not an external infrastructure gate.

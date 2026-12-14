@@ -28,6 +28,10 @@
  * local qualification only and flips no entry here — `planner.targetProvisioned`
  * stays `false` and `planner` remains `LEGACY_AUTHORITY` on `planner-api`.
  *
+ * Wave 9 / W9-O note (WAVE9_EXECUTION_BRIEF §5 W9-O, WAVE9_CLOSURE.md): `DEV_READY(9)` is a
+ * local qualification only and flips no entry here — `assessment.targetProvisioned`
+ * stays `false` and `assessment` remains `LEGACY_AUTHORITY` on `exams-api`.
+ *
  * Wave 11 / W11-O note (WAVE11_EXECUTION_BRIEF §4 W11-O): `DEV_READY(11)` is a
  * local qualification only and flips no entry here — all six Wave 11 Node
  * contexts (`content-delivery`, `social`, `notifications`, `game-core`,

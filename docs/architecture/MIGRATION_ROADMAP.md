@@ -125,7 +125,7 @@ flowchart TB
 | **Settings** | `SEALED` | `settings-api` | `SETTINGS` | user preferences |
 | **Insights** | `SEALED` | `analytics-api` | `ANALYTICS` | derived metrics / reporting |
 | **Social** | `SEALED` | `social-api` | `SOCIAL` | profiles-as-social, posts, comments, messages, moderation |
-| **Exams** | `SEALED` | `exams-api` | `EXAMS` | *practice-exam results (denemeler)*, `exam_subject_results`, `exam_topic_results`, net calculator |
+| **Exams** | `SEALED` | `exams-api` | `EXAMS` | *practice-exam results (denemeler)* (`exams.id` UUID PK, no natural key), `exam_subject_results`, `exam_topic_results` (no net), net calculator (`EX/domain/net-calculator.ts` + `src/domain/net.ts` copy); **Wave 9 Spring `platform-assessment` local `DEV_READY(9)` built (`V021`/`V022`, off by default, non-authoritative; `exams-api` stays `LEGACY_AUTHORITY`)** |
 | **Progress** | `SEALED` | `progress-api` | `PROGRESS` | `user_topic_progress` (progress + mastery), `sr_items` / `sr_reviews` (step-ladder SR), `study_sessions`, `wrong_answers` |
 | **AI persistence** | `SEALED` | `ai-api` | `AI` | conversation / message / usage / rate-limit; **orchestration still partly in Core `src/application/ai/`** |
 | **Content** | *(service exists; not in the SEALED domain list)* | `content-api` | — | lesson-content delivery + an `internal-game` route; no DB and no Core KE read: every route serves the compiled `@kpss/study-content` catalog + question pool baked into the image *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* |
@@ -161,7 +161,7 @@ flowchart TB
 | `sr_reviews` | `(sr_item_id, reviewed_at)` | `result`, `step_before`, `step_after` | SR review history (append) | via `sr_item` |
 | `program_days` | `(user_id, date)` | `day_number`, `phase`, `is_buffer/is_exam_day/is_rest_day`, `closed_at` | Planner day state (day sealing exists) | **yes, cascade** |
 | `tasks` | `(user_id, program_day_id, subject_id, topic_id)` | `type`, `status`, `carried_from_task_id`, `carry_count`, `sort_order`, `completed_at` | Planner tasks + carryover | **yes, cascade** |
-| `exams` | `(user_id, date, name, publisher, type)` | `total_questions` + `exam_subject_results` / `exam_topic_results` | **user-entered practice-exam results** — not attempts | **yes, cascade** |
+| `exams` | `id` UUID PK (`UNIQUE(id, user_id)`, no composite natural key; C1) | `date`, `name`, `publisher`, `type`, `total_questions` + `exam_subject_results` / `exam_topic_results` | **user-entered practice-exam results** — not attempts | **no** (`exams-api` own DB; UUID identity; C1) |
 
 ### M2.5 Cross-runtime contracts and security
 
@@ -302,7 +302,7 @@ only) · **SPLIT** (one current module → several target contexts) · **ADAPTER
 | Core AI (`src/application/ai/`) | Node | Core | — | AI orchestration, model routing (NVIDIA NIM), prompts, context assembly, `getAiContext` fan-out | Core `AskTutor` route | `ai-api` (persistence), `progress-api` / `planner-api` (context) | forwarded bearer | — | **AI Platform** (Node) | **HARDEN** — consolidate into `ai-api`; replace context fan-out with AI Learner-Context projection; retrieval from published planes (Wave 10) | M |
 | `progress-api` | Node | `services/progress-api` | `user_topic_progress`, `sr_items`, `sr_reviews`, `study_sessions`, `wrong_answers` (own DB) | topic progress, mastery calc, step-ladder SR, study sessions, wrong answers, AI context slices, cron mastery/SR/insight inputs | Core edge client, cron | `@kpss/contracts`, `@kpss/service-core` | `x-service-auth` + forwarded bearer + `userId` param on internal | cron-driven mastery / SR maintenance | **Learning** (Spring, one §C5 context) | **MOVE** authority to Spring (Wave 7); `progress-api` → read-only adapter → RETIRE | **XL** |
 | `planner-api` | Node | `services/planner-api` | `program_days`, `tasks` (own DB) | study plans, program days, tasks, carryover, day sealing | Core edge client, cron | `@kpss/planner-program`, `@kpss/curriculum` | `x-service-auth` + bearer + `userId` | cron day-close, reconcile | **Planner** (Spring) | **MOVE** authority to Spring (Wave 8) → RETIRE | L |
-| `exams-api` | Node | `services/exams-api` | `exams`, `exam_subject_results`, `exam_topic_results` (own DB) | user-entered practice-exam results, net calculator, per-subject/topic breakdown | Core edge client, cron | `@kpss/contracts` | `x-service-auth` + bearer | cron trend inputs | **Assessment / Exams** (Spring) — *historical data*; **Exam Catalog** — *net/scoring config* | **REBUILD** Assessment attempt engine (Wave 9); **MIGRATE** historical denemeler as `MIGRATION_BASELINE` results; **MOVE** scoring config to Exam Catalog | XL |
+| `exams-api` | Node | `services/exams-api` | `exams` (`id` UUID PK, no `auth.users` FK), `exam_subject_results`, `exam_topic_results`, `exams_stream` (own DB) | user-entered practice-exam results, net calculator, per-subject/topic breakdown, internal baseline/trend/ai-context/snapshot/export routes (`C8`) | Core (`denemeler`, dashboard, import/export, account deletion), `analytics-api`, `read-api`, AI, cron (`systemGetTrendInputs` -> `getCronTrendInputs`) | `@kpss/contracts` | `x-service-auth` + bearer | cron trend inputs | **Assessment / Exams** (Spring) — *historical data*; **Exam Catalog** — *net/scoring config* | **REBUILD** Assessment attempt engine (Wave 9, local `DEV_READY(9)` off by default, non-authoritative); **MIGRATE** historical denemeler as `MIGRATION_BASELINE`; **MOVE** scoring config to Exam Catalog (`V022`, local) | XL |
 | `settings-api` | Node | `services/settings-api` | preferences + `public.settings_refresh_schedule` (`DEV_READY(11)` local only, own DB) | user / product settings; scheduler markers split out (`W11-P`), `D5` dispatcher open, `W11-HUM-C7` open | Core edge client, cron | `@kpss/contracts` | `x-service-auth` + bearer | cron rotation source | **Preferences / Settings** (Node) | **KEEP** + **HARDEN** (`DEV_READY(11)` local only; `D5` dispatcher / `W11-HUM-C7` open) | S |
 | `analytics-api` | Node | `services/analytics-api` | Insights / derived metrics (own DB) | derived reporting, insight computation | Core edge client, cron | `@kpss/contracts` | `x-service-auth` + bearer | cron insight computation | **Analytics / Read API & Operational Projections** (Node capability) + **Analytical Data Platform** (engine open) | **SPLIT** — operational projections (Wave 4) vs analytical platform (later); **HARDEN** to event-fed | M |
 | `social-api` | Node | `services/social-api` | profiles-as-social, posts, comments, `social_moderators`, `social_reports`, `social_moderation_actions`, `social_outbox` (`DEV_READY(11)` local only, own DB) | social graph, feed, Social-owned moderation + `notification.created` outbox/relay (off by default); bearer-only inbound | Core edge client | `@kpss/contracts` | bearer-only inbound (C1) | fan-out / moderation | **Social** (Node) | **KEEP** + **HARDEN** — Social builds/owns its own moderation authz (no central authz table; `DEV_READY(11)` local only) | S |
@@ -342,7 +342,7 @@ secret/credential · **G** active ephemeral realtime state (M12).
 | `sr_reviews` | `progress-api` | `progress-api` | FK → `sr_items` | service DB | **Learning** (Spring — SR review evidence) | Learning DB | D | evidence backfill with `preparation_id` provenance = migrated Preparation | medium | high |
 | `program_days` | `planner-api` | `planner-api`, cron, Core, `read-api`, AI, export/import, dashboard *(C5, `WAVE8_EXECUTION_BRIEF.md`)* | FK → `auth.users` cascade *(none on `planner-api` TEXT keys; C5)* | service DB | **Planner** (Spring) | Planner DB | C + D (sealed days) | active plan → mirror (`planner_program_day`, `V020`); sealed days → `planner_sealed_day` (local `DEV_READY(8)` off by default; `W8-EXT-PROD-BACKFILL`) | medium | high |
 | `tasks` | `planner-api` | `planner-api`, cron, Core, `read-api`, AI, export/import, dashboard *(C5)* | FK → `auth.users` cascade *(none on `planner-api` TEXT keys; C5)*; soft `program_day_id`/`carried_from_task_id` | service DB | **Planner** (Spring) | Planner DB | C | active task state mirror (`planner_task`, `V020`); carryover/rest-day ledger parity (`W8-D`/`K`); `W8-EXT-PROD-BACKFILL` | medium | high |
-| `exams` / `exam_subject_results` / `exam_topic_results` | `exams-api` | `exams-api`, cron, Core, analytics | FK → `auth.users` cascade | service DB | **Assessment** (historical) + **Exam Catalog** (scoring) | Assessment DB / Catalog DB | D + B | historical denemeler → `MIGRATION_BASELINE` results; **no fabricated attempts/answers** | **high** — historical trend inputs | medium |
+| `exams` / `exam_subject_results` / `exam_topic_results` | `exams-api` | `exams-api`, cron, Core, `analytics-api`, `read-api`, AI, `platform-assessment` (local `DEV_READY(9)` baseline client, off by default; C8) | no `auth.users` FK (`exams-api` own DB; C1); `UNIQUE(id, user_id)` | service DB | **Assessment** (historical) + **Exam Catalog** (scoring config `V022`) | Assessment DB / Catalog DB | D + B | historical denemeler -> `MIGRATION_BASELINE` results (`id = exams.id`, local `W9-H` proven; production backfill deferred to `W9-EXT-PROD-HISTORICAL-BACKFILL`); **no fabricated attempts/answers** | **high** — historical trend inputs | medium |
 | `ai_coach_*` (in `ai-api` DB) | `ai-api` | `ai-api`, Core AI | own DB | service DB | **AI Platform** (Node) | AI ctx DB | D | conversation history migrate (already own DB) | low | low |
 | `social_*` (in `social-api` DB; `+ social_moderators, social_reports, social_moderation_actions, social_outbox`, W11 local) | `social-api` | `social-api`, Core | own DB | service DB | **Social** (Node) | Social ctx DB | C + D | already own DB; Social-owned moderation & outbox added locally (`DEV_READY(11)`) | low | low |
 | Settings tables (`settings-api` DB; `+ public.settings_refresh_schedule`, W11 local) | `settings-api` | `settings-api`, cron, Core | own DB | service DB | **Preferences** (Node) | Preferences ctx DB | C | already own DB; scheduler state split (`W11-P`), `D5` / `W11-HUM-C7` open (`DEV_READY(11)` PARTIAL on E6) | low | low |
@@ -417,7 +417,7 @@ flowchart TD
 | Preparation | Exam Catalog + Curriculum Registry | Preparation pins `exam_version_id` + `curriculum_version_id`; current `subjects` / `topics` must become versioned first |
 | Learning | Preparation + Concept model + event envelope | Target Learning keys on `preparation_id` + `concept_id`; current keys on `topic_id`; needs the §C9 envelope + relay for `learning.*` facts |
 | Planner | Learning event contracts + Preparation | current cron reconciles Planner from Learning; carryover keys on Preparation |
-| Assessment | Question Bank publication + secure-artifact plane + Preparation | attempts pin `question_version_id`; secure grading artifact must exist; **`exams-api` today has no attempt engine** |
+| Assessment | Question Bank publication + secure-artifact plane + Preparation (`W7` Learning edge stays soft; Learning fold carved out of `DEV_READY(9)`, `D-W9-3`) | attempts pin `question_version_id`; Spring Assessment (`platform-assessment`, `V021`) + pinning + Exam Catalog scoring (`V022`) built locally (`DEV_READY(9)`, off by default); **`exams-api` today has no attempt engine (`LEGACY_AUTHORITY`)** |
 | **Wave 5 authoring-*authority cutover*** | **Wave 6 serving-readiness gate** | W5 bootstrap / shadow / backfill / publication-parity work MAY begin before W6 completes, but the authoring authority must not transfer until W6 provides: an immutable published-version contract, delivery-ready materialization, Content Delivery serving **without a live authoring DB**, the Assessment secure-artifact path where required, continued serving of already-ready learner content during an authoring outage, and validated publication output parity. **W5 and W6 are not reordered.** |
 | AI hardening | stable owner contracts (Learning / Planner / Assessment / published planes) | current AI reads domain state via `getAiContext` edge endpoints; target = projection + owner Queries |
 | Go Realtime Game | Game Core `FinalizeGameSession` idempotent contract | Go must issue a directed idempotent finalize command; the contract must be stable before Go is authoritative |
@@ -1570,22 +1570,21 @@ user-entered practice-exam results (denemeler), not an attempt/grading engine.
 
 | Element | Current | Action |
 |---|---|---|
-| Practice-exam results (`exams`, `exam_subject_results`, `exam_topic_results`) | user-entered totals + per-subject/topic breakdown | **MIGRATE** as historical `MIGRATION_BASELINE` Assessment results — **no fabricated attempts or per-question answers** |
-| Net / scoring calculator (`net-calculator.ts`) | in `exams-api` | scoring **config** → Exam Catalog (`ExamVersion`); the calculation → Spring Assessment |
-| Attempt engine (attempts, answers, submission, grading) | **does not exist** | **BUILD** greenfield in Spring Assessment |
-| Secure grading | **does not exist** (no grading engine; answer keys exist outside any grading path: the 487-item `@kpss/study-content` pool served to `game-api`, KE `assessment` blocks, `game_sessions.items` at rest, and — local only — the Wave 5 Question Bank secret table) *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* | **BUILD** — consumes the Wave 5 secure grading artifact |
-| Trend inputs (cron) | `exams-api` → cron → insights | move to a Spring Assessment worker + events |
+| Practice-exam results (`exams`, `exam_subject_results`, `exam_topic_results`) | user-entered totals + per-subject/topic breakdown (`exams.id` UUID PK, no `auth.users` FK in `exams-api` DB; `C1`) | **MIGRATE** as historical `MIGRATION_BASELINE` Assessment results (`id = exams.id`, local `W9-H` proven; production backfill deferred to `W9-EXT-PROD-HISTORICAL-BACKFILL`) — **no fabricated attempts or per-question answers** |
+| Net / scoring calculator (`EX/domain/net-calculator.ts` + `src/domain/net.ts` copy; `C2`) | in `exams-api` (copied in Core `src/domain/net.ts`); `exam_topic_results` carries no net | scoring **config** -> Exam Catalog (`ExamScoringPolicy`, `V022`, local off by default); calculation parity in Spring Assessment (`W9-D`/`W9-R`, local `DONE_LOCAL`) |
+| Attempt engine (attempts, answers, submission, grading) | **does not exist in `exams-api`** (no live attempt engine; `game-api` runs `hizli-tur` rounds via `content-api`; `C3`/`C4`) | **BUILD** greenfield in Spring Assessment (`platform-assessment`, `V021`, local off by default, non-authoritative) |
+| Secure grading | **does not exist in production** (answer keys exist in `@kpss/study-content` served to `game-api`, KE `assessment` blocks, `game_sessions.items`, and — local only — Wave 5 QB secret table + Wave 9 `assessment.grading_key`) *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* | **BUILD** — consumes Wave 5/9 pinned attempt-serving snapshot + `grading_key` (never queries live QB DB; `W9-S`/`W9-E` local) |
+| Trend inputs (cron) | `exams-api` (`getCronTrendInputs` <- `systemGetTrendInputs`; tie-break beyond `created_at` open `W9-OWN-1`, `C9`) -> Core cron -> insights | Spring `TrendInputProjection` runs locally in shadow with `CLEAN` parity (`DONE_LOCAL_SHADOW`); cron stays in Node (`src/application/cron.ts`) until `W9-EXT-CUTOVER` |
 
 ### M22.3 Active attempt cutover rule
 
 **Do NOT split one active attempt across old and new Assessment owners.**
 
-- Today there is **no live attempt engine**, so there are **no active attempts**
-  to grandfather — new attempts simply start on Spring Assessment from the moment
-  it is authoritative.
+- Today there is **no live attempt engine** in `exams-api` (`D-W9-9`), so there are **no active attempts**
+  to grandfather — new attempts would start on Spring Assessment only once cutover authority is granted under `W9-EXT-CUTOVER`.
 - **If** a lightweight quiz/attempt flow is introduced on `exams-api` before
-  Spring Assessment is ready (not currently present): **grandfather** — active
-  legacy attempts complete on the legacy engine; new attempts start on Spring.
+  Spring Assessment cutover (not currently present): **grandfather** — active
+  legacy attempts complete on the legacy engine; new attempts start on Spring once cutover is active.
   Resumable cross-engine attempt migration is only allowed with a captured
   immutable snapshot and proven grading parity, and is **not** the recommended
   path.
@@ -1594,24 +1593,29 @@ user-entered practice-exam results (denemeler), not an attempt/grading engine.
 
 ```mermaid
 flowchart LR
-    L0["LEGACY: exams-api practice-exam RESULTS (user-entered) + net calculator"] --> HIST["MIGRATE: historical denemeler → Assessment MIGRATION_BASELINE results (origin marked; no fabricated attempts/answers)"]
-    L0 --> CFG["scoring config → Exam Catalog ExamVersion"]
-    GF["greenfield: Spring Assessment attempt engine — attempts, answers, submission, deterministic grading, secure artifacts"] --> SHW["shadow test cases: known question sets → expected results vs Spring grading"]
+    L0["LEGACY: exams-api practice-exam RESULTS (user-entered) + net calculator"] --> HIST["MIGRATE: historical denemeler -> Assessment MIGRATION_BASELINE results (origin marked; no fabricated attempts/answers)"]
+    L0 --> CFG["scoring config -> Exam Catalog ExamVersion"]
+    GF["greenfield: Spring Assessment attempt engine — attempts, answers, submission, deterministic grading, secure artifacts"] --> SHW["shadow test cases: known question sets -> expected results vs Spring grading"]
     SHW --> PAR["result parity + grading parity on the frozen fixture set"]
-    PAR --> CUT["CUTOVER: new attempts → Spring Assessment; exams-api → read-only historical adapter"]
-    CUT --> FOLD["assessment.attempt.completed → Learning folds into PreparationProgress + GLK + GlobalSRState"]
-    CUT -. "Assessment NEVER queries the live Question Bank authoring DB — uses the pinned attempt-serving snapshot + secure grading artifact" .- GF
-    CUT --> RET["exams-api trend-input cron → Spring Assessment worker; exams-api retired after the historical-read window"]
+    PAR --> CUT["CUTOVER (W9-EXT-CUTOVER): new attempts -> Spring Assessment; exams-api -> read-only historical adapter"]
+    CUT --> FOLD["assessment.attempt.completed -> Learning folds (W9-OWN-1 carved out)"]
+    CUT -. "Assessment NEVER queries the live Question Bank authoring DB — uses the pinned attempt-serving snapshot + grading_key" .- GF
+    CUT --> RET["exams-api trend-input cron -> Spring Assessment worker (W9-EXT-CUTOVER); exams-api retired (W9-EXT-RETIRE-EXAMS-API)"]
 ```
 
 | Aspect | Decision |
 |---|---|
-| Historical denemeler | preserved as `origin = MIGRATION_BASELINE` results with the original date; feed historical trend inputs |
-| Version binding | new attempts pin `question_version_id` (Wave 5); historical results reference the migrated `ExamVersion` |
-| Result parity | Spring grading of a frozen fixture set matches the legacy net calculator for the same inputs |
-| Grading parity | deterministic MCQ grading only (no LLM, §AI17); parity on the fixture set |
-| Rollback | traffic fallback to fenced `exams-api` (historical + any interim flow); Spring attempts since cutover preserved; forward-fix |
-| Exit gate | Spring Assessment authoritative for new attempts; historical denemeler migrated with provenance; grading parity green; no `Assessment → live Question Bank DB` path; trend cron moved |
+| Historical denemeler | preserved as `origin = MIGRATION_BASELINE` results with the original date (`W9-H` local `DONE_LOCAL`; production backfill deferred to `W9-EXT-PROD-HISTORICAL-BACKFILL`); feed historical trend inputs |
+| Version binding | new attempts pin `question_version_id` (`W9-S`, 487/487 pinned locally); historical results reference `BaselineTarget.KPSS_V1` (`ExamVersion`, `C5`) |
+| Result parity | Spring grading matches both legacy net calculator copies across every frozen fixture (`W9-D`/`W9-R` `DONE_LOCAL`) |
+| Grading parity | deterministic MCQ grading only (no LLM, §AI17); `24/24` fixture parity in `W9-E` / `W9-X` (`DONE_LOCAL`) |
+| Rollback | off-by-default flags + disabled relay verified locally (§3.6); traffic fallback to fenced `exams-api` + forward-fix deferred to `W9-EXT-CUTOVER` |
+| Exit gate | `DEV_READY(9)` local qualification only (`WAVE9_CLOSURE.md`); production authority, writer fence, traffic switch, trend cron move & retirement deferred to `W9-EXT-CUTOVER` / `W9-EXT-RETIRE-EXAMS-API` |
+
+> **Wave 9 closure note (`DEV_READY(9) — PASS, CLOSED` in `WAVE9_CLOSURE.md`, `2026-12-15`):**
+> - **Legacy reality (`C1`–`C15`):** `exams-api` owns historical denemeler (`exams.id` UUID PK, `UNIQUE(id, user_id)`, no `auth.users` FK in `exams-api` DB; `C1`), shares net calculation logic with `src/domain/net.ts` (`C2`), and has no attempt engine (`C3`/`C4`). Core cron (`src/application/cron.ts`) calls `getCronTrendInputs` -> `systemGetTrendInputs` with tie-break beyond `created_at` open (`C9`).
+> - **Local `DEV_READY(9)` qualification (local, off by default, non-authoritative):** `platform-assessment` (`V021`, `pinned_question`/`grading_key`, attempt engine, deterministic grading, backfill, parity CLI, shadow `TrendInputProjection`, `assessment.attempt.completed` v1 outbox), `platform-exam-catalog` (`V022` `ExamScoringPolicy`), read-only `exams-api` `historical-results-baseline` route (`W9-B`), `W9-N` local fence/census, and cross-runtime `W9-X` are qualified locally (`no stage is EXTERNAL_CERTIFIED`).
+> - **Unchanged authority & carve-outs:** `exams-api` stays `LEGACY_AUTHORITY`, `assessment.targetProvisioned` stays `false`, Learning fold / review projection / blueprint-timer / multi-Preparation / trend tie-break stay carved out (`W9-OWN-1`, `W3-OWN-2`), and all external cutover/pipeline/CI/backup/retirement gates stay `DEFERRED` or `BLOCKED` in `DEFERRED_EXTERNAL_GATES.md` §4G.
 
 ---
 
@@ -1619,19 +1623,19 @@ flowchart LR
 
 | Question | Repo-verified answer / roadmap decision |
 |---|---|
-| Current question source | 487 practice questions with answer keys live in `@kpss/study-content`, served by `content-api` to `game-api` only (service-authenticated `internal-game` route); **no distinct Question Bank** in production (the Wave 5 Spring Question Bank is local and non-authoritative); `exams-api` stores results, not questions *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* |
-| Current answer-key handling | no grading path; answer keys are stored in `@kpss/study-content` (`correct` / `correctIndex`), in KE `assessment` blocks and in `game_sessions.items` at rest *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* |
-| Current attempt storage | **none** — `exams` rows are user-entered totals + `exam_subject_results` / `exam_topic_results` breakdowns |
-| Target secure artifact | Wave 5 builds `QuestionVersion` → (Content Delivery) general/practice artifact · (Assessment) attempt-serving snapshot · (Assessment secure read plane) secure grading artifact |
-| Current active attempts | **none** — nothing to grandfather at cutover |
-| Grandfather strategy | N/A today; if an interim quiz flow appears, grandfather-on-legacy + new-on-Spring |
-| Version binding | attempts pin `question_version_id`; historical results reference the migrated `ExamVersion` |
-| Result parity | frozen fixture set; Spring grading output == legacy net calculator output |
-| Grading parity | deterministic only; server-side; secure grading artifact; the learner client never receives the key |
-| Shadow test cases | known question sets with known correct answers → run through both grading paths → diff |
-| Cutover | new attempts → Spring; `exams-api` → historical read-only adapter |
-| Rollback | traffic fallback to fenced `exams-api`; forward-fix after the window |
-| Historical reads | served from Spring Assessment (migrated results) or the `exams-api` read-only adapter during the window |
+| Current question source | 487 practice questions with answer keys live in `@kpss/study-content`, served by `content-api` to `game-api` only (service-authenticated `internal-game` route); **no distinct Question Bank** in production (Wave 5/9 local `DEV_READY` are off by default and non-authoritative); `exams-api` stores results, not questions *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* |
+| Current answer-key handling | `exams-api` has no grading path (`C3`/`C4`); answer keys are stored in `@kpss/study-content` (`correct` / `correctIndex`), in KE `assessment` blocks, in `game_sessions.items` (`game-api` grades `hizli-tur` server-side), and locally in `question_bank.question_version_secret` / `assessment.grading_key` (never exposed to learner payloads) |
+| Current attempt storage | **none in `exams-api`** — `exams` rows (`id` UUID PK, no `auth.users` FK; `C1`) are user-entered totals + `exam_subject_results` / `exam_topic_results` (tagged `legacy_subject_id`/`legacy_topic_id`) breakdowns |
+| Target secure artifact | Wave 5 builds `QuestionVersion` -> (Content Delivery) general/practice artifact · (Assessment) attempt-serving snapshot · (Question Bank secure plane) derived key materialized via `PinningBackboneReader` into `assessment.{pinned_question,grading_key}` (`W9-S`, local `DONE_LOCAL`) |
+| Current active attempts | **none in `exams-api`** — nothing to grandfather today (`D-W9-9`) |
+| Grandfather strategy | N/A today; if an interim quiz flow appears before `W9-EXT-CUTOVER`, grandfather-on-legacy + new-on-Spring |
+| Version binding | attempts pin `question_version_id` and `ExamScoringPolicy` (`V022`); historical results reference `BaselineTarget.KPSS_V1` (`ExamVersion`, `C5`) |
+| Result parity | frozen fixture set (`24/24` + net fixtures); Spring grading matches both `EX/domain/net-calculator.ts` and `src/domain/net.ts` (`W9-D` / `W9-R`, `DONE_LOCAL`) |
+| Grading parity | deterministic only; server-side (`assessment.grading_key` grader role only); learner payload keys zero (`R7`, `DONE_LOCAL`) |
+| Shadow test cases | known question sets with known correct answers -> run through deterministic grading & `W9-R` reconciler -> `CLEAN` (`W9-E` / `W9-R` / `W9-X`) |
+| Cutover | new attempts -> Spring and `exams-api` -> historical read-only adapter ONLY under `W9-EXT-CUTOVER` (blocked under `DEV_READY(9)`) |
+| Rollback | off-by-default flags verified locally (§3.6); traffic fallback to fenced `exams-api` + forward-fix deferred to `W9-EXT-CUTOVER` |
+| Historical reads | production historical denemeler remain in `exams-api` (`LEGACY_AUTHORITY`); local `W9-H` backfill (`MIGRATION_BASELINE`) + `W9-P` results route proven in `DEV_READY(9)` |
 
 ---
 
@@ -1893,7 +1897,7 @@ flowchart LR
 | `service_role` use | Core migrations + cron + some tests | removed from all normal application / runtime paths; restricted to explicitly authorized privileged server-side administrative / migration / recovery / maintenance capabilities (e.g. Supabase Auth / Storage admin ops, controlled migration tooling, recovery tooling, narrowly-scoped operational procedures) — least privilege at the application boundary, audited, scoped, non-browser, never a generic domain runtime identity, never used to bypass business authorization; cron becomes workload-identity-authenticated |
 | Audit | KE-local `audit_log` only | local transactional audit intent → async central append-only tamper-evident store (§SEC46); privileged **migration** actions audited (M39) |
 | Secret isolation | monolithic env vars | per-workload scoped injection; no universal production `.env` (§SEC41); secret-manager product open |
-| Answer-key protection | N/A (no keys today) | secure grading artifact server-side only; contract tests prevent leakage from Wave 5 |
+| Answer-key protection | keys exist in `@kpss/study-content` (served to `game-api`), KE `assessment` blocks, `game_sessions.items`, and locally in `question_bank.question_version_secret` / `assessment.grading_key` (never in `exams-api`; `C10`) | secure grading artifact server-side only; contract tests & W9-P sentinel prevent leakage (`DEV_READY(9)` local `DONE_LOCAL`) |
 | Cross-user isolation | `import-ownership` / `account` tests | extended to cross-Preparation isolation; every wave keeps it green |
 
 **Migration/backfill tooling gets: narrow, temporary, audited, revocable
@@ -1914,7 +1918,7 @@ touching Progress, Planner, Exams, Settings.
 | SR debt / maintenance (`getProgressCronSrDebt`) | `progress-api` | Spring Learning module worker | Wave 7 |
 | Insight inputs (`getProgressCronInsightInputs`) | `progress-api` → `analytics-api` | Spring Learning worker emits events → Node projection / analytics worker | Wave 4 + Wave 7 |
 | Planner reconciliation | `planner-api` (synchronous BFF seam `temporary-progress-planner-reconcile.ts` + HTTP SR-debt append, C1/C9) | Spring Planner command + `W8-K` parity CLI | Wave 8 (`W8-K` parity CLI built locally; live command cutover & cron move deferred to `W8-EXT-CUTOVER` / `W8-EXT-CRON-MOVE`) |
-| Assessment trend inputs | `exams-api` | Spring Assessment worker | Wave 9 |
+| Assessment trend inputs | `exams-api` (`getCronTrendInputs` -> `systemGetTrendInputs`; tie-break open `W9-OWN-1`, `C9`) | Spring Assessment `TrendInputProjection` worker | Wave 9 (`TrendInputProjection` local shadow parity `DONE_LOCAL_SHADOW`; `src/application/cron.ts` stays in Node until `W9-EXT-CUTOVER`) |
 | Fairness rotation state (`settings.last_refresh_attempt_at`) | `settings-api` | the single-logical dispatcher | Wave 1 (dispatcher) / Wave 11 (Settings cleanup) |
 
 **Coexistence rule:** until a domain cuts over, its cron slice **stays on the
@@ -1978,7 +1982,7 @@ flowchart LR
 | Content Delivery | delivery-ready set == published set; manifest resolves; outage test (KE down → still serving) |
 | **Learning** | evidence counts + per-user checksum + provenance present; GLK vs legacy mastery (tolerance); Global SR-due set vs `sr_items` (tolerance) + merge-audit for every merged concept; PreparationProgress completion parity; **historical snapshot: zero change after backfill**; stream sequence gap-free |
 | Planner | carryover accounting parity (`REST_DAY` + `CARRYOVER` ledgers); sealed-day history intact; active plan state parity; deterministic program output parity *(local `DEV_READY(8)` `W8-K`/`W8-X` parity CLI qualified; production backfill/census deferred to `W8-EXT-PROD-BACKFILL`/`W8-EXT-LEDGER-CENSUS`)* |
-| **Assessment** | attempt state; answers; result; question-version binding; grading result vs fixture; historical denemeler count + per-record hash |
+| **Assessment** | attempt state; answers; result; question-version binding; grading result vs fixture; historical denemeler count + per-record `sha256(JCS)` canonical hash + trend parity *(local `DEV_READY(9)` `W9-R`/`W9-X` parity CLI qualified `CLEAN` on seeded data; production backfill/census deferred to `W9-EXT-PROD-HISTORICAL-BACKFILL`/`W9-EXT-CUTOVER`)* |
 | Read projections | projection value vs source-of-truth for a sampled window; rebuild-from-snapshot parity |
 | Game Core | `FinalizeGameSession` produces exactly one durable effect under duplicate delivery |
 
@@ -2146,7 +2150,7 @@ Layered migration test plan (on top of the M10 baseline):
 **Critical-journey coverage (E2E, before/after every cutover):** login · create
 Preparation · switch Preparation · historical Preparation read · study session ·
 question answer · SR review · wrong answer · Planner · dashboard · lesson
-content · practice question · start Assessment · submit Assessment · grading · AI
+content · practice question · start Assessment · submit Assessment · grading *(API lifecycle proven locally in `W9-P` / `W9-X`; learner attempt UI and hosted browser journey deferred to `W9-EXT-CRITICAL-JOURNEY`, `C12`)* · AI
 tutor · AI-authorized tool mutation · Social · Notification · Game · account
 suspension · reactivation · deletion · data export.
 
@@ -2264,7 +2268,7 @@ Recovery are the operational levers.
 | GLK / Global SR home | inside the one Spring Learning context | §FTA11 / §FTA12; no new runtime | a separate GLK service (prohibited) | Wave 7 | — | **LOCKED** |
 | Global SR merge | **requirements** locked (exactly one resulting state · deterministic · provenance-preserving · per-concept audit record · frozen fixtures · domain-owner validation · representative human sample **before** execution); **the algorithm itself is NOT chosen by Phase 15** — no `min`/`max`/`earliest`/`latest`/`lower-step` rule is selected; Wave 7 note: algorithm OPEN — default policy sr-merge-v1 implemented locally, W7-HUM-SR-MERGE-SIGNOFF pending | §FTA11 — one forgetting clock per concept; no casual duplication; the correct rule depends on the step-ladder semantics + real learner data | topic-scoped SR forever; naive duplication; picking a merge formula prematurely in the roadmap | M13.3 mapping | recompute from the per-concept merge-audit + `sr_reviews` | **LOCKED (requirements); algorithm OPEN — default policy sr-merge-v1 implemented locally, W7-HUM-SR-MERGE-SIGNOFF pending (M20.2)** |
 | Historical data | immutable owner-local sealed records + derived composition; `MIGRATION_BASELINE` for aggregates | §FTA14; historical truth preserved | one cross-domain historical snapshot transaction (prohibited) | Wave 7 / 8 / 9 | — | **LOCKED** |
-| Assessment | greenfield attempt engine + migrate historical denemeler as baseline results | `exams-api` has no attempt engine today | reconstruct fake attempts from denemeler (prohibited, M4.9) | Wave 5 + Wave 3 | traffic fallback to fenced `exams-api` | **LOCKED** |
+| Assessment | greenfield attempt engine + migrate historical denemeler as `MIGRATION_BASELINE` results (`DEV_READY(9) — PASS, CLOSED` local only, off by default, non-authoritative, `WAVE9_CLOSURE.md`) | `exams-api` has no attempt engine today (`LEGACY_AUTHORITY` kept until `W9-EXT-CUTOVER`) | reconstruct fake attempts from denemeler (prohibited, M4.9) | Wave 5 QB + Wave 3 Exam Catalog / Preparation (+ Wave 6 pinning availability; C13) | off by default locally; traffic fallback to fenced `exams-api` under `W9-EXT-CUTOVER` | **LOCKED (local `DEV_READY(9)` PASS, CLOSED; cutover deferred to `W9-EXT-CUTOVER`)** |
 | Active attempt cutover | grandfather-on-legacy / new-on-Spring (no cross-engine split) | correctness > convenience | resumable cross-engine attempt migration (unsafe) | Wave 9 | grandfathered attempts finish on legacy | **LOCKED** |
 | AI | harden in place (Node); no rewrite; projection + owner Commands | §FTA21; AI owns no truth | rewrite AI into Spring (prohibited) | Wave 7/8/9 contracts | revert to the edge-context fan-out | **LOCKED** |
 | Go Realtime Game | greenfield, last, gated on `FinalizeGameSession` | §FTA24 / §FTA25; Go = active session only | rewrite general realtime into Go (prohibited) | Wave 11 `FinalizeGameSession` (`DONE_LOCAL` in `DEV_READY(11)`, `WAVE11_CLOSURE.md`, off by default) | disable the Go path for a cohort; Game Core dedup is the safety net | **LOCKED (Wave 11 prerequisite `DONE_LOCAL`; Go M26 unstarted until Wave 12)** |
