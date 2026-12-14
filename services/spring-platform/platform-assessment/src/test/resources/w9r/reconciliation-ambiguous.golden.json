@@ -1,0 +1,31 @@
+{
+  "comparedUsers": 1,
+  "globalFindings": [],
+  "learners": [
+    {
+      "ambiguousSubjectIds": [
+        "9b000000-0000-4000-8000-000000000001"
+      ],
+      "findings": [],
+      "legacyExamCount": 3,
+      "legacyTypeCounts": {
+        "genel_deneme": 3
+      },
+      "legacyWatermark": 7,
+      "recordHashesMatched": 3,
+      "springExamCount": 3,
+      "springTypeCounts": {
+        "genel_deneme": 3
+      },
+      "status": "AMBIGUOUS",
+      "storedWatermark": 7,
+      "trendSubjects": [],
+      "userId": "9a000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "skippedExams": 0,
+  "skippedIneligibleUsers": 0,
+  "sourceUsers": 1,
+  "unaccountedUsers": 0,
+  "verdict": "AMBIGUOUS"
+}

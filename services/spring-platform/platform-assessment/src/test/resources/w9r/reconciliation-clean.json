@@ -1,0 +1,267 @@
+{
+  "fixture": "clean",
+  "historical": true,
+  "trend": true,
+  "checkpoint": { "skippedIneligible": 1 },
+  "attribution": {
+    "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+    "preparationIdsByUser": {
+      "9a000000-0000-4000-8000-000000000001": "99000000-0000-4000-8000-000000000001",
+      "9a000000-0000-4000-8000-000000000003": "99000000-0000-4000-8000-000000000003"
+    }
+  },
+  "baselineUsers": [
+    {
+      "userId": "9a000000-0000-4000-8000-000000000001",
+      "watermark": 7,
+      "exams": [
+        {
+          "id": "9e000000-0001-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "date": "2026-06-07",
+          "name": "Genel Deneme 1",
+          "publisher": "Yayınevi A",
+          "note": null,
+          "type": "genel_deneme",
+          "durationMin": 130,
+          "totalQuestions": 120,
+          "createdAt": "2026-06-07T08:00:00.000000Z",
+          "updatedAt": "2026-06-07T08:00:00.000000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 20, "wrong": 6, "blank": 4, "net": 18.5 }
+          ],
+          "topics": []
+        },
+        {
+          "id": "9e000000-0001-4000-8000-000000000002",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "date": "2026-06-21",
+          "name": "Genel Deneme 2",
+          "publisher": "",
+          "note": "",
+          "type": "genel_deneme",
+          "durationMin": null,
+          "totalQuestions": 120,
+          "createdAt": "2026-06-21T08:05:10.500000Z",
+          "updatedAt": "2026-06-21T08:05:10.500000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 22, "wrong": 4, "blank": 4, "net": 21 }
+          ],
+          "topics": []
+        },
+        {
+          "id": "9e000000-0001-4000-8000-000000000003",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "date": "2026-07-05",
+          "name": "Genel Deneme 3",
+          "publisher": "Yayınevi A",
+          "note": null,
+          "type": "genel_deneme",
+          "durationMin": 130,
+          "totalQuestions": 120,
+          "createdAt": "2026-07-05T09:30:00.250125Z",
+          "updatedAt": "2026-07-05T12:00:00.000000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 24, "wrong": 4, "blank": 2, "net": 23 }
+          ],
+          "topics": []
+        },
+        {
+          "id": "9e000000-0001-4000-8000-000000000005",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "date": "2026-07-19",
+          "name": "Genel Deneme 5",
+          "publisher": "Yayınevi A",
+          "note": null,
+          "type": "genel_deneme",
+          "durationMin": 130,
+          "totalQuestions": 120,
+          "createdAt": "2026-07-19T19:20:21.987654Z",
+          "updatedAt": "2026-07-19T19:20:22.000000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 25, "wrong": 3, "blank": 2, "net": 24.25 }
+          ],
+          "topics": []
+        },
+        {
+          "id": "9e000000-0001-4000-8000-000000000007",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "date": "2026-08-02",
+          "name": "GY Branş",
+          "publisher": "Yayınevi A",
+          "note": null,
+          "type": "gy_brans",
+          "durationMin": 75,
+          "totalQuestions": 60,
+          "createdAt": "2026-08-02T11:00:00.000000Z",
+          "updatedAt": "2026-08-02T11:00:00.000000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 26, "wrong": 2, "blank": 2, "net": 25.5 }
+          ],
+          "topics": []
+        }
+      ]
+    },
+    {
+      "userId": "9a000000-0000-4000-8000-000000000003",
+      "watermark": 4,
+      "exams": []
+    },
+    {
+      "userId": "9a000000-0000-4000-8000-000000000009",
+      "watermark": 2,
+      "exams": [
+        {
+          "id": "9e000000-0009-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000009",
+          "date": "2026-05-01",
+          "name": "Skipped Exam",
+          "publisher": null,
+          "note": null,
+          "type": "genel_deneme",
+          "durationMin": 120,
+          "totalQuestions": 120,
+          "createdAt": "2026-05-01T10:00:00.000000Z",
+          "updatedAt": "2026-05-01T10:00:00.000000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 10, "wrong": 0, "blank": 20, "net": 10 }
+          ],
+          "topics": []
+        }
+      ]
+    }
+  ],
+  "springUsers": [
+    {
+      "userId": "9a000000-0000-4000-8000-000000000001",
+      "watermark": 7,
+      "results": [
+        {
+          "preparationId": "99000000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "attemptId": null,
+          "sourceWatermark": 7,
+          "migratedAt": "2026-11-20T00:00:00.000000Z",
+          "exam": {
+            "id": "9e000000-0001-4000-8000-000000000001",
+            "userId": "9a000000-0000-4000-8000-000000000001",
+            "date": "2026-06-07",
+            "name": "Genel Deneme 1",
+            "publisher": "Yayınevi A",
+            "note": null,
+            "type": "genel_deneme",
+            "durationMin": 130,
+            "totalQuestions": 120,
+            "createdAt": "2026-06-07T08:00:00.000000Z",
+            "updatedAt": "2026-06-07T08:00:00.000000Z",
+            "subjects": [
+              { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 20, "wrong": 6, "blank": 4, "net": 18.5 }
+            ],
+            "topics": []
+          }
+        },
+        {
+          "preparationId": "99000000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "attemptId": null,
+          "sourceWatermark": 7,
+          "migratedAt": "2026-11-20T00:00:00.000000Z",
+          "exam": {
+            "id": "9e000000-0001-4000-8000-000000000002",
+            "userId": "9a000000-0000-4000-8000-000000000001",
+            "date": "2026-06-21",
+            "name": "Genel Deneme 2",
+            "publisher": "",
+            "note": "",
+            "type": "genel_deneme",
+            "durationMin": null,
+            "totalQuestions": 120,
+            "createdAt": "2026-06-21T08:05:10.500000Z",
+            "updatedAt": "2026-06-21T08:05:10.500000Z",
+            "subjects": [
+              { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 22, "wrong": 4, "blank": 4, "net": 21 }
+            ],
+            "topics": []
+          }
+        },
+        {
+          "preparationId": "99000000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "attemptId": null,
+          "sourceWatermark": 7,
+          "migratedAt": "2026-11-20T00:00:00.000000Z",
+          "exam": {
+            "id": "9e000000-0001-4000-8000-000000000003",
+            "userId": "9a000000-0000-4000-8000-000000000001",
+            "date": "2026-07-05",
+            "name": "Genel Deneme 3",
+            "publisher": "Yayınevi A",
+            "note": null,
+            "type": "genel_deneme",
+            "durationMin": 130,
+            "totalQuestions": 120,
+            "createdAt": "2026-07-05T09:30:00.250125Z",
+            "updatedAt": "2026-07-05T12:00:00.000000Z",
+            "subjects": [
+              { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 24, "wrong": 4, "blank": 2, "net": 23 }
+            ],
+            "topics": []
+          }
+        },
+        {
+          "preparationId": "99000000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "attemptId": null,
+          "sourceWatermark": 7,
+          "migratedAt": "2026-11-20T00:00:00.000000Z",
+          "exam": {
+            "id": "9e000000-0001-4000-8000-000000000005",
+            "userId": "9a000000-0000-4000-8000-000000000001",
+            "date": "2026-07-19",
+            "name": "Genel Deneme 5",
+            "publisher": "Yayınevi A",
+            "note": null,
+            "type": "genel_deneme",
+            "durationMin": 130,
+            "totalQuestions": 120,
+            "createdAt": "2026-07-19T19:20:21.987654Z",
+            "updatedAt": "2026-07-19T19:20:22.000000Z",
+            "subjects": [
+              { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 25, "wrong": 3, "blank": 2, "net": 24.25 }
+            ],
+            "topics": []
+          }
+        },
+        {
+          "preparationId": "99000000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "attemptId": null,
+          "sourceWatermark": 7,
+          "migratedAt": "2026-11-20T00:00:00.000000Z",
+          "exam": {
+            "id": "9e000000-0001-4000-8000-000000000007",
+            "userId": "9a000000-0000-4000-8000-000000000001",
+            "date": "2026-08-02",
+            "name": "GY Branş",
+            "publisher": "Yayınevi A",
+            "note": null,
+            "type": "gy_brans",
+            "durationMin": 75,
+            "totalQuestions": 60,
+            "createdAt": "2026-08-02T11:00:00.000000Z",
+            "updatedAt": "2026-08-02T11:00:00.000000Z",
+            "subjects": [
+              { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 26, "wrong": 2, "blank": 2, "net": 25.5 }
+            ],
+            "topics": []
+          }
+        }
+      ]
+    },
+    {
+      "userId": "9a000000-0000-4000-8000-000000000003",
+      "watermark": 4,
+      "results": []
+    }
+  ]
+}

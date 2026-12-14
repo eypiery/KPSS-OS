@@ -1,0 +1,151 @@
+{
+  "fixture": "ambiguous",
+  "historical": true,
+  "trend": true,
+  "checkpoint": { "skippedIneligible": 0 },
+  "attribution": {
+    "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+    "preparationIdsByUser": {
+      "9a000000-0000-4000-8000-000000000001": "99000000-0000-4000-8000-000000000001"
+    }
+  },
+  "baselineUsers": [
+    {
+      "userId": "9a000000-0000-4000-8000-000000000001",
+      "watermark": 7,
+      "exams": [
+        {
+          "id": "9e000000-0001-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "date": "2026-06-07",
+          "name": "Genel Deneme 1",
+          "publisher": "Yayınevi A",
+          "note": null,
+          "type": "genel_deneme",
+          "durationMin": 130,
+          "totalQuestions": 120,
+          "createdAt": "2026-06-07T08:00:00.000000Z",
+          "updatedAt": "2026-06-07T08:00:00.000000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 20, "wrong": 6, "blank": 4, "net": 18.5 }
+          ],
+          "topics": []
+        },
+        {
+          "id": "9e000000-0001-4000-8000-000000000003",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "date": "2026-07-05",
+          "name": "Genel Deneme 3",
+          "publisher": "Yayınevi A",
+          "note": null,
+          "type": "genel_deneme",
+          "durationMin": 130,
+          "totalQuestions": 120,
+          "createdAt": "2026-07-05T09:30:00.250125Z",
+          "updatedAt": "2026-07-05T12:00:00.000000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 24, "wrong": 4, "blank": 2, "net": 23 }
+          ],
+          "topics": []
+        },
+        {
+          "id": "9e000000-0001-4000-8000-000000000004",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "date": "2026-07-05",
+          "name": "Genel Deneme 3",
+          "publisher": "Yayınevi C",
+          "note": "Aynı gün ikinci kitapçık.",
+          "type": "genel_deneme",
+          "durationMin": 130,
+          "totalQuestions": 120,
+          "createdAt": "2026-07-05T09:30:00.250125Z",
+          "updatedAt": "2026-07-06T07:45:00.125000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 23, "wrong": 0, "blank": 7, "net": 23 }
+          ],
+          "topics": []
+        }
+      ]
+    }
+  ],
+  "springUsers": [
+    {
+      "userId": "9a000000-0000-4000-8000-000000000001",
+      "watermark": 7,
+      "results": [
+        {
+          "preparationId": "99000000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "attemptId": null,
+          "sourceWatermark": 7,
+          "migratedAt": "2026-11-20T00:00:00.000000Z",
+          "exam": {
+            "id": "9e000000-0001-4000-8000-000000000001",
+            "userId": "9a000000-0000-4000-8000-000000000001",
+            "date": "2026-06-07",
+            "name": "Genel Deneme 1",
+            "publisher": "Yayınevi A",
+            "note": null,
+            "type": "genel_deneme",
+            "durationMin": 130,
+            "totalQuestions": 120,
+            "createdAt": "2026-06-07T08:00:00.000000Z",
+            "updatedAt": "2026-06-07T08:00:00.000000Z",
+            "subjects": [
+              { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 20, "wrong": 6, "blank": 4, "net": 18.5 }
+            ],
+            "topics": []
+          }
+        },
+        {
+          "preparationId": "99000000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "attemptId": null,
+          "sourceWatermark": 7,
+          "migratedAt": "2026-11-20T00:00:00.000000Z",
+          "exam": {
+            "id": "9e000000-0001-4000-8000-000000000003",
+            "userId": "9a000000-0000-4000-8000-000000000001",
+            "date": "2026-07-05",
+            "name": "Genel Deneme 3",
+            "publisher": "Yayınevi A",
+            "note": null,
+            "type": "genel_deneme",
+            "durationMin": 130,
+            "totalQuestions": 120,
+            "createdAt": "2026-07-05T09:30:00.250125Z",
+            "updatedAt": "2026-07-05T12:00:00.000000Z",
+            "subjects": [
+              { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 24, "wrong": 4, "blank": 2, "net": 23 }
+            ],
+            "topics": []
+          }
+        },
+        {
+          "preparationId": "99000000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "attemptId": null,
+          "sourceWatermark": 7,
+          "migratedAt": "2026-11-20T00:00:00.000000Z",
+          "exam": {
+            "id": "9e000000-0001-4000-8000-000000000004",
+            "userId": "9a000000-0000-4000-8000-000000000001",
+            "date": "2026-07-05",
+            "name": "Genel Deneme 3",
+            "publisher": "Yayınevi C",
+            "note": "Aynı gün ikinci kitapçık.",
+            "type": "genel_deneme",
+            "durationMin": 130,
+            "totalQuestions": 120,
+            "createdAt": "2026-07-05T09:30:00.250125Z",
+            "updatedAt": "2026-07-06T07:45:00.125000Z",
+            "subjects": [
+              { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 23, "wrong": 0, "blank": 7, "net": 23 }
+            ],
+            "topics": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "comparedUsers": 2,
+  "globalFindings": [],
+  "learners": [
+    {
+      "ambiguousSubjectIds": [],
+      "findings": [],
+      "legacyExamCount": 5,
+      "legacyTypeCounts": {
+        "genel_deneme": 4,
+        "gy_brans": 1
+      },
+      "legacyWatermark": 7,
+      "recordHashesMatched": 5,
+      "springExamCount": 5,
+      "springTypeCounts": {
+        "genel_deneme": 4,
+        "gy_brans": 1
+      },
+      "status": "CLEAN",
+      "storedWatermark": 7,
+      "trendSubjects": [
+        {
+          "lastThreeNetsChronological": [
+            "21.00",
+            "23.00",
+            "24.25"
+          ],
+          "latestExamId": "9e000000-0001-4000-8000-000000000005",
+          "subjectId": "9b000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "userId": "9a000000-0000-4000-8000-000000000001"
+    },
+    {
+      "ambiguousSubjectIds": [],
+      "findings": [],
+      "legacyExamCount": 0,
+      "legacyTypeCounts": {},
+      "legacyWatermark": 4,
+      "recordHashesMatched": 0,
+      "springExamCount": 0,
+      "springTypeCounts": {},
+      "status": "CLEAN",
+      "storedWatermark": 4,
+      "trendSubjects": [],
+      "userId": "9a000000-0000-4000-8000-000000000003"
+    },
+    {
+      "ambiguousSubjectIds": [],
+      "findings": [],
+      "legacyExamCount": 1,
+      "legacyTypeCounts": {
+        "genel_deneme": 1
+      },
+      "legacyWatermark": 2,
+      "recordHashesMatched": 0,
+      "springExamCount": 0,
+      "springTypeCounts": {},
+      "status": "SKIPPED_INELIGIBLE",
+      "storedWatermark": null,
+      "trendSubjects": [],
+      "userId": "9a000000-0000-4000-8000-000000000009"
+    }
+  ],
+  "skippedExams": 1,
+  "skippedIneligibleUsers": 1,
+  "sourceUsers": 3,
+  "unaccountedUsers": 0,
+  "verdict": "CLEAN"
+}

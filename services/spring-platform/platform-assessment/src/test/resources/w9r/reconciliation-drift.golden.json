@@ -1,0 +1,55 @@
+{
+  "comparedUsers": 1,
+  "globalFindings": [
+    {
+      "check": "ACCOUNTING",
+      "code": "UNACCOUNTED_USERS",
+      "ref": "source=2,compared=1,skipped=0"
+    }
+  ],
+  "learners": [
+    {
+      "ambiguousSubjectIds": [],
+      "findings": [
+        {
+          "check": "HISTORICAL_HASH",
+          "code": "RECORD_HASH_MISMATCH",
+          "ref": "exam:9e000000-0001-4000-8000-000000000001"
+        }
+      ],
+      "legacyExamCount": 1,
+      "legacyTypeCounts": {
+        "genel_deneme": 1
+      },
+      "legacyWatermark": 5,
+      "recordHashesMatched": 0,
+      "springExamCount": 1,
+      "springTypeCounts": {
+        "genel_deneme": 1
+      },
+      "status": "DRIFT",
+      "storedWatermark": 5,
+      "trendSubjects": [],
+      "userId": "9a000000-0000-4000-8000-000000000001"
+    },
+    {
+      "ambiguousSubjectIds": [],
+      "findings": [],
+      "legacyExamCount": 0,
+      "legacyTypeCounts": {},
+      "legacyWatermark": 3,
+      "recordHashesMatched": 0,
+      "springExamCount": 0,
+      "springTypeCounts": {},
+      "status": "NOT_BACKFILLED",
+      "storedWatermark": null,
+      "trendSubjects": [],
+      "userId": "9a000000-0000-4000-8000-000000000002"
+    }
+  ],
+  "skippedExams": 0,
+  "skippedIneligibleUsers": 0,
+  "sourceUsers": 2,
+  "unaccountedUsers": 1,
+  "verdict": "DRIFT"
+}

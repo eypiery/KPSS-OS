@@ -1,0 +1,32 @@
+{
+  "fixture": "no-comparable",
+  "historical": true,
+  "trend": true,
+  "checkpoint": null,
+  "baselineUsers": [
+    {
+      "userId": "9a000000-0000-4000-8000-000000000001",
+      "watermark": 1,
+      "exams": [
+        {
+          "id": "9e000000-0001-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "date": "2026-06-07",
+          "name": "Genel Deneme 1",
+          "publisher": null,
+          "note": null,
+          "type": "genel_deneme",
+          "durationMin": 130,
+          "totalQuestions": 120,
+          "createdAt": "2026-06-07T08:00:00.000000Z",
+          "updatedAt": "2026-06-07T08:00:00.000000Z",
+          "subjects": [
+            { "subjectId": "9b000000-0000-4000-8000-000000000001", "correct": 20, "wrong": 6, "blank": 4, "net": 18.5 }
+          ],
+          "topics": []
+        }
+      ]
+    }
+  ],
+  "springUsers": []
+}

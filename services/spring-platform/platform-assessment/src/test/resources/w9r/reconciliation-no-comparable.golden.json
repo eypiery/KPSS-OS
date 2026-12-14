@@ -1,0 +1,27 @@
+{
+  "comparedUsers": 0,
+  "globalFindings": [],
+  "learners": [
+    {
+      "ambiguousSubjectIds": [],
+      "findings": [],
+      "legacyExamCount": 1,
+      "legacyTypeCounts": {
+        "genel_deneme": 1
+      },
+      "legacyWatermark": 1,
+      "recordHashesMatched": 0,
+      "springExamCount": 0,
+      "springTypeCounts": {},
+      "status": "NOT_BACKFILLED",
+      "storedWatermark": null,
+      "trendSubjects": [],
+      "userId": "9a000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "skippedExams": 0,
+  "skippedIneligibleUsers": 0,
+  "sourceUsers": 1,
+  "unaccountedUsers": 0,
+  "verdict": "NO_COMPARABLE_LEARNERS"
+}
