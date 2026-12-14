@@ -188,6 +188,31 @@ export async function runPlannerMigrations(sql: postgres.Sql): Promise<void> {
           CONSTRAINT chk_planner_stream_last_sequence CHECK (last_sequence >= 0)
       );
     `;
+
+    // 5. Learner Planner FACT stream position (W8-B DDL; WAVE8_EXECUTION_BRIEF T4). ONE row per learner: the gapless
+    // `aggregateVersion` of the learner's `learner_planner_facts` stream (`planner.program-day.state.changed` v1 /
+    // `planner.task.state.changed` v1, written by W8-P in the SAME transaction as the rows, after `planner_stream`
+    // — lock order `planner_stream` -> `planner_fact_stream`). Also the `plannerFactStreamPosition` of the
+    // `planner.get-planner-baseline` v1 page. A learner with no row is at 0. NO cross-domain FK, no other column.
+    await tx`
+      CREATE TABLE IF NOT EXISTS planner_fact_stream (
+          user_id UUID PRIMARY KEY,
+          last_sequence BIGINT NOT NULL,
+          CONSTRAINT chk_planner_fact_stream_last_sequence CHECK (last_sequence >= 0)
+      );
+    `;
+
+    // 6. Platform-backbone delivery tracking (W8-B DDL; WAVE8_EXECUTION_BRIEF T5, the WAVE7 T5 analog). ONE row per
+    // `domain_outbox` event the off-by-default second relay target (W8-T) has delivered to `platform_event_backbone`
+    // (only the two Planner fact types ever get a row). Keyed like `domain_outbox.event_id`; the relay finds work by an
+    // ANTI-JOIN on it (no cursor, so a late-committing outbox row is never skipped), and `pruneProcessedOutbox` keeps
+    // a row of the two types until its delivery row exists. Transport state only: no user data, no FK, no other column.
+    await tx`
+      CREATE TABLE IF NOT EXISTS domain_outbox_platform_delivery (
+          event_id UUID PRIMARY KEY,
+          delivered_at TIMESTAMPTZ NOT NULL
+      );
+    `;
   });
 }
 

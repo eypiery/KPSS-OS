@@ -25,6 +25,7 @@ import type {
 import { createPlannerDbClient, pingPlannerDb } from "./db/client.js";
 import { InMemoryPlannerRepository } from "./adapters/in-memory-planner-repository.js";
 import { PostgresPlannerRepository } from "./adapters/postgres-planner-repository.js";
+import { createPlannerBaselineSource } from "./adapters/planner-baseline-source.js";
 import {
   CanonicalPlannerCurriculumProvider,
   HttpPlannerProgressProvider,
@@ -170,6 +171,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
     {
       dbPing: dbClient ? () => pingPlannerDb(dbClient!) : undefined,
     },
+    dbClient ? createPlannerBaselineSource(dbClient) : undefined, // W8-B: planner.get-planner-baseline v1 (PostgreSQL only)
   );
 
   return {

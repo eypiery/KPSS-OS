@@ -65,7 +65,7 @@ afterAll(async () => {
 async function eventsOf(userId: string): Promise<PlannerDayChangedEvent[]> {
   const rows = await db.sql<{ envelope: unknown; event_type: string; aggregate_type: string; aggregate_id: string; contract_version: string }[]>`
     SELECT envelope, event_type, aggregate_type, aggregate_id, contract_version
-    FROM domain_outbox WHERE aggregate_id = ${userId}
+    FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */
   `;
   const events = rows.map((r) => {
     const env = (typeof r.envelope === "string" ? JSON.parse(r.envelope) : r.envelope) as PlannerDayChangedEvent;
@@ -200,12 +200,12 @@ async function dayWithTasks(userId: string, from: number): Promise<PlannerProgra
 }
 
 describe("W4-L producer — schema", () => {
-  it("the Planner DB holds exactly its two business tables plus the delivery-only outbox and the learner stream", async () => {
+  it("the Planner DB holds exactly its two business tables plus the delivery-only outbox, the learner stream and the W8 planner_fact_stream / domain_outbox_platform_delivery", async () => {
     const tables = await db.sql<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
     `;
-    expect(tables.map((t) => t.table_name).sort()).toEqual(["domain_outbox", "planner_stream", "program_days", "tasks"]);
+    expect(tables.map((t) => t.table_name).sort()).toEqual(["domain_outbox", "domain_outbox_platform_delivery", "planner_fact_stream", "planner_stream", "program_days", "tasks"]);
   });
 
   it("the migration is idempotent (re-running it keeps every row, sequence and constraint)", async () => {
@@ -671,7 +671,7 @@ describe("W4-L producer — atomicity (the event, the sequence and the write com
   }
 
   async function outboxCount(userId: string): Promise<number> {
-    const [row] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM domain_outbox WHERE aggregate_id = ${userId}`;
+    const [row] = await db.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM domain_outbox WHERE aggregate_id = ${userId} AND aggregate_type = 'learner_planner_days' /* W8-P isolation: only the W4-L planner.day.changed stream (facts share aggregate_id) */`;
     return Number(row.n);
   }
 

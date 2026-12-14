@@ -286,6 +286,22 @@ export function isLearningBaselineOnlyCaller(callerId: string): boolean {
   return LEARNING_BASELINE_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
 }
 
+/**
+ * W8-B - workloads whose ONLY legitimate access to the Planner owner is the
+ * PLANNER BASELINE route (`planner.get-planner-baseline` v1): the Spring
+ * Planner backfill and parity (`platform-planner`). They hold a Planner pair
+ * credential solely for that route; the same credential must not unlock any
+ * other internal route of the owner (SEC10 permission ceiling, SEC12 confused
+ * deputy). Exact caller ids, owner-controlled code, same rules as the three
+ * ceilings above.
+ */
+export const PLANNER_BASELINE_ONLY_CALLER_IDS: readonly string[] = Object.freeze(["platform-planner"]);
+
+/** True when `callerId` is a planner-baseline-only workload (exact match). */
+export function isPlannerBaselineOnlyCaller(callerId: string): boolean {
+  return PLANNER_BASELINE_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
+}
+
 export interface ServiceAuthOptions {
   /**
    * Explicit, per-call-site opt-in that lets a projection-read-only caller
@@ -306,6 +322,12 @@ export interface ServiceAuthOptions {
    * pass it. Only the literal `true` opts in.
    */
   readonly allowLearningBaselineCaller?: boolean;
+  /**
+   * W8-B - explicit, per-call-site opt-in that lets a planner-baseline-only
+   * caller authenticate. Only the Planner planner-baseline caller policy may
+   * pass it. Only the literal `true` opts in.
+   */
+  readonly allowPlannerBaselineCaller?: boolean;
 }
 
 function authenticateWorkload(
@@ -340,6 +362,9 @@ export function authenticateServiceCaller(
     return false;
   }
   if (isLearningBaselineOnlyCaller(principal.callerId) && options.allowLearningBaselineCaller !== true) {
+    return false;
+  }
+  if (isPlannerBaselineOnlyCaller(principal.callerId) && options.allowPlannerBaselineCaller !== true) {
     return false;
   }
   return principal;

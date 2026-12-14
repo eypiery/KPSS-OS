@@ -21,6 +21,8 @@ import { registerPlannerDaySnapshotRoute } from "./day-snapshot.js";
 import { registerHealthRoutes, type HealthRouteOptions } from "./health.js";
 import { registerMetaRoutes } from "./meta.js";
 import { registerPlannerRoutes } from "./planner.js";
+import type { PlannerBaselineSource } from "../domain/planner-legacy-values.js";
+import { registerPlannerBaselineRoute } from "./planner-baseline.js";
 
 /** W4-L — only a repository with the durable snapshot capability (PostgreSQL) serves the day snapshot. */
 function asDaySnapshotSource(repository: IPlannerRepository): IPlannerDaySnapshotSource | undefined {
@@ -44,6 +46,7 @@ export function registerRoutes(
   progressProvider: IPlannerProgressProvider,
   startTime: number,
   healthOptions?: HealthRouteOptions,
+  plannerBaselineSource?: PlannerBaselineSource,
 ): void {
   const serviceAuthPolicy = createServiceAuthPolicy({
     registryJson: config.serviceAuthCallersJson,
@@ -69,4 +72,6 @@ export function registerRoutes(
   if (evidenceSource) {
     registerLearnerStateEvidenceRoute(server, "planner", evidenceSource, serviceAuthPolicy);
   }
+  // W8-B — `planner.get-planner-baseline` v1 (caller `platform-planner` only); only where the PostgreSQL source exists.
+  if (plannerBaselineSource) registerPlannerBaselineRoute(server, plannerBaselineSource, serviceAuthPolicy);
 }
