@@ -19,8 +19,8 @@ import com.tngtech.archunit.lang.ArchRule;
  * ({@code dev.kpssos.platform.examcatalog}). Wave 3 W3-D added Preparation
  * ({@code dev.kpssos.platform.preparation}). Wave 5 W5-A added the Knowledge Engine
  * ({@code dev.kpssos.platform.knowledgeengine}). Wave 5 W5-K added the Question Bank
- * ({@code dev.kpssos.platform.questionbank}). Wave 7 W7-A added Learning ({@code dev.kpssos.platform.learning}). The
- * "no business context" rule now bans every <b>other</b> context; a dedicated rule keeps each provisioned context inside
+ * ({@code dev.kpssos.platform.questionbank}). Wave 7 W7-A added Learning ({@code dev.kpssos.platform.learning}). Wave 8
+ * W8-A added the Planner ({@code dev.kpssos.platform.planner}). The "no business context" rule now bans every <b>other</b> context; a dedicated rule keeps each provisioned context inside
  * its own lane.
  *
  * <p>Wave 5 W5-W wired the cross-context ports in the composition root. The {@code *_composition_*}
@@ -50,6 +50,21 @@ class SpringFoundationBoundaryTest {
       java.util.Set.of(
           "dev.kpssos.platform.app.curriculum.KnowledgeEngineConceptCatalogs",
           "dev.kpssos.platform.app.curriculum.KnowledgeEngineConceptCatalogsAssembly");
+
+  /**
+   * The Preparation seams the Planner composition may use (WAVE8_EXECUTION_BRIEF §2 T8), taken from W7-H's committed
+   * binding classes ({@code app.learning.LearningCompositionConfiguration} / {@code MigratedPreparationAdapter}).
+   */
+  private static final java.util.Set<String> PLANNER_PREPARATION_SEAMS = java.util.Set.of("MigratedBaselinePreparationQuery", "BaselineTarget");
+
+  /**
+   * The curriculum classes outside {@code curriculum.learningmap..} the Planner composition may use: only {@code
+   * CurriculumIdentity}. T9 resolves topic keys through W7-H's committed {@code
+   * LearningMapAssembly.legacyTopicReferenceResolver}, which lives in {@code curriculum.learningmap}. The Planner is
+   * topic-keyed (D-W8-13), so the concept-mapping seams W7-H uses ({@code TopicConceptMappingLookup}, {@code
+   * TopicConceptResolution}, {@code curriculum.conceptcatalog}) are not Planner seams.
+   */
+  private static final java.util.Set<String> PLANNER_CURRICULUM_SEAMS = java.util.Set.of("dev.kpssos.platform.curriculum.CurriculumIdentity");
 
   private static boolean inPackage(JavaClass clazz, String pkg) {
     String p = clazz.getPackageName();
@@ -98,8 +113,45 @@ class SpringFoundationBoundaryTest {
           });
 
   /**
+   * The exact W8-A seam predicate (WAVE8_EXECUTION_BRIEF §4 W8-A) of {@link
+   * #planner_composition_reaches_other_contexts_only_through_their_seams}, its allowed targets taken from W7-H's committed
+   * binding classes. A class {@code c} matches (is forbidden) iff any of: (1) {@code c} is in {@code preparation..} and its
+   * simple name is not in {MigratedBaselinePreparationQuery, BaselineTarget} (T8); (2) {@code c} is in {@code
+   * curriculum..}, outside {@code curriculum.learningmap..}, and is not {@code CurriculumIdentity} (T9); (3) {@code c} is
+   * in {@code knowledgeengine..}, {@code examcatalog..}, {@code questionbank..}, {@code learning..} or {@code
+   * assessment..} (the Planner may not reach Learning, T3); (4) {@code c} is in {@code account..} and is not {@code
+   * MaterializationEligibilityQuery}; (5) {@code c} is in {@code app..} and outside {@code app.planner..}.
+   * Package-private so the bite test can evaluate the rule.
+   */
+  static final DescribedPredicate<JavaClass> PLANNER_COMPOSITION_FORBIDDEN_TARGET =
+      DescribedPredicate.describe(
+          "a class outside the seams the Planner composition may use",
+          clazz -> {
+            if (inPackage(clazz, "dev.kpssos.platform.preparation")) {
+              return !PLANNER_PREPARATION_SEAMS.contains(clazz.getSimpleName());
+            }
+            if (inPackage(clazz, "dev.kpssos.platform.curriculum")) {
+              return !inPackage(clazz, "dev.kpssos.platform.curriculum.learningmap") && !PLANNER_CURRICULUM_SEAMS.contains(clazz.getName());
+            }
+            if (inPackage(clazz, "dev.kpssos.platform.knowledgeengine")
+                || inPackage(clazz, "dev.kpssos.platform.examcatalog")
+                || inPackage(clazz, "dev.kpssos.platform.questionbank")
+                || inPackage(clazz, "dev.kpssos.platform.learning")
+                || inPackage(clazz, "dev.kpssos.platform.assessment")) {
+              return true;
+            }
+            if (inPackage(clazz, "dev.kpssos.platform.account")) {
+              return !clazz.getSimpleName().equals("MaterializationEligibilityQuery");
+            }
+            if (inPackage(clazz, "dev.kpssos.platform.app")) {
+              return !inPackage(clazz, "dev.kpssos.platform.app.planner");
+            }
+            return false;
+          });
+
+  /**
    * Only the foundation + Account Lifecycle + Curriculum Registry + Exam Catalog + Preparation +
-   * Knowledge Engine + Question Bank + Learning exist.
+   * Knowledge Engine + Question Bank + Learning + Planner exist.
    */
   @ArchTest
   static final ArchRule no_business_context_package =
@@ -108,13 +160,12 @@ class SpringFoundationBoundaryTest {
           .resideInAnyPackage(
               "..platform.catalog..",
               "..platform.knowledge..",
-              "..platform.planner..",
               "..platform.assessment..")
           .because(
               "only Account Lifecycle (Wave 2 W2-B), Curriculum Registry (Wave 3 W3-B), Exam"
                   + " Catalog (Wave 3 W3-C), Preparation (Wave 3 W3-D), the Knowledge Engine (Wave 5"
-                  + " W5-A), the Question Bank (Wave 5 W5-K) and Learning (Wave 7 W7-A) are provisioned;"
-                  + " every later context starts at its own slice");
+                  + " W5-A), the Question Bank (Wave 5 W5-K), Learning (Wave 7 W7-A) and the Planner (Wave 8 W8-A)"
+                  + " are provisioned; every later context starts at its own slice");
 
   /**
    * Account Lifecycle ({@code ..platform.account..}) may depend on the foundation, the
@@ -362,6 +413,78 @@ class SpringFoundationBoundaryTest {
           .allowEmptyShould(true)
           .because("W7-A: the Learning shadow consumer is not wired in Wave 7 (tests assemble it)");
 
+  /**
+   * The Planner ({@code ..platform.planner..}, Wave 8 W8-A) may depend on the foundation, the generated neutral contracts,
+   * its own package and libraries — never the app, never a sibling business context (§M28), and in particular never
+   * Learning (T3: the Preparation scope shape is copied, not imported). A deny-list in the exact form of the lane rules
+   * above: every cross-context input reaches the Planner through its own ports ({@code ..platform.planner.port..}),
+   * implemented in the composition root (WAVE8_EXECUTION_BRIEF §2 T3 / T12).
+   */
+  @ArchTest
+  static final ArchRule planner_stays_in_its_lane =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.planner..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "..platform.app..",
+              "..platform.account..",
+              "..platform.curriculum..",
+              "..platform.examcatalog..",
+              "..platform.preparation..",
+              "..platform.knowledgeengine..",
+              "..platform.questionbank..",
+              "..platform.catalog..",
+              "..platform.knowledge..",
+              "..platform.learning..",
+              "..platform.assessment..")
+          .because(
+              "a bounded context depends only on the foundation + published contracts + itself (§M28);"
+                  + " it never reaches into the app or a sibling context");
+
+  /**
+   * W8-A (WAVE8_EXECUTION_BRIEF §4 W8-A, T12): the Planner composition ({@code ..platform.app.planner..}, incl. W8-K's
+   * {@code app.planner.parity}) reaches other contexts ONLY through their seams — the exact predicate {@link
+   * #PLANNER_COMPOSITION_FORBIDDEN_TARGET}. Empty until W8-H lands its composition ({@code allowEmptyShould}). Its bite
+   * case is the plain-JUnit {@code PlannerCompositionSeamBiteTest}.
+   */
+  @ArchTest
+  static final ArchRule planner_composition_reaches_other_contexts_only_through_their_seams =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.app.planner..")
+          .should()
+          .dependOnClassesThat(PLANNER_COMPOSITION_FORBIDDEN_TARGET)
+          .allowEmptyShould(true)
+          .because("W8-A: the Planner composition builds its cross-context graph only through the seams of the contexts (T12)");
+
+  /** W8-A (T12): the Planner baseline backfill is wired and run only by its own composition package. */
+  @ArchTest
+  static final ArchRule only_the_planner_composition_reaches_the_planner_backfill =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.app..")
+          .and()
+          .resideOutsideOfPackage("..platform.app.planner..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..platform.planner.backfill..")
+          .allowEmptyShould(true)
+          .because("W8-A: the Planner backfill is an operator one-shot behind its own switch, never part of normal boot");
+
+  /** W8-A (T12): the Planner shadow consumer is never wired in main — tests and the W8-X driver assemble it. */
+  @ArchTest
+  static final ArchRule the_composition_never_wires_the_planner_shadow_consumer =
+      noClasses()
+          .that()
+          .resideInAPackage("dev.kpssos.platform.app..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..platform.planner.shadow..")
+          .allowEmptyShould(true)
+          .because("W8-A: the Planner shadow consumer is not wired in Wave 8 (tests assemble it, T12)");
+
   /** W7-A (T12): the curriculum learning-map seam ({@code curriculum.learningmap}) stays curriculum-local. */
   @ArchTest
   static final ArchRule learning_map_seam_stays_curriculum_local =
@@ -577,6 +700,18 @@ class SpringFoundationBoundaryTest {
           .beAnnotatedWith(org.springframework.stereotype.Controller.class)
           .because("W7-A has no HTTP route for Learning");
 
+  /** W8-A is provisioning only — the Planner exposes NO HTTP route (non-authoritative in Wave 8). */
+  @ArchTest
+  static final ArchRule planner_has_no_http_controller =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.planner..")
+          .should()
+          .beAnnotatedWith(org.springframework.web.bind.annotation.RestController.class)
+          .orShould()
+          .beAnnotatedWith(org.springframework.stereotype.Controller.class)
+          .because("W8-A has no HTTP route for the Planner");
+
   /** The ONLY cross-package dev.kpssos dependency is the generated neutral contracts (M9.1). */
   @ArchTest
   static final ArchRule only_neutral_contracts_are_consumed_from_outside =
@@ -618,7 +753,8 @@ class SpringFoundationBoundaryTest {
               "..platform.preparation..",
               "..platform.knowledgeengine..",
               "..platform.questionbank..",
-              "..platform.learning..")
+              "..platform.learning..",
+              "..platform.planner..")
           .because("technical primitives never depend on a business context (§M9.6)");
 
   /** No cross-context / any-schema data-access shortcut helper. */

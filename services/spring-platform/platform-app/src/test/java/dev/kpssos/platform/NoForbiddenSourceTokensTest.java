@@ -36,6 +36,9 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code platform-learning/src/main} and {@code platform-app/src/main/java/dev/kpssos/platform/app/learning/} (the
  * composition must name {@code PreparationProgressStore}); every other token stays forbidden there too, and both tokens
  * stay forbidden in every other scanned root — V019 in the non-exempt {@code platform-foundation/src/main} included.
+ *
+ * <p>Wave 8 W8-A (WAVE8_EXECUTION_BRIEF §4 W8-A): {@code platform-planner/src/main} joins the scan with no exemption —
+ * every token, the two Learning aggregate-name tokens included, stays forbidden there.
  */
 class NoForbiddenSourceTokensTest {
 
@@ -77,6 +80,7 @@ class NoForbiddenSourceTokensTest {
           "platform-knowledge-engine",
           "platform-question-bank",
           "platform-learning",
+          "platform-planner",
           "platform-app");
 
   /** True iff {@code token} is allowed in {@code file} (only the Learning aggregate tokens, only under their roots). */
@@ -135,6 +139,25 @@ class NoForbiddenSourceTokensTest {
     assertThat(roots.stream().anyMatch(r -> Files.isDirectory(r) && r.normalize().toString().replace('\\', '/').endsWith("platform-learning/src/main")))
         .as("platform-learning/src/main is scanned")
         .isTrue();
+    // W8-A: the Planner module is part of the scan too (a missing root would make the scan of it vacuous)
+    assertThat(roots.stream().anyMatch(r -> Files.isDirectory(r) && r.normalize().toString().replace('\\', '/').endsWith("platform-planner/src/main")))
+        .as("platform-planner/src/main is scanned")
+        .isTrue();
+  }
+
+  /** W8-A bite case: the Planner root is scanned without any exemption (a Learning aggregate token fails there). */
+  @Test
+  void thePlannerRootHasNoExemption(@TempDir Path tmp) throws IOException {
+    write(tmp, "platform-planner/src/main/java/dev/kpssos/platform/planner/Bad.java", "class Bad { PreparationProgressStore s; }");
+    write(tmp, "platform-planner/src/main/resources/db/x.sql", "-- SUPABASE_SERVICE_ROLE");
+    write(tmp, "platform-planner/src/main/java/dev/kpssos/platform/planner/Good.java", "class Good { }");
+    ScanResult result = scan(List.of(tmp.resolve("platform-planner/src/main")));
+    assertThat(result.scanned()).isEqualTo(3);
+    assertThat(result.hits())
+        .hasSize(2)
+        .anySatisfy(h -> assertThat(h).contains("Bad.java").endsWith(":: PreparationProgress"))
+        .anySatisfy(h -> assertThat(h).contains("x.sql").endsWith(":: SUPABASE_SERVICE_ROLE"));
+    assertThat(SCANNED_MODULES).contains("platform-planner");
   }
 
   /**

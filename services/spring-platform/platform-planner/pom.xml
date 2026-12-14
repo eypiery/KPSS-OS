@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kpssos.platform</groupId>
+    <artifactId>spring-platform-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>platform-planner</artifactId>
+  <name>KPSS-OS Spring Platform — Planner</name>
+  <description>
+    The Planner bounded context (MIGRATION_ROADMAP §M21, Wave 8 W8-A). A JAR module inside the modular monolith —
+    NOT a separate Spring Boot application, NOT a separate deployable. It owns the Spring side of the learner's study
+    program in its OWN logical schema (`planner`, Flyway V020): the lossless mirrors of the legacy `program_days` and
+    `tasks` rows, the append-only sealed-day records and post-seal change log, the quarantine of unresolved topic keys,
+    the backfill runs / checkpoints and the shadow consumer's cursor / receipt / incident / report state — behind
+    context-bound, search-path-pinned, non-privileged DB roles (runtime `kpss_planner_app`, import-only
+    `kpss_planner_backfill`).
+
+    NON-AUTHORITATIVE in Wave 8 (DEV_READY(8)): planner-api stays the legacy authority. W8-A provisions the context
+    only (schema, privilege seam, readiness, ports and store interfaces). Legacy ports, stores, backfill, shadow and
+    reconciliation are later slices; the composition root wires them. No HTTP route exists here.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Explicit SQL only (JdbcClient + HikariCP). No JPA / Hibernate — auto-DDL is impossible
+         by construction. Transitive from platform-foundation, declared for clarity. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+    </dependency>
+
+    <!-- test -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-sdk-testing</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit-junit5</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

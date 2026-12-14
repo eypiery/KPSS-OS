@@ -231,3 +231,40 @@ kpss:
         credential: ${KPSS_PLATFORM_LEARNING_BASELINE_CREDENTIAL:}
       shadow:
         max-hold-passes: 20
+    # Planner bounded context (Wave 8 W8-A, §M21 / §M28) — dev.kpssos.platform.planner.PlannerModule is
+    # @ConditionalOnProperty(kpss.platform.planner.datasource.jdbc-url) and OFF by default. That key is deliberately NOT
+    # declared below (same discipline as every context above: an empty-string yaml default would wrongly activate the
+    # module). The context is wired ONLY when KPSS_PLATFORM_PLANNER_DATASOURCE_JDBC_URL is set, alongside:
+    #   KPSS_PLATFORM_PLANNER_DATASOURCE_USERNAME / _PASSWORD — the context's OWN non-privileged runtime role
+    #       kpss_planner_app (V020 matrix: SELECT+INSERT+UPDATE on the two legacy mirrors, SELECT+INSERT on the sealed
+    #       records, the post-seal log and the quarantine, SELECT only on the backfill and shadow tables, EXECUTE on exactly
+    #       the six shadow / parity write paths; no DELETE, no privilege outside planner). NOT the kpss_planner_backfill
+    #       role, NOT the foundation runtime DataSource, NOT a schema owner.
+    #   KPSS_PLATFORM_PLANNER_DATASOURCE_SCHEMA                — default and only legal value "planner"
+    #   KPSS_PLATFORM_PLANNER_DATASOURCE_MAX_POOL_SIZE         — default 4
+    #   KPSS_PLATFORM_PLANNER_DATASOURCE_CONNECT_TIMEOUT_SECONDS / _SOCKET_TIMEOUT_SECONDS — default 10 / 30
+    # Readiness key: planner. NON-AUTHORITATIVE: planner-api stays the legacy writer; no route; the shadow consumer is
+    # never wired in main (tests and the W8-X driver assemble it).
+    # The keys declared below are inert while the context is not wired, and all off / empty by default:
+    #   backfill.enabled / run-key — the OPERATOR baseline backfill (W8-E, wired by W8-H): runs once at startup ONLY when
+    #       the context is wired AND enabled=true AND kpss.platform.environment is non-production AND the backfill role
+    #       passes its privilege guard. Its optional backfill pool is NOT declared here (same reason as above):
+    #       KPSS_PLATFORM_PLANNER_BACKFILL_DATASOURCE_JDBC_URL / _USERNAME / _PASSWORD (role kpss_planner_backfill, V020:
+    #       SELECT+INSERT+UPDATE on the two mirrors, SELECT+INSERT on the sealed records, the post-seal log
+    #       (MIGRATION_BASELINE 'rebaselined' rows only) and the quarantine, SELECT+INSERT+UPDATE on the run / checkpoint
+    #       tables, nothing on the shadow tables, no function), checked against its exact boundary before anything is imported.
+    #   baseline-client.* — planner.get-planner-baseline v1 (GET /v1/internal/planner/planner-baseline): the planner-api
+    #       base URL, page size 1..10, caller id platform-planner and the Stage-1 credential, which is ENVIRONMENT ONLY
+    #       (never committed); a client built with it empty refuses to start.
+    #   shadow.max-hold-passes — passes a learner stream may HOLD on a sequence gap before SEQUENCE_GAP halts it.
+    planner:
+      backfill:
+        enabled: ${KPSS_PLATFORM_PLANNER_BACKFILL_ENABLED:false}
+        run-key: ${KPSS_PLATFORM_PLANNER_BACKFILL_RUN_KEY:}
+      baseline-client:
+        base-url: ${KPSS_PLATFORM_PLANNER_BASELINE_BASE_URL:}
+        page-size: 10
+        caller-id: platform-planner
+        credential: ${KPSS_PLATFORM_PLANNER_BASELINE_CREDENTIAL:}
+      shadow:
+        max-hold-passes: 20

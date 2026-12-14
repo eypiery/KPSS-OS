@@ -41,6 +41,7 @@
     <module>platform-knowledge-engine</module>
     <module>platform-question-bank</module>
     <module>platform-learning</module>
+    <module>platform-planner</module>
     <module>platform-app</module>
   </modules>
 
