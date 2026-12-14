@@ -1,0 +1,542 @@
+{
+  "contract": "assessment.learnerViews",
+  "contractVersion": 1,
+  "def": "LearnerResultView",
+  "note": "W9-C (T6, T10, D-W9-8). Per-subject tallies only: rightCount / wrongCount / blankCount / net, never a correct* / scoring* key, no per-question outcome.",
+  "validViews": [
+    {
+      "name": "four-subjects",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "single-subject-120",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30Z",
+        "sections": [
+          {
+            "subject": "vatandaslik",
+            "rightCount": 90,
+            "wrongCount": 25,
+            "blankCount": 5,
+            "net": 83.75
+          }
+        ]
+      }
+    },
+    {
+      "name": "all-wrong",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.5Z",
+        "sections": [
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 120,
+            "blankCount": 0,
+            "net": -30
+          }
+        ]
+      }
+    }
+  ],
+  "rejectedViews": [
+    {
+      "name": "correct-count-key",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1,
+            "correctCount": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "scoring-policy-id",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ],
+        "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd"
+      }
+    },
+    {
+      "name": "per-question-outcomes",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ],
+        "questions": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "outcome": "CORRECT"
+          }
+        ]
+      }
+    },
+    {
+      "name": "net-three-decimals",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.333
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "net-over-120",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 120.25
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-subject",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "fizik",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-sections",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": []
+      }
+    },
+    {
+      "name": "six-sections",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "count-121",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 121,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing-submitted-at",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    }
+  ],
+  "integrityOnly": [
+    {
+      "name": "subjects-out-of-order",
+      "rule": "sectionOrder",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate-subject",
+      "rule": "sectionOrder",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty-section",
+      "rule": "sectionNonEmpty",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-11-20T10:15:30.123456Z",
+        "sections": [
+          {
+            "subject": "cografya",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "subject": "matematik",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 0
+          },
+          {
+            "subject": "tarih",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "subject": "turkce",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    }
+  ]
+}

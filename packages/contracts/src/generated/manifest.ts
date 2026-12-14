@@ -838,6 +838,31 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "events/assessment-attempt-completed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/assessment-attempt-completed.v1.json",
+    "kind": "event",
+    "name": "assessment.attempt.completed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W9-C",
+    "eventType": "assessment.attempt.completed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "AssessmentAttemptCompletedAggregateType",
+      "AssessmentAttemptCompletedEnvelopeVersion",
+      "AssessmentAttemptCompletedEvent",
+      "AssessmentAttemptCompletedEventType",
+      "AssessmentAttemptCompletedPayload",
+      "AssessmentAttemptCompletedQuestion",
+      "AssessmentAttemptCompletedSection",
+      "AssessmentAttemptOutcome"
+    ]
+  },
+  {
     "module": "shared/ai-tool-invocation.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/shared/ai-tool-invocation.v1.json",
     "kind": "shared",
@@ -946,6 +971,54 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "DeliveryVisibility",
       "KeContentVersionDeliveryArtifact",
       "LearnerQuestionDeliveryArtifact"
+    ]
+  },
+  {
+    "module": "shared/exam-scoring-policy.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/exam-scoring-policy.v1.json",
+    "kind": "shared",
+    "name": "examCatalog.scoringPolicy",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W9-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "ExamScoringPolicy",
+      "ExamScoringRuleKind"
+    ]
+  },
+  {
+    "module": "shared/assessment.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json",
+    "kind": "shared",
+    "name": "assessment.learnerViews",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W9-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "AssessmentAttemptStatus",
+      "AssessmentResultOrigin",
+      "AssessmentSectionMappingStatus",
+      "HistoricalResultSection",
+      "HistoricalResultView",
+      "LearnerAttemptQuestion",
+      "LearnerAttemptResponse",
+      "LearnerAttemptView",
+      "LearnerResultSection",
+      "LearnerResultView",
+      "RecordAnswerRequest",
+      "StartAttemptRequest"
     ]
   },
   {
@@ -1322,6 +1395,29 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "GetAssessmentExamSnapshotFailureCode",
       "GetAssessmentExamSnapshotRequest",
       "GetAssessmentExamSnapshotResponse"
+    ]
+  },
+  {
+    "module": "queries/assessment.get-historical-results-baseline.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/assessment.get-historical-results-baseline.v1.json",
+    "kind": "query",
+    "name": "assessment.getHistoricalResultsBaseline",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W9-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "GET /v1/internal/exams/historical-results-baseline?afterUserId=&limit= — internal service-authenticated caller `platform-assessment` only (central ceiling ASSESSMENT_BASELINE_ONLY_CALLER_IDS in packages/service-core, authorized on the returned principal before any parsing; every other caller gets the same 403, even with an invalid `limit`); a malformed `afterUserId`, an unknown query key or a `limit` outside 1..20 maps to the repository's 400 VALIDATION error. Never a browser, BFF or end-user route.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetHistoricalResultsBaselineRequest",
+      "GetHistoricalResultsBaselineResponse",
+      "HistoricalBaselineExam",
+      "HistoricalBaselineSubjectResult",
+      "HistoricalBaselineTopicResult",
+      "HistoricalBaselineUser"
     ]
   },
   {

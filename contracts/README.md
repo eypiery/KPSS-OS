@@ -511,6 +511,45 @@ caller `core`, closed body `{userId, threadId?, message (1..1000), image?}`, NDJ
 Tests: `packages/contracts/src/__tests__/{ai-learner-context-contract,ai-tool-invocation-contract,ai-coach-orchestration-contract,answer-key-leak,neutral-contracts}.test.ts`
 and the compile-time locks in `neutral-parity.ts`.
 
+## Wave 9 W9-C — the Assessment contracts: scoring policy, learner views, attempt-completed fact, historical baseline
+
+`docs/architecture/WAVE9_EXECUTION_BRIEF.md` §4 "W9-C" (T2a, T6, T7, T8, T9, T10, D-W9-1, D-W9-3 … D-W9-8). Four
+modules and nine goldens, one registration commit (the contract registry holder, agent CB, before W9-B). CONTRACT ONLY
+here: the scoring policy is stored and registered by W9-K, the attempt engine and the outbox producer are W9-E, the
+learner routes W9-P (off by default), the baseline route W9-B, the backfill W9-H and the parity W9-R.
+
+| Module | Kind | What it pins |
+|---|---|---|
+| `shared/exam-scoring-policy.v1.json` | shared | `examCatalog.scoringPolicy` v1: `{id, examVersionId, ruleKind: NET_WRONG_PENALTY, wrongAnswersPerDeduction 1..32767, netScale 2, policyHash, provenance (1..500)}`; `policyHash = sha256(JCS({examVersionId, netScale, provenance, ruleKind, wrongAnswersPerDeduction}))`, `id` = UUID v3 of `kpss-os:exam-catalog:v1:scoring-policy:<examVersionId>:<policyHash>`; KPSS v1 = 4 wrong answers per deduction, scale 2 |
+| `shared/assessment.v1.json` | shared | `assessment.learnerViews` v1: `LearnerAttemptView {attemptId, status, questions[{position, snapshot: AttemptServingQuestionSnapshot}], responses[{questionVersionId, selectedOptionId or null}]}`, `LearnerResultView {attemptId, submittedAt, sections[{subject, rightCount, wrongCount, blankCount, net}]}`, `HistoricalResultView {id, origin, resultDate, name, publisher, type, totalQuestions, sections[{sectionKey, curriculumSubjectId, mappingStatus, counts, net}]}`, `StartAttemptRequest {questionVersionIds 1..120 unique}`, `RecordAnswerRequest {selectedOptionId or null}` |
+| `events/assessment-attempt-completed.v1.json` | event | `assessment.attempt.completed` v1, producer `kpss-platform-assessment`, aggregate `assessment_attempt` (= `attemptId`, `aggregateVersion` 1); payload `{attemptId, userId, preparationId, examVersionId, scoringPolicyId, completedAt, sections[{subject, correct, wrong, blank, net}] (<= 5), questions[{questionVersionId, outcome}] (<= 120)}` |
+| `queries/assessment.get-historical-results-baseline.v1.json` | query | `assessment.getHistoricalResultsBaseline` v1: `GET /v1/internal/exams/historical-results-baseline?afterUserId=&limit=1..20` -> `{users[{userId, watermark, exams[T7 record]}], nextAfterUserId}`; caller `platform-assessment` only (central ceiling `ASSESSMENT_BASELINE_ONLY_CALLER_IDS`) |
+
+**Learner key ban (T10, D-W9-8).** The learner views obey `QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY` verbatim: counts
+are `rightCount` / `wrongCount` / `blankCount` / `net`, and the learner's own selections are `responses` (an `answers`
+key would trip the ban). No view carries the answer key, a rubric, a rationale, a per-question outcome or a
+scoring-policy field, even after submit. The event and the baseline query are server-only (outside the scoped ban)
+and still carry no key, selected option, rubric or rationale (`answer-key-leak.test.ts` "W9-C").
+
+**Payload bound (T6).** Per question the event carries ONLY `{questionVersionId, outcome}`; the content hash and the
+concept ids are read from the immutable Assessment `pinned_question` row. The max-size golden (n = 120, every bounded
+envelope string at its maximum) serializes to 11 434 bytes, under the 12 288-byte headroom and the foundation
+`platform_outbox` CHECK `pg_column_size(envelope) <= 16384` (W9-E proves the real jsonb insert).
+
+**T7 record hash.** Every baseline exam carries exactly the T7 members: 6-digit `Z` timestamps formatted in SQL,
+verbatim free text (`""` is not `null`), the RECORDED `NUMERIC(5,2)` net as a JSON number; in the hash `net` is a
+2-fraction-digit string and subjects / topics are sorted in ordinal UTF-16 order. The TS helper
+(`computeAssessmentHistoricalRecordHash`) reproduces W9-L's frozen `w9-historical-record-hashes.v1.json` byte for byte.
+Value domains follow the exams DDL (a legal legacy row never fails the query).
+
+**Golden vectors:** `contracts/conformance/{exam-catalog.scoring-policy,assessment.learner-attempt-view,assessment.learner-result-view,assessment.historical-result-view,assessment.attempt-completed,assessment.attempt-completed.max-size,assessment.get-historical-results-baseline,assessment.get-historical-results-baseline.pages,assessment.get-historical-results-baseline.max-size}.v1.golden.json`.
+The pages golden (W9-H's stub, W9-B's live lane) is a 3-page keyset sequence at limit 2: W9-L's three seed users
+(including the all-deleted user, `exams: []`) plus two synthetic users. The baseline max-size golden is a sizing
+reference for one maximal record, not a bound (D-W9-13). TS mirrors:
+`packages/contracts/src/{exam-scoring-policy,assessment-attempt,assessment-attempt-completed-events,assessment-historical-baseline}.ts`.
+Tests: `packages/contracts/src/__tests__/{exam-scoring-policy,assessment-attempt,assessment-attempt-completed-events,assessment-historical-baseline,answer-key-leak,neutral-contracts}.test.ts`
+and the compile-time locks in `neutral-parity.ts`.
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any

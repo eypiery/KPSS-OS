@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/assessment.get-historical-results-baseline.v1.json",
+  "title": "assessment.getHistoricalResultsBaseline query (v1)",
+  "description": "W9-C (WAVE9_EXECUTION_BRIEF §2 T7, T8, T9, D-W9-4, D-W9-5, §4 'W9-C' / 'W9-B'). Query: one keyset page of the HISTORICAL RESULTS BASELINE of the exams-api service (the legacy denemeler) — for each user of the baseline user set `exams.user_id ∪ exams_stream.user_id` in ascending user id order, the user's FULL exam set (every `exams` row with ALL of its `exam_subject_results` and `exam_topic_results` rows; `[]` when every exam of the user was deleted: the `exams_stream` row survives, so the consumer set-replaces that user to an empty result set) and the user's `watermark` (`exams_stream.last_sequence`, 0 when the user has no stream row), all read in ONE `REPEATABLE READ READ ONLY` transaction per page, so a writer committing mid-page is wholly in or wholly out of a user's rows AND watermark. It is the backfill source of the Spring Assessment `MIGRATION_BASELINE` results (W9-H) and the input of the historical parity (W9-R). Every exam carries exactly the T7 members in the T7 encodings, so that the per-record canonical hash `sha256(JCS(record))` computed from a page (TS) equals the one computed from the Assessment store (Java): `createdAt` / `updatedAt` are RFC 3339 UTC with EXACTLY 6 fraction digits and `Z`, formatted IN SQL (`to_char(ts AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')`, never through a JS Date); free text (`name`, `publisher`, `note`) is verbatim (no trim, no Unicode normalization; `\"\"` stays `\"\"`, distinct from `null`); `net` is the legacy RECORDED `NUMERIC(5,2)` value as a JSON number with at most two decimals (as `assessment.getExamSnapshot`), never recomputed; in the hash it is a 2-fraction-digit string (`Number(net).toFixed(2)`). Value domains follow the exams DDL (TEXT unbounded, `type` VARCHAR(32), ids VARCHAR(128), SMALLINT counts >= 0, `total_questions` > 0, `duration_min` NULL or > 0): a legal legacy row never fails the query. Read-only: served from a separate adapter, never a write path; no outbox event. No Preparation key anywhere (the consumer attributes results to the deterministic baseline Preparation). INTERNAL ONLY: caller `platform-assessment` only, behind the central ceiling `ASSESSMENT_BASELINE_ONLY_CALLER_IDS`, authorized before parsing, with the same 403 for every other caller.",
+  "x-contract": {
+    "kind": "query",
+    "name": "assessment.getHistoricalResultsBaseline",
+    "version": 1,
+    "transport": "GET /v1/internal/exams/historical-results-baseline?afterUserId=&limit= — internal service-authenticated caller `platform-assessment` only (central ceiling ASSESSMENT_BASELINE_ONLY_CALLER_IDS in packages/service-core, authorized on the returned principal before any parsing; every other caller gets the same 403, even with an invalid `limit`); a malformed `afterUserId`, an unknown query key or a `limit` outside 1..20 maps to the repository's 400 VALIDATION error. Never a browser, BFF or end-user route.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W9-C"
+  },
+  "$defs": {
+    "GetHistoricalResultsBaselineRequest": {
+      "title": "GetHistoricalResultsBaselineRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no user selector other than the keyset, no Preparation key, no client identity.",
+      "properties": {
+        "afterUserId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The keyset cursor: return users whose id is strictly greater (PostgreSQL uuid order). Omit for the first page."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Users per page, 1..20."
+        }
+      },
+      "required": ["limit"]
+    },
+    "GetHistoricalResultsBaselineResponse": {
+      "title": "GetHistoricalResultsBaselineResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One baseline page: users in strictly ascending user id order (at most `limit`), each with the full exam set and watermark, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page (the last user's id) or `null` on the last page.",
+      "properties": {
+        "users": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/HistoricalBaselineUser" },
+          "tsType": "HistoricalBaselineUser[]",
+          "$comment": "tsType keeps the TypeScript target a plain array; the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The page's users, strictly ascending by user id, at most the request `limit` (<= 20). Ordering and the cursor rule are cross-element rules the producer guarantees and a consumer checks (`hasHistoricalResultsBaselinePageOrder`)."
+        },
+        "nextAfterUserId": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "The keyset cursor for the next page (the last user's id), or `null` when this is the last page."
+        }
+      },
+      "required": ["users", "nextAfterUserId"]
+    },
+    "HistoricalBaselineUser": {
+      "title": "HistoricalBaselineUser",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One user of the baseline user set with the FULL exam set (possibly empty) and the source watermark, read in the same snapshot. No Preparation key.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The user (`exams.user_id` / `exams_stream.user_id`)."
+        },
+        "watermark": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`exams_stream.last_sequence` of the user, read in the SAME snapshot as the exams (0 when absent): the set-replace watermark of the consumer (re-running at an unchanged watermark writes nothing)."
+        },
+        "exams": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/HistoricalBaselineExam" },
+          "description": "Every live `exams` row of the user (unique by `id`; producer order `date`, `createdAt`, `id`; a consumer keys exams by `id`). `[]` for a user whose exams were all deleted. Unbounded per user (the maximum exams per page is a TBD runbook value, D-W9-13)."
+        }
+      },
+      "required": ["userId", "watermark", "exams"]
+    },
+    "HistoricalBaselineExam": {
+      "title": "HistoricalBaselineExam",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One legacy `exams` row with all of its results: EXACTLY the T7 record members (the canonical hash input, `net` aside, which the hash encodes as a 2-fraction-digit string). Nullability follows the exams DDL.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`exams.id` (lowercase canonical UUID; = the Spring result id, D-W9-5)."
+        },
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`exams.user_id` (lowercase canonical UUID); equals the enclosing user's id."
+        },
+        "date": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "`exams.date` as `YYYY-MM-DD`."
+        },
+        "name": { "type": "string", "description": "`exams.name` (TEXT NOT NULL), verbatim." },
+        "publisher": { "type": ["string", "null"], "description": "`exams.publisher` verbatim, or `null` when SQL NULL (`\"\"` stays `\"\"`)." },
+        "note": { "type": ["string", "null"], "description": "`exams.note` verbatim, or `null` when SQL NULL (`\"\"` stays `\"\"`)." },
+        "type": { "type": "string", "maxLength": 32, "description": "`exams.type` (VARCHAR(32) NOT NULL), the legacy string verbatim." },
+        "durationMin": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 32767,
+          "description": "`exams.duration_min` (SMALLINT, NULL or > 0)."
+        },
+        "totalQuestions": { "type": "integer", "minimum": 1, "maximum": 32767, "description": "`exams.total_questions` (SMALLINT, > 0)." },
+        "createdAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{6}Z$",
+          "description": "`exams.created_at`, RFC 3339 UTC with exactly 6 fraction digits and `Z`, formatted in SQL."
+        },
+        "updatedAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{6}Z$",
+          "description": "`exams.updated_at`, RFC 3339 UTC with exactly 6 fraction digits and `Z`, formatted in SQL."
+        },
+        "subjects": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/HistoricalBaselineSubjectResult" },
+          "description": "Every `exam_subject_results` row of the exam (possibly empty), unique by `subjectId` (the owner's UNIQUE (exam_id, subject_id)), sorted by `subjectId` in ordinal UTF-16 code-unit order (`hasHistoricalResultsBaselineRecordOrder`)."
+        },
+        "topics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/HistoricalBaselineTopicResult" },
+          "description": "Every `exam_topic_results` row of the exam (`[]` when none), unique by `topicId`, sorted by `topicId` in ordinal UTF-16 code-unit order."
+        }
+      },
+      "required": ["id", "userId", "date", "name", "publisher", "note", "type", "durationMin", "totalQuestions", "createdAt", "updatedAt", "subjects", "topics"]
+    },
+    "HistoricalBaselineSubjectResult": {
+      "title": "HistoricalBaselineSubjectResult",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `exam_subject_results` row: the legacy subject id verbatim, the counts and the RECORDED net. Row id, owner ids and timestamps are not carried.",
+      "properties": {
+        "subjectId": { "type": "string", "maxLength": 128, "description": "`subject_id` (VARCHAR(128) NOT NULL), verbatim (a Core subject UUID as text; mapped by the consumer through Curriculum v1 `legacy_subject_id`, D-W9-4)." },
+        "correct": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "`correct` (SMALLINT, >= 0)." },
+        "wrong": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "`wrong` (SMALLINT, >= 0)." },
+        "blank": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "`blank` (SMALLINT, >= 0)." },
+        "net": {
+          "type": "number",
+          "minimum": -999.99,
+          "maximum": 999.99,
+          "multipleOf": 0.01,
+          "description": "`net` (NUMERIC(5,2)) as recorded, a JSON number with at most two decimals (the nearest double of the decimal, e.g. `Number(\"12.25\")`). Never recomputed."
+        }
+      },
+      "required": ["subjectId", "correct", "wrong", "blank", "net"]
+    },
+    "HistoricalBaselineTopicResult": {
+      "title": "HistoricalBaselineTopicResult",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `exam_topic_results` row: the legacy topic id verbatim and the counts (the legacy table has no net).",
+      "properties": {
+        "topicId": { "type": "string", "maxLength": 128, "description": "`topic_id` (VARCHAR(128) NOT NULL), verbatim." },
+        "correctCount": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "`correct_count` (SMALLINT, >= 0)." },
+        "wrongCount": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "`wrong_count` (SMALLINT, >= 0)." },
+        "blankCount": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "`blank_count` (SMALLINT, >= 0)." }
+      },
+      "required": ["topicId", "correctCount", "wrongCount", "blankCount"]
+    }
+  }
+}

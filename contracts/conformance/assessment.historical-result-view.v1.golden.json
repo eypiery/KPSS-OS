@@ -1,0 +1,632 @@
+{
+  "contract": "assessment.learnerViews",
+  "contractVersion": 1,
+  "def": "HistoricalResultView",
+  "note": "W9-C (T7, T10, D-W9-4, D-W9-5). A stored result as the learner sees it: a migrated legacy deneme (id = legacy exams.id; sections keyed by the legacy subject id, MAPPED / UNMAPPED) or a Spring attempt result (sections keyed by the QB subject, NOT_APPLICABLE). Topics, note, timestamps and the scoring-policy pin stay server-side.",
+  "validViews": [
+    {
+      "name": "baseline-mapped-and-unmapped",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "baseline-empty-strings-and-no-sections",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "",
+        "publisher": "",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": []
+      }
+    },
+    {
+      "name": "spring-attempt",
+      "view": {
+        "id": "9c000000-0000-4000-8000-0000000000a1",
+        "origin": "SPRING_ATTEMPT",
+        "resultDate": "2026-11-20",
+        "name": "Deneme",
+        "publisher": null,
+        "type": null,
+        "totalQuestions": 4,
+        "sections": [
+          {
+            "sectionKey": "cografya",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "sectionKey": "matematik",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "sectionKey": "tarih",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "sectionKey": "turkce",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    }
+  ],
+  "rejectedViews": [
+    {
+      "name": "note-carried",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ],
+        "note": "x"
+      }
+    },
+    {
+      "name": "topics-carried",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ],
+        "topics": []
+      }
+    },
+    {
+      "name": "scoring-policy-id",
+      "view": {
+        "id": "9c000000-0000-4000-8000-0000000000a1",
+        "origin": "SPRING_ATTEMPT",
+        "resultDate": "2026-11-20",
+        "name": "Deneme",
+        "publisher": null,
+        "type": null,
+        "totalQuestions": 4,
+        "sections": [
+          {
+            "sectionKey": "cografya",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "sectionKey": "matematik",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "sectionKey": "tarih",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "sectionKey": "turkce",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ],
+        "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd"
+      }
+    },
+    {
+      "name": "correct-count-key",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5,
+            "correctCount": 1
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-origin",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "IMPORTED",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-mapping-status",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "GUESSED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "type-33",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty-section-key",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "net-three-decimals",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.501
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "total-questions-zero",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 0,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    }
+  ],
+  "integrityOnly": [
+    {
+      "name": "mapped-without-curriculum-id",
+      "rule": "mapping",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": null,
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "unmapped-with-curriculum-id",
+      "rule": "mapping",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000002",
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "baseline-not-applicable-section",
+      "rule": "origin",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          }
+        ]
+      }
+    },
+    {
+      "name": "spring-with-legacy-type",
+      "rule": "origin",
+      "view": {
+        "id": "9c000000-0000-4000-8000-0000000000a1",
+        "origin": "SPRING_ATTEMPT",
+        "resultDate": "2026-11-20",
+        "name": "Deneme",
+        "publisher": null,
+        "type": "genel_deneme",
+        "totalQuestions": 4,
+        "sections": [
+          {
+            "sectionKey": "cografya",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          },
+          {
+            "sectionKey": "matematik",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 0,
+            "wrongCount": 0,
+            "blankCount": 1,
+            "net": 0
+          },
+          {
+            "sectionKey": "tarih",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 0,
+            "wrongCount": 1,
+            "blankCount": 0,
+            "net": -0.25
+          },
+          {
+            "sectionKey": "turkce",
+            "curriculumSubjectId": null,
+            "mappingStatus": "NOT_APPLICABLE",
+            "rightCount": 1,
+            "wrongCount": 0,
+            "blankCount": 0,
+            "net": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sections-out-of-order",
+      "rule": "sectionOrder",
+      "view": {
+        "id": "9e000000-0001-4000-8000-000000000001",
+        "origin": "MIGRATION_BASELINE",
+        "resultDate": "2026-06-07",
+        "name": "Genel Deneme 1",
+        "publisher": "Yayınevi A",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "sections": [
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000002",
+            "curriculumSubjectId": null,
+            "mappingStatus": "UNMAPPED",
+            "rightCount": 15,
+            "wrongCount": 8,
+            "blankCount": 7,
+            "net": 13
+          },
+          {
+            "sectionKey": "9b000000-0000-4000-8000-000000000001",
+            "curriculumSubjectId": "4a1c0000-0000-4000-8000-000000000001",
+            "mappingStatus": "MAPPED",
+            "rightCount": 20,
+            "wrongCount": 6,
+            "blankCount": 4,
+            "net": 18.5
+          }
+        ]
+      }
+    }
+  ]
+}

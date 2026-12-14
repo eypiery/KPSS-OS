@@ -65,12 +65,18 @@ export const MODULE_ORDER = [
   // (planner-api domain_outbox -> platform_event_backbone, relay off by default; W8-P producer, W8-F shadow consumer).
   "events/planner-program-day-state-changed.v1.json",
   "events/planner-task-state-changed.v1.json",
+  // W9-C (WAVE9_EXECUTION_BRIEF §4): the graded-attempt fact of the Spring Assessment context (assessment platform_outbox,
+  // relay off; W9-E producer, no consumer in Wave 9 — D-W9-3).
+  "events/assessment-attempt-completed.v1.json",
   // W10-C (WAVE10_EXECUTION_BRIEF §4): the ai-api tool gateway's owner-Command invocation document (no transport bound).
   "shared/ai-tool-invocation.v1.json",
   "shared/question-delivery.v1.json",
   // W6-C (WAVE6_EXECUTION_BRIEF §4): the KE delivery projection bodies + the content-api generation store.
   "shared/knowledge-engine-delivery.v1.json",
   "shared/content-delivery.v1.json",
+  // W9-C: the Exam Catalog scoring policy (W9-K) and the Assessment learner views + attempt request bodies (W9-E / W9-P).
+  "shared/exam-scoring-policy.v1.json",
+  "shared/assessment.v1.json",
   "commands/progress.submit-sr-review.v1.json",
   "commands/account.request-deletion.v1.json",
   "commands/account.suspend.v1.json",
@@ -91,6 +97,8 @@ export const MODULE_ORDER = [
   // W8-C: the combined Planner baseline page (internal GET, caller platform-planner only; W8-B).
   "queries/planner.get-planner-baseline.v1.json",
   "queries/assessment.get-exam-snapshot.v1.json",
+  // W9-C: the exams-api historical results baseline page (internal GET, caller platform-assessment only; W9-B).
+  "queries/assessment.get-historical-results-baseline.v1.json",
   "queries/progress.get-review-item-snapshot.v1.json",
   // W7-C: the combined Learning baseline page (internal GET, caller platform-learning only; W7-B).
   "queries/progress.get-learning-baseline.v1.json",

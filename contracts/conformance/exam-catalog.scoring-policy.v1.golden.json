@@ -1,0 +1,273 @@
+{
+  "contract": "examCatalog.scoringPolicy",
+  "contractVersion": 1,
+  "note": "W9-C (WAVE9_EXECUTION_BRIEF T2a, D-W9-1). policyHash = sha256(JCS({examVersionId, netScale, provenance, ruleKind, wrongAnswersPerDeduction})) lowercase hex; id = UUID v3 (Java UUID.nameUUIDFromBytes) of the UTF-8 bytes of 'kpss-os:exam-catalog:v1:scoring-policy:<examVersionId>:<policyHash>'. The KPSS v1 vector is the policy W9-K registers for BaselineTarget.KPSS_V1.examVersionId (ExamScoringPolicyIT / ExamScoringPolicyContractGoldenTest compare against it). Negative cases live only under keys naming them (rejected, hashMismatch, idMismatch).",
+  "vectors": [
+    {
+      "name": "kpss-v1",
+      "canonical": "{\"examVersionId\":\"c82f749e-1497-3b9b-b450-a541160f4f3f\",\"netScale\":2,\"provenance\":\"legacy:services/exams-api/src/domain/net-calculator.ts + src/domain/net.ts\",\"ruleKind\":\"NET_WRONG_PENALTY\",\"wrongAnswersPerDeduction\":4}",
+      "idName": "kpss-os:exam-catalog:v1:scoring-policy:c82f749e-1497-3b9b-b450-a541160f4f3f:13bbe45976a7c80e51861bde8dfb4d0b108ebbf2ee6f223b91fcd3227b6be3ee",
+      "policy": {
+        "id": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+        "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 4,
+        "netScale": 2,
+        "policyHash": "13bbe45976a7c80e51861bde8dfb4d0b108ebbf2ee6f223b91fcd3227b6be3ee",
+        "provenance": "legacy:services/exams-api/src/domain/net-calculator.ts + src/domain/net.ts"
+      }
+    },
+    {
+      "name": "synthetic-divisor-3",
+      "canonical": "{\"examVersionId\":\"9f000000-0000-4000-8000-000000000001\",\"netScale\":2,\"provenance\":\"synthetic:w9-c golden (not registered anywhere)\",\"ruleKind\":\"NET_WRONG_PENALTY\",\"wrongAnswersPerDeduction\":3}",
+      "idName": "kpss-os:exam-catalog:v1:scoring-policy:9f000000-0000-4000-8000-000000000001:e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    },
+    {
+      "name": "provenance-500-code-points",
+      "canonical": "{\"examVersionId\":\"9f000000-0000-4000-8000-000000000002\",\"netScale\":2,\"provenance\":\"ğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğ\",\"ruleKind\":\"NET_WRONG_PENALTY\",\"wrongAnswersPerDeduction\":4}",
+      "idName": "kpss-os:exam-catalog:v1:scoring-policy:9f000000-0000-4000-8000-000000000002:ff8a36b31e63d30c68f78a2acbc52256d4b27b2ae07cb35e593e065fcda08871",
+      "policy": {
+        "id": "e6294378-eb75-3522-878d-08173c7c1feb",
+        "examVersionId": "9f000000-0000-4000-8000-000000000002",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 4,
+        "netScale": 2,
+        "policyHash": "ff8a36b31e63d30c68f78a2acbc52256d4b27b2ae07cb35e593e065fcda08871",
+        "provenance": "ğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğ"
+      }
+    }
+  ],
+  "netCases": [
+    {
+      "correct": 0,
+      "wrong": 0,
+      "wrongAnswersPerDeduction": 4,
+      "net": "0.00"
+    },
+    {
+      "correct": 30,
+      "wrong": 0,
+      "wrongAnswersPerDeduction": 4,
+      "net": "30.00"
+    },
+    {
+      "correct": 0,
+      "wrong": 5,
+      "wrongAnswersPerDeduction": 4,
+      "net": "-1.25"
+    },
+    {
+      "correct": 20,
+      "wrong": 6,
+      "wrongAnswersPerDeduction": 4,
+      "net": "18.50"
+    },
+    {
+      "correct": 18,
+      "wrong": 3,
+      "wrongAnswersPerDeduction": 4,
+      "net": "17.25"
+    },
+    {
+      "correct": 7,
+      "wrong": 1,
+      "wrongAnswersPerDeduction": 4,
+      "net": "6.75"
+    },
+    {
+      "correct": 0,
+      "wrong": 120,
+      "wrongAnswersPerDeduction": 4,
+      "net": "-30.00"
+    },
+    {
+      "correct": 10,
+      "wrong": 3,
+      "wrongAnswersPerDeduction": 3,
+      "net": "9.00"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "net-scale-3",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 3,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    },
+    {
+      "name": "divisor-zero",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 0,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    },
+    {
+      "name": "divisor-over-smallint",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 32768,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    },
+    {
+      "name": "divisor-not-integer",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 2.5,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    },
+    {
+      "name": "unknown-rule-kind",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "RAW_CORRECT",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    },
+    {
+      "name": "uppercase-id",
+      "policy": {
+        "id": "D6C80227-11CC-3995-A100-285335FC36AD",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    },
+    {
+      "name": "uppercase-hash",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 2,
+        "policyHash": "E0D81B60C714A263D47B0E80D7C57A0D55FC7713A83EBF4B03CAC026F544016A",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    },
+    {
+      "name": "short-hash",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 2,
+        "policyHash": "0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    },
+    {
+      "name": "empty-provenance",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": ""
+      }
+    },
+    {
+      "name": "provenance-501-code-points",
+      "policy": {
+        "id": "e6294378-eb75-3522-878d-08173c7c1feb",
+        "examVersionId": "9f000000-0000-4000-8000-000000000002",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 4,
+        "netScale": 2,
+        "policyHash": "ff8a36b31e63d30c68f78a2acbc52256d4b27b2ae07cb35e593e065fcda08871",
+        "provenance": "ğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğğ"
+      }
+    },
+    {
+      "name": "extra-key",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)",
+        "blankPenalty": 0
+      }
+    },
+    {
+      "name": "missing-policy-hash",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 2,
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    }
+  ],
+  "hashMismatch": [
+    {
+      "name": "divisor-changed-hash-kept",
+      "policy": {
+        "id": "d6c80227-11cc-3995-a100-285335fc36ad",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 5,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    }
+  ],
+  "idMismatch": [
+    {
+      "name": "id-of-another-policy",
+      "policy": {
+        "id": "e6294378-eb75-3522-878d-08173c7c1feb",
+        "examVersionId": "9f000000-0000-4000-8000-000000000001",
+        "ruleKind": "NET_WRONG_PENALTY",
+        "wrongAnswersPerDeduction": 3,
+        "netScale": 2,
+        "policyHash": "e0d81b60c714a263d47b0e80d7c57a0d55fc7713a83ebf4b03cac026f544016a",
+        "provenance": "synthetic:w9-c golden (not registered anywhere)"
+      }
+    }
+  ]
+}

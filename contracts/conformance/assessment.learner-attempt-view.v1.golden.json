@@ -1,0 +1,3081 @@
+{
+  "contract": "assessment.learnerViews",
+  "contractVersion": 1,
+  "def": "LearnerAttemptView",
+  "note": "W9-C (T6, T10, D-W9-6, D-W9-8). The snapshots are the AttemptServingQuestionSnapshot vectors of question-delivery.artifacts.v1.golden.json. `responses` (not `answers`: the learner key ban is verbatim, T10). integrityOnly vectors are schema-valid and break exactly one cross-element rule (hasLearnerAttemptViewIntegrity).",
+  "validViews": [
+    {
+      "name": "started-with-responses",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "started-no-responses",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": []
+      }
+    },
+    {
+      "name": "submitted-identical-shape",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "SUBMITTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    }
+  ],
+  "rejectedViews": [
+    {
+      "name": "answers-key-instead-of-responses",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "answers": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "correct-option-id-on-response",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+            "correctOptionId": "572beb64-c132-30be-87a8-276af5283a34"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "outcome-on-response",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+            "outcome": "CORRECT"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "scoring-policy-id-on-view",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ],
+        "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd"
+      }
+    },
+    {
+      "name": "unknown-status",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "GRADED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-questions",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [],
+        "responses": []
+      }
+    },
+    {
+      "name": "position-zero",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 0,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "position-121",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 121,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "uppercase-attempt-id",
+      "view": {
+        "attemptId": "9C000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "snapshot-with-answer-key",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS",
+              "correctOptionId": "247de2af-d616-3966-ab4b-4d048293883b"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "user-id-on-view",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ],
+        "userId": "9a000000-0000-4000-8000-000000000001"
+      }
+    }
+  ],
+  "integrityOnly": [
+    {
+      "name": "positions-not-contiguous",
+      "rule": "positions",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 5,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate-question-version",
+      "rule": "uniqueQuestions",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          }
+        ],
+        "responses": []
+      }
+    },
+    {
+      "name": "response-for-foreign-question",
+      "rule": "responseQuestion",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "00000000-0000-3000-8000-000000000999",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "two-responses-one-question",
+      "rule": "responseOrder",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "6bf69028-a3cb-319f-9b93-0d6c75b210fd"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "foreign-option",
+      "rule": "responseOption",
+      "view": {
+        "attemptId": "9c000000-0000-4000-8000-000000000001",
+        "status": "STARTED",
+        "questions": [
+          {
+            "position": 1,
+            "snapshot": {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "questionId": "00000000-0000-4000-8000-00000f000001",
+              "publishSequence": 1,
+              "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+              "subject": "tarih",
+              "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+              "options": [
+                {
+                  "id": "247de2af-d616-3966-ab4b-4d048293883b",
+                  "text": "Seçenek alfa"
+                },
+                {
+                  "id": "572beb64-c132-30be-87a8-276af5283a34",
+                  "text": "Seçenek beta"
+                },
+                {
+                  "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+                  "text": "Seçenek gama"
+                },
+                {
+                  "id": "d6804898-a621-3778-ad17-3603de706190",
+                  "text": "Seçenek delta"
+                }
+              ],
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0001",
+                "00000000-0000-4000-8000-00000f0c0002"
+              ],
+              "rationaleReleasePolicy": "ALWAYS"
+            }
+          },
+          {
+            "position": 2,
+            "snapshot": {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "questionId": "00000000-0000-4000-8000-00000f000002",
+              "publishSequence": 3,
+              "contentHash": "47ae374fb8fb50b2ca5ea2fa9d25b64f8923b558745cbc34394fde5ab195a27b",
+              "subject": "matematik",
+              "stem": "Sentetik kök: 2 + 2 kaçtır? (canary 2)",
+              "options": [
+                {
+                  "id": "c70b45ff-db26-3d21-b734-b0b8db8af061",
+                  "text": "4"
+                },
+                {
+                  "id": "f916d33e-354a-345e-83dc-95ad220a0d7f",
+                  "text": "3"
+                },
+                {
+                  "id": "f3d4f935-81a8-3ac1-b95b-85707d0e75e1",
+                  "text": "5"
+                }
+              ],
+              "difficulty": "kolay",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0003"
+              ],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          },
+          {
+            "position": 3,
+            "snapshot": {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "questionId": "00000000-0000-4000-8000-00000f000003",
+              "publishSequence": 2,
+              "contentHash": "d62400e06df901cd118145557d4d88f927a2682bbc8312a487ec8a729efd7887",
+              "subject": "cografya",
+              "stem": "Sentetik kök: hangi bölge? (canary 3)",
+              "options": [
+                {
+                  "id": "b564150e-cfe2-3ce1-8b88-d97d7ec4fd90",
+                  "text": "Bölge 1"
+                },
+                {
+                  "id": "dd0aa519-599a-31e5-8015-2feb5125256d",
+                  "text": "Bölge 2"
+                },
+                {
+                  "id": "c42f5707-c868-35d2-aaef-53351159b238",
+                  "text": "Bölge 3"
+                },
+                {
+                  "id": "c5a30688-811b-3ec8-99bb-133ac4ee89ef",
+                  "text": "Bölge 4"
+                },
+                {
+                  "id": "f9607d38-dbaa-35d5-aee9-0dd3c2f6ab91",
+                  "text": "Bölge 5"
+                }
+              ],
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-00000f0c0004"
+              ],
+              "rationaleReleasePolicy": "NEVER"
+            }
+          },
+          {
+            "position": 4,
+            "snapshot": {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "questionId": "00000000-0000-4000-8000-00000f000004",
+              "publishSequence": 1,
+              "contentHash": "d32c820e2f09614a04a1c095d35fda94e8b82db90901847aefc835bc91211ada",
+              "subject": "turkce",
+              "stem": "Sentetik taban sorusu (canary 4)",
+              "options": [
+                {
+                  "id": "1d883d74-8565-3886-8242-dbc8b472d232",
+                  "text": "Bir"
+                },
+                {
+                  "id": "e8f8ff96-5b83-3021-a324-57f5ca8f7bd4",
+                  "text": "İki"
+                },
+                {
+                  "id": "4cf36758-983b-32d6-bcce-120f4dad0cf6",
+                  "text": "Üç"
+                },
+                {
+                  "id": "2585cedf-83bb-351e-86b4-b158423f237f",
+                  "text": "Dört"
+                }
+              ],
+              "difficulty": null,
+              "conceptIds": [],
+              "rationaleReleasePolicy": "AFTER_ANSWER"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "selectedOptionId": "c70b45ff-db26-3d21-b734-b0b8db8af061"
+          },
+          {
+            "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+            "selectedOptionId": null
+          },
+          {
+            "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+            "selectedOptionId": "1d883d74-8565-3886-8242-dbc8b472d232"
+          }
+        ]
+      }
+    }
+  ],
+  "validStartRequests": [
+    {
+      "name": "four-questions",
+      "request": {
+        "questionVersionIds": [
+          "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+          "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+          "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+          "2de899d4-3a9d-3355-ad99-1d3366790dae"
+        ]
+      }
+    },
+    {
+      "name": "one-question",
+      "request": {
+        "questionVersionIds": [
+          "93c2843d-bedb-3fa6-bdf7-daa56613484b"
+        ]
+      }
+    }
+  ],
+  "rejectedStartRequests": [
+    {
+      "name": "empty",
+      "request": {
+        "questionVersionIds": []
+      }
+    },
+    {
+      "name": "duplicate-ids",
+      "request": {
+        "questionVersionIds": [
+          "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+          "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab"
+        ]
+      }
+    },
+    {
+      "name": "121-ids",
+      "request": {
+        "questionVersionIds": [
+          "9d000000-0000-4000-8000-000000000001",
+          "9d000000-0000-4000-8000-000000000002",
+          "9d000000-0000-4000-8000-000000000003",
+          "9d000000-0000-4000-8000-000000000004",
+          "9d000000-0000-4000-8000-000000000005",
+          "9d000000-0000-4000-8000-000000000006",
+          "9d000000-0000-4000-8000-000000000007",
+          "9d000000-0000-4000-8000-000000000008",
+          "9d000000-0000-4000-8000-000000000009",
+          "9d000000-0000-4000-8000-000000000010",
+          "9d000000-0000-4000-8000-000000000011",
+          "9d000000-0000-4000-8000-000000000012",
+          "9d000000-0000-4000-8000-000000000013",
+          "9d000000-0000-4000-8000-000000000014",
+          "9d000000-0000-4000-8000-000000000015",
+          "9d000000-0000-4000-8000-000000000016",
+          "9d000000-0000-4000-8000-000000000017",
+          "9d000000-0000-4000-8000-000000000018",
+          "9d000000-0000-4000-8000-000000000019",
+          "9d000000-0000-4000-8000-000000000020",
+          "9d000000-0000-4000-8000-000000000021",
+          "9d000000-0000-4000-8000-000000000022",
+          "9d000000-0000-4000-8000-000000000023",
+          "9d000000-0000-4000-8000-000000000024",
+          "9d000000-0000-4000-8000-000000000025",
+          "9d000000-0000-4000-8000-000000000026",
+          "9d000000-0000-4000-8000-000000000027",
+          "9d000000-0000-4000-8000-000000000028",
+          "9d000000-0000-4000-8000-000000000029",
+          "9d000000-0000-4000-8000-000000000030",
+          "9d000000-0000-4000-8000-000000000031",
+          "9d000000-0000-4000-8000-000000000032",
+          "9d000000-0000-4000-8000-000000000033",
+          "9d000000-0000-4000-8000-000000000034",
+          "9d000000-0000-4000-8000-000000000035",
+          "9d000000-0000-4000-8000-000000000036",
+          "9d000000-0000-4000-8000-000000000037",
+          "9d000000-0000-4000-8000-000000000038",
+          "9d000000-0000-4000-8000-000000000039",
+          "9d000000-0000-4000-8000-000000000040",
+          "9d000000-0000-4000-8000-000000000041",
+          "9d000000-0000-4000-8000-000000000042",
+          "9d000000-0000-4000-8000-000000000043",
+          "9d000000-0000-4000-8000-000000000044",
+          "9d000000-0000-4000-8000-000000000045",
+          "9d000000-0000-4000-8000-000000000046",
+          "9d000000-0000-4000-8000-000000000047",
+          "9d000000-0000-4000-8000-000000000048",
+          "9d000000-0000-4000-8000-000000000049",
+          "9d000000-0000-4000-8000-000000000050",
+          "9d000000-0000-4000-8000-000000000051",
+          "9d000000-0000-4000-8000-000000000052",
+          "9d000000-0000-4000-8000-000000000053",
+          "9d000000-0000-4000-8000-000000000054",
+          "9d000000-0000-4000-8000-000000000055",
+          "9d000000-0000-4000-8000-000000000056",
+          "9d000000-0000-4000-8000-000000000057",
+          "9d000000-0000-4000-8000-000000000058",
+          "9d000000-0000-4000-8000-000000000059",
+          "9d000000-0000-4000-8000-000000000060",
+          "9d000000-0000-4000-8000-000000000061",
+          "9d000000-0000-4000-8000-000000000062",
+          "9d000000-0000-4000-8000-000000000063",
+          "9d000000-0000-4000-8000-000000000064",
+          "9d000000-0000-4000-8000-000000000065",
+          "9d000000-0000-4000-8000-000000000066",
+          "9d000000-0000-4000-8000-000000000067",
+          "9d000000-0000-4000-8000-000000000068",
+          "9d000000-0000-4000-8000-000000000069",
+          "9d000000-0000-4000-8000-000000000070",
+          "9d000000-0000-4000-8000-000000000071",
+          "9d000000-0000-4000-8000-000000000072",
+          "9d000000-0000-4000-8000-000000000073",
+          "9d000000-0000-4000-8000-000000000074",
+          "9d000000-0000-4000-8000-000000000075",
+          "9d000000-0000-4000-8000-000000000076",
+          "9d000000-0000-4000-8000-000000000077",
+          "9d000000-0000-4000-8000-000000000078",
+          "9d000000-0000-4000-8000-000000000079",
+          "9d000000-0000-4000-8000-000000000080",
+          "9d000000-0000-4000-8000-000000000081",
+          "9d000000-0000-4000-8000-000000000082",
+          "9d000000-0000-4000-8000-000000000083",
+          "9d000000-0000-4000-8000-000000000084",
+          "9d000000-0000-4000-8000-000000000085",
+          "9d000000-0000-4000-8000-000000000086",
+          "9d000000-0000-4000-8000-000000000087",
+          "9d000000-0000-4000-8000-000000000088",
+          "9d000000-0000-4000-8000-000000000089",
+          "9d000000-0000-4000-8000-000000000090",
+          "9d000000-0000-4000-8000-000000000091",
+          "9d000000-0000-4000-8000-000000000092",
+          "9d000000-0000-4000-8000-000000000093",
+          "9d000000-0000-4000-8000-000000000094",
+          "9d000000-0000-4000-8000-000000000095",
+          "9d000000-0000-4000-8000-000000000096",
+          "9d000000-0000-4000-8000-000000000097",
+          "9d000000-0000-4000-8000-000000000098",
+          "9d000000-0000-4000-8000-000000000099",
+          "9d000000-0000-4000-8000-000000000100",
+          "9d000000-0000-4000-8000-000000000101",
+          "9d000000-0000-4000-8000-000000000102",
+          "9d000000-0000-4000-8000-000000000103",
+          "9d000000-0000-4000-8000-000000000104",
+          "9d000000-0000-4000-8000-000000000105",
+          "9d000000-0000-4000-8000-000000000106",
+          "9d000000-0000-4000-8000-000000000107",
+          "9d000000-0000-4000-8000-000000000108",
+          "9d000000-0000-4000-8000-000000000109",
+          "9d000000-0000-4000-8000-000000000110",
+          "9d000000-0000-4000-8000-000000000111",
+          "9d000000-0000-4000-8000-000000000112",
+          "9d000000-0000-4000-8000-000000000113",
+          "9d000000-0000-4000-8000-000000000114",
+          "9d000000-0000-4000-8000-000000000115",
+          "9d000000-0000-4000-8000-000000000116",
+          "9d000000-0000-4000-8000-000000000117",
+          "9d000000-0000-4000-8000-000000000118",
+          "9d000000-0000-4000-8000-000000000119",
+          "9d000000-0000-4000-8000-000000000120",
+          "9d000000-0000-4000-8000-000000000121"
+        ]
+      }
+    },
+    {
+      "name": "user-selector",
+      "request": {
+        "questionVersionIds": [
+          "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab"
+        ],
+        "userId": "9a000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "name": "preparation-selector",
+      "request": {
+        "questionVersionIds": [
+          "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab"
+        ],
+        "preparationId": "9a000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "name": "uppercase-id",
+      "request": {
+        "questionVersionIds": [
+          "6B3FFEA9-043E-3D4F-8C4A-938D5EE933AB"
+        ]
+      }
+    }
+  ],
+  "validRecordAnswerRequests": [
+    {
+      "name": "selected",
+      "request": {
+        "selectedOptionId": "572beb64-c132-30be-87a8-276af5283a34"
+      }
+    },
+    {
+      "name": "blank",
+      "request": {
+        "selectedOptionId": null
+      }
+    }
+  ],
+  "rejectedRecordAnswerRequests": [
+    {
+      "name": "missing",
+      "request": {}
+    },
+    {
+      "name": "position-instead-of-id",
+      "request": {
+        "selectedOptionId": 2
+      }
+    },
+    {
+      "name": "extra-question-key",
+      "request": {
+        "selectedOptionId": null,
+        "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab"
+      }
+    }
+  ]
+}

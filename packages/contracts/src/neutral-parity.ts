@@ -1588,3 +1588,95 @@ export type _NegW10cRequestPreparationKey = Expect<Equal<keyof neutral.GetAiLear
 // prettier-ignore
 // @ts-expect-error — a tool invocation's scope is closed: no model-supplied key beyond userId / preparationId (§AI19)
 export type _NegW10cScopeExtraKey = Expect<Equal<keyof neutral.AiToolInvocationScope, keyof neutral.AiToolInvocationScope | "examId">>;
+
+// --- W9-C (WAVE9_EXECUTION_BRIEF §4 "W9-C"): the Exam Catalog scoring policy, the Assessment learner views and request
+// bodies, the attempt-completed fact and the historical results baseline query ---------------------------------------
+// The hand-written objects EQUAL the generated neutral types; the enum vocabularies equal the generated unions; every
+// predicate narrows to its mirror type.
+import type {
+  EXAM_SCORING_RULE_KINDS as W9cRuleKinds,
+  ExamScoringPolicyV1 as W9cPolicy,
+  isExamScoringPolicy as W9cPolicyGuard,
+} from "./exam-scoring-policy.js";
+import type {
+  ASSESSMENT_ATTEMPT_STATUSES as W9cStatuses,
+  ASSESSMENT_RESULT_ORIGINS as W9cOrigins,
+  ASSESSMENT_SECTION_MAPPING_STATUSES as W9cMappingStatuses,
+  AssessmentHistoricalResultSection as W9cHistoricalSection,
+  AssessmentHistoricalResultView as W9cHistoricalView,
+  AssessmentLearnerAttemptQuestion as W9cAttemptQuestion,
+  AssessmentLearnerAttemptResponse as W9cAttemptResponse,
+  AssessmentLearnerAttemptView as W9cAttemptView,
+  AssessmentLearnerResultSection as W9cResultSection,
+  AssessmentLearnerResultView as W9cResultView,
+  AssessmentRecordAnswerRequest as W9cRecordAnswer,
+  AssessmentStartAttemptRequest as W9cStartAttempt,
+  isHistoricalResultView as W9cHistoricalViewGuard,
+  isLearnerAttemptView as W9cAttemptViewGuard,
+  isLearnerResultView as W9cResultViewGuard,
+  isRecordAnswerRequest as W9cRecordAnswerGuard,
+  isStartAttemptRequest as W9cStartAttemptGuard,
+} from "./assessment-attempt.js";
+import type {
+  ASSESSMENT_ATTEMPT_OUTCOMES as W9cOutcomes,
+  AssessmentAttemptCompletedQuestionV1 as W9cCompletedQuestion,
+  AssessmentAttemptCompletedSectionV1 as W9cCompletedSection,
+  AssessmentAttemptCompletedV1Payload as W9cCompletedPayload,
+  isAssessmentAttemptCompletedV1Payload as W9cCompletedPayloadGuard,
+} from "./assessment-attempt-completed-events.js";
+import type {
+  GetHistoricalResultsBaselineRequestV1 as W9cBaselineRequest,
+  GetHistoricalResultsBaselineResponseV1 as W9cBaselineResponse,
+  HistoricalBaselineExamV1 as W9cBaselineExam,
+  HistoricalBaselineSubjectResultV1 as W9cBaselineSubject,
+  HistoricalBaselineTopicResultV1 as W9cBaselineTopic,
+  HistoricalBaselineUserV1 as W9cBaselineUser,
+  isGetHistoricalResultsBaselineRequest as W9cBaselineRequestGuard,
+  isGetHistoricalResultsBaselineResponse as W9cBaselineResponseGuard,
+} from "./assessment-historical-baseline.js";
+
+export type _W9cRuleKinds = Expect<Equal<(typeof W9cRuleKinds)[number], neutral.ExamScoringRuleKind>>;
+export type _W9cPolicy = Expect<Equal<W9cPolicy, neutral.ExamScoringPolicy>>;
+export type _W9cStatuses = Expect<Equal<(typeof W9cStatuses)[number], neutral.AssessmentAttemptStatus>>;
+export type _W9cOrigins = Expect<Equal<(typeof W9cOrigins)[number], neutral.AssessmentResultOrigin>>;
+export type _W9cMappingStatuses = Expect<Equal<(typeof W9cMappingStatuses)[number], neutral.AssessmentSectionMappingStatus>>;
+export type _W9cAttemptQuestion = Expect<Equal<W9cAttemptQuestion, neutral.LearnerAttemptQuestion>>;
+export type _W9cAttemptResponse = Expect<Equal<W9cAttemptResponse, neutral.LearnerAttemptResponse>>;
+export type _W9cAttemptView = Expect<Equal<W9cAttemptView, neutral.LearnerAttemptView>>;
+export type _W9cResultSection = Expect<Equal<W9cResultSection, neutral.LearnerResultSection>>;
+export type _W9cResultView = Expect<Equal<W9cResultView, neutral.LearnerResultView>>;
+export type _W9cHistoricalSection = Expect<Equal<W9cHistoricalSection, neutral.HistoricalResultSection>>;
+export type _W9cHistoricalView = Expect<Equal<W9cHistoricalView, neutral.HistoricalResultView>>;
+export type _W9cStartAttempt = Expect<Equal<W9cStartAttempt, neutral.StartAttemptRequest>>;
+export type _W9cRecordAnswer = Expect<Equal<W9cRecordAnswer, neutral.RecordAnswerRequest>>;
+export type _W9cOutcomes = Expect<Equal<(typeof W9cOutcomes)[number], neutral.AssessmentAttemptOutcome>>;
+export type _W9cCompletedSection = Expect<Equal<W9cCompletedSection, neutral.AssessmentAttemptCompletedSection>>;
+export type _W9cCompletedQuestion = Expect<Equal<W9cCompletedQuestion, neutral.AssessmentAttemptCompletedQuestion>>;
+export type _W9cCompletedPayload = Expect<Equal<W9cCompletedPayload, neutral.AssessmentAttemptCompletedPayload>>;
+export type _W9cBaselineRequest = Expect<Equal<W9cBaselineRequest, neutral.GetHistoricalResultsBaselineRequest>>;
+export type _W9cBaselineResponse = Expect<Equal<W9cBaselineResponse, neutral.GetHistoricalResultsBaselineResponse>>;
+export type _W9cBaselineUser = Expect<Equal<W9cBaselineUser, neutral.HistoricalBaselineUser>>;
+export type _W9cBaselineExam = Expect<Equal<W9cBaselineExam, neutral.HistoricalBaselineExam>>;
+export type _W9cBaselineSubject = Expect<Equal<W9cBaselineSubject, neutral.HistoricalBaselineSubjectResult>>;
+export type _W9cBaselineTopic = Expect<Equal<W9cBaselineTopic, neutral.HistoricalBaselineTopicResult>>;
+export type _W9cPolicyGuardNarrows = Expect<Equal<W5lGuarded<typeof W9cPolicyGuard>, W9cPolicy>>;
+export type _W9cAttemptViewGuardNarrows = Expect<Equal<W5lGuarded<typeof W9cAttemptViewGuard>, W9cAttemptView>>;
+export type _W9cResultViewGuardNarrows = Expect<Equal<W5lGuarded<typeof W9cResultViewGuard>, W9cResultView>>;
+export type _W9cHistoricalViewGuardNarrows = Expect<Equal<W5lGuarded<typeof W9cHistoricalViewGuard>, W9cHistoricalView>>;
+export type _W9cStartAttemptGuardNarrows = Expect<Equal<W5lGuarded<typeof W9cStartAttemptGuard>, W9cStartAttempt>>;
+export type _W9cRecordAnswerGuardNarrows = Expect<Equal<W5lGuarded<typeof W9cRecordAnswerGuard>, W9cRecordAnswer>>;
+export type _W9cCompletedPayloadGuardNarrows = Expect<Equal<W5lGuarded<typeof W9cCompletedPayloadGuard>, W9cCompletedPayload>>;
+export type _W9cBaselineRequestGuardNarrows = Expect<Equal<W5lGuarded<typeof W9cBaselineRequestGuard>, W9cBaselineRequest>>;
+export type _W9cBaselineResponseGuardNarrows = Expect<Equal<W5lGuarded<typeof W9cBaselineResponseGuard>, W9cBaselineResponse>>;
+// prettier-ignore
+// @ts-expect-error — the learner key ban is verbatim (T10): the attempt view names the selections `responses`, never `answers`
+export type _NegW9cAnswersKey = Expect<Equal<keyof neutral.LearnerAttemptView, keyof neutral.LearnerAttemptView | "answers">>;
+// prettier-ignore
+// @ts-expect-error — the start request is server-scoped (T9, D-W9-7): no user or Preparation selector
+export type _NegW9cStartPreparation = Expect<Equal<keyof neutral.StartAttemptRequest, keyof neutral.StartAttemptRequest | "preparationId">>;
+// prettier-ignore
+// @ts-expect-error — the completed fact is bounded (T6): a question carries no selected option
+export type _NegW9cSelectedOption = Expect<Equal<keyof neutral.AssessmentAttemptCompletedQuestion, keyof neutral.AssessmentAttemptCompletedQuestion | "selectedOptionId">>;
+// prettier-ignore
+// @ts-expect-error — `PARTIAL` is not a v1 outcome (closed vocabulary; deterministic MCQ grading only)
+export type _NegW9cPartialOutcome = Expect<Assignable<"PARTIAL", neutral.AssessmentAttemptOutcome>>;

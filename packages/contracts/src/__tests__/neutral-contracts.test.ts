@@ -954,7 +954,9 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // stream) + planner.getPlannerBaseline (query, internal GET, caller platform-planner only).
     // W10-C (WAVE10_EXECUTION_BRIEF §4): + ai.toolInvocation (shared, no transport bound) + readApi.getAiLearnerContext (query,
     // internal GET, caller ai-api only, off by default).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(73);
+    // W9-C (WAVE9_EXECUTION_BRIEF §4): + examCatalog.scoringPolicy / assessment.learnerViews (shared) + assessment.attempt.completed
+    // (event, assessment platform_outbox, relay off) + assessment.getHistoricalResultsBaseline (query, internal GET, caller platform-assessment only).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(77);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -996,6 +998,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "event", // sr.item.state.changed v1 (W7-C) — learner_learning_facts stream, full sr_items row state
       "event", // planner.program-day.state.changed v1 (W8-C) — learner_planner_facts stream, full program_days row state
       "event", // planner.task.state.changed v1 (W8-C) — learner_planner_facts stream, full tasks row state + recorded inputs
+      "event", // assessment.attempt.completed v1 (W9-C) — graded attempt, assessment platform_outbox (relay off), per question only {questionVersionId, outcome}
       "event-envelope",
       "query", // progress.getDueReviewsSummary
       "query", // examCatalog.getExamVersion
@@ -1018,6 +1021,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // progress.getLearningBaseline (W7-C) — combined Learning baseline page, internal GET, caller platform-learning only
       "query", // planner.getPlannerBaseline (W8-C) — combined Planner baseline page, internal GET, caller platform-planner only
       "query", // readApi.getAiLearnerContext (W10-C) — AI learner-context read model, internal GET, caller ai-api only, off by default
+      "query", // assessment.getHistoricalResultsBaseline (W9-C) — exams-api historical results baseline page, internal GET, caller platform-assessment only
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion
@@ -1029,6 +1033,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "shared", // contentDelivery.generation (W6-C) — generation manifest, pointer and artifact bodies
       "shared", // progress.learningLegacyValues (W7-C) — T19 digests + T22 lossless legacy value types
       "shared", // ai.toolInvocation (W10-C) — the ai-api tool gateway's owner-Command invocation document (no transport bound)
+      "shared", // examCatalog.scoringPolicy (W9-C) — the immutable Exam Catalog scoring policy (W9-K)
+      "shared", // assessment.learnerViews (W9-C) — Assessment learner views + attempt request bodies (W9-E / W9-P)
     ]);
   });
 

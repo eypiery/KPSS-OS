@@ -92,7 +92,7 @@ beforeAll(async () => {
 
 // ---------------------------------------------------------------------------------------------------------------------
 describe("W6-C (a) — the four Wave 6 modules are registered, indexed, generated and in the manifest", () => {
-  it("every module is registered and covered, MODULE_ORDER holds 74 modules (59 at W6-C) ending with the W6-C queries", async () => {
+  it("every module is registered and covered, MODULE_ORDER holds 78 modules (59 at W6-C) ending with the W6-C queries", async () => {
     const reg = await loadRegistry();
     for (const rel of W6C_MODULES) expect(reg.byId.has(id(rel)), rel).toBe(true);
     expect(() => assertRegistryCoverage(reg)).not.toThrow();
@@ -103,7 +103,9 @@ describe("W6-C (a) — the four Wave 6 modules are registered, indexed, generate
     // query, so the W6-C queries still stay last: 69 -> 72.
     // W10-C (WAVE10_EXECUTION_BRIEF §4) added one shared module and one query, the query placed next to the learner-home
     // query, so the W6-C queries still stay last: 72 -> 74.
-    expect(MODULE_ORDER).toHaveLength(74);
+    // W9-C (WAVE9_EXECUTION_BRIEF §4) added two shared modules, one event and one query, the query placed next to the
+    // assessment exam snapshot query, so the W6-C queries still stay last: 74 -> 78.
+    expect(MODULE_ORDER).toHaveLength(78);
     for (const rel of W6C_MODULES) expect(MODULE_ORDER, rel).toContain(rel);
     expect(MODULE_ORDER.slice(-2)).toEqual(W6C_MODULES.slice(2));
   });

@@ -2188,6 +2188,127 @@ export type AiLearnerContextFreshness = 'fresh' | 'stale' | 'warming';
  * The confirmation mode of the tool.
  */
 export type AiToolConfirmationMode = 'confirm_required' | 'suggest_only';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid13 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid14 = string;
+/**
+ * The closed list of scoring rule kinds (= the V022 CHECK). `NET_WRONG_PENALTY`: per section `net = correct - wrong / wrongAnswersPerDeduction` (blank = 0), exact at `netScale`. A new kind is a new contract version.
+ */
+export type ExamScoringRuleKind = 'NET_WRONG_PENALTY';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid15 = string;
+/**
+ * The attempt state (= the V021 `attempt.status` CHECK). `STARTED`: selections may still be recorded or replaced; `SUBMITTED`: graded, immutable.
+ */
+export type AssessmentAttemptStatus = 'STARTED' | 'SUBMITTED';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid16 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid17 = string;
+/**
+ * Where a stored result comes from (= the V021 `assessment_result.origin` CHECK): a graded Spring attempt, or one legacy exams-api deneme migrated as a baseline (never a fabricated attempt).
+ */
+export type AssessmentResultOrigin = 'SPRING_ATTEMPT' | 'MIGRATION_BASELINE';
+/**
+ * EventEnvelope narrowed to the `assessment.attempt.completed` fact in the strict enriched new-producer shape (as `assessment.exam.changed` v1: lineage + aggregate identity + a REQUIRED `aggregateVersion`). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed. Every envelope string is bounded so the whole envelope is bounded.
+ */
+export type AssessmentAttemptCompletedEvent = EventEnvelope & {
+  type: AssessmentAttemptCompletedEventType;
+  version: AssessmentAttemptCompletedEnvelopeVersion;
+  payload: AssessmentAttemptCompletedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (the foundation stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity (Spring Assessment: "kpss-platform-assessment"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root (a submit is a root fact). NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: AssessmentAttemptCompletedAggregateType;
+  /**
+   * New producer — REQUIRED. The attempt id; always equals `payload.attemptId` (a cross-field rule checked by `hasAssessmentAttemptCompletedAggregateIdentity`).
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED. Always 1: completion is the attempt aggregate's first and only fact in v1.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract — the semantic fact 'one attempt was submitted and graded'.
+ */
+export type AssessmentAttemptCompletedEventType = 'assessment.attempt.completed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type AssessmentAttemptCompletedEnvelopeVersion = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid18 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid19 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid20 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid21 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid22 = string;
+/**
+ * The aggregate kind: one Assessment attempt.
+ */
+export type AssessmentAttemptCompletedAggregateType = 'assessment_attempt';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid23 = string;
+/**
+ * The question subject — exactly the V017 `chk_question_subject` list (the five fixed KE subjects), in order.
+ */
+export type QuestionBankSubject1 = 'matematik' | 'tarih' | 'cografya' | 'vatandaslik' | 'turkce';
+/**
+ * How a result section maps onto the Curriculum (= the V021 `result_section.mapping_status` CHECK, D-W9-4): `MAPPED` (a legacy subject id resolved through Curriculum v1 `legacy_subject_id`), `UNMAPPED` (kept verbatim, no invented mapping), `NOT_APPLICABLE` (a Spring attempt section, keyed by its Question Bank subject).
+ */
+export type AssessmentSectionMappingStatus = 'MAPPED' | 'UNMAPPED' | 'NOT_APPLICABLE';
+/**
+ * The question subject — exactly the V017 `chk_question_subject` list (the five fixed KE subjects), in order.
+ */
+export type QuestionBankSubject2 = 'matematik' | 'tarih' | 'cografya' | 'vatandaslik' | 'turkce';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid24 = string;
+/**
+ * The deterministic per-question grade (T6): `CORRECT` iff the selected option is the keyed option, `BLANK` iff nothing was selected, else `WRONG`.
+ */
+export type AssessmentAttemptOutcome = 'CORRECT' | 'WRONG' | 'BLANK';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -2383,6 +2504,22 @@ export interface KpssNeutralContracts {
   aiLearnerContextTask: AiLearnerContextTask;
   aiLearnerContextExam: AiLearnerContextExam;
   aiToolInvocation: AiToolInvocation;
+  examScoringPolicy: ExamScoringPolicy;
+  learnerAttemptView: LearnerAttemptView;
+  learnerResultView: LearnerResultView;
+  historicalResultView: HistoricalResultView;
+  startAttemptRequest: StartAttemptRequest;
+  recordAnswerRequest: RecordAnswerRequest;
+  assessmentAttemptCompletedEvent: AssessmentAttemptCompletedEvent;
+  getHistoricalResultsBaselineRequest: GetHistoricalResultsBaselineRequest;
+  getHistoricalResultsBaselineResponse: GetHistoricalResultsBaselineResponse;
+  learnerAttemptQuestion: LearnerAttemptQuestion;
+  learnerAttemptResponse: LearnerAttemptResponse;
+  learnerResultSection: LearnerResultSection;
+  historicalResultSection: HistoricalResultSection;
+  assessmentAttemptCompletedSection: AssessmentAttemptCompletedSection;
+  assessmentAttemptCompletedQuestion: AssessmentAttemptCompletedQuestion;
+  historicalBaselineUser: HistoricalBaselineUser;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -6193,4 +6330,423 @@ export interface AiToolInvocationConfirmation {
    * The instant the same principal confirmed, as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision), or `null` while unconfirmed (always `null` for `suggest_only`).
    */
   confirmedAt: string | null;
+}
+/**
+ * One immutable scoring policy. CLOSED: a field added later is a deliberate contract change (a new versioned file). The cross-field rules JSON Schema cannot express — `policyHash` equals the hash of the content and `id` equals the deterministic identity — are checked by the hand-written predicates (`hasExamScoringPolicyIntegrity`) and by the Spring record (W9-K).
+ */
+export interface ExamScoringPolicy {
+  id: QuestionBankLowerUuid13;
+  examVersionId: QuestionBankLowerUuid14;
+  ruleKind: ExamScoringRuleKind;
+  /**
+   * How many wrong answers cancel one correct answer (SMALLINT, CHECK > 0). KPSS v1: 4.
+   */
+  wrongAnswersPerDeduction: number;
+  /**
+   * The decimal scale of every net (always 2: the legacy `NUMERIC(5,2)` net, V022 CHECK = 2).
+   */
+  netScale: number;
+  /**
+   * sha256 (lowercase hex) of the RFC 8785 canonical JSON of `{examVersionId, netScale, provenance, ruleKind, wrongAnswersPerDeduction}`.
+   */
+  policyHash: string;
+  /**
+   * Where the rule comes from, verbatim (1-500 characters, the V022 CHECK). KPSS v1: `legacy:services/exams-api/src/domain/net-calculator.ts + src/domain/net.ts`.
+   */
+  provenance: string;
+}
+/**
+ * One attempt as its owner sees it: the questions in position order and the selections recorded so far (a question with no row is unanswered). Identical before and after submit apart from `status`: the graded outcome is `LearnerResultView`, the answer key never appears.
+ */
+export interface LearnerAttemptView {
+  attemptId: QuestionBankLowerUuid15;
+  status: AssessmentAttemptStatus;
+  /**
+   * Every attempt question in strictly ascending `position` order (1..n, contiguous), unique by `snapshot.questionVersionId` (producer guarantees checked by `hasLearnerAttemptViewIntegrity`).
+   *
+   * @minItems 1
+   * @maxItems 120
+   */
+  questions: LearnerAttemptQuestion[];
+  /**
+   * The recorded selections, at most one per attempt question, in question position order; every `questionVersionId` is a question of this attempt and every non-null `selectedOptionId` is one of that question's option ids (`hasLearnerAttemptViewIntegrity`).
+   *
+   * @maxItems 120
+   */
+  responses: LearnerAttemptResponse[];
+}
+/**
+ * The graded result of one SUBMITTED attempt: per-subject tallies only. No per-question outcome, no key, no scoring-policy field (D-W9-8, T10).
+ */
+export interface LearnerResultView {
+  attemptId: QuestionBankLowerUuid16;
+  /**
+   * When the attempt was submitted (`attempt.submitted_at`), RFC 3339 UTC.
+   */
+  submittedAt: string;
+  /**
+   * One section per Question Bank subject present in the attempt (at most the 5 subject wire values), unique, in ascending ordinal order of `subject` (`hasLearnerResultViewIntegrity`).
+   *
+   * @minItems 1
+   * @maxItems 5
+   */
+  sections: LearnerResultSection[];
+}
+/**
+ * One stored result of the learner (`assessment_result` + its sections). Topic rows, `note`, timestamps, provenance columns and the scoring-policy pin stay server-side.
+ */
+export interface HistoricalResultView {
+  id: QuestionBankLowerUuid17;
+  origin: AssessmentResultOrigin;
+  /**
+   * The result date (`assessment_result.result_date`; the legacy `exams.date` for a baseline result).
+   */
+  resultDate: string;
+  /**
+   * The result name, verbatim (legacy `exams.name` for a baseline result).
+   */
+  name: string;
+  /**
+   * The legacy publisher verbatim, or `null` (SQL NULL, or a Spring attempt).
+   */
+  publisher: string | null;
+  /**
+   * The legacy exam type verbatim (`exams.type`, VARCHAR(32)) for a baseline result, `null` for a Spring attempt.
+   */
+  type: string | null;
+  /**
+   * Total question count (SMALLINT, > 0).
+   */
+  totalQuestions: number;
+  /**
+   * The result's sections (possibly empty), unique by `sectionKey`, in ascending ordinal order of `sectionKey` (`hasHistoricalResultViewIntegrity`).
+   *
+   * @maxItems 64
+   */
+  sections: HistoricalResultSection[];
+}
+/**
+ * Start an attempt (D-W9-6): an explicit ordered list of pinned question versions supplied by the BFF. The user and Preparation are server-derived (JWT `sub` → the baseline Preparation, D-W9-7); no selector exists.
+ */
+export interface StartAttemptRequest {
+  /**
+   * The attempt's question versions in position order, unique, 1..120 (≤ Σ questionCount of the pinned ExamVersion).
+   *
+   * @minItems 1
+   * @maxItems 120
+   */
+  questionVersionIds: string[];
+}
+/**
+ * Record (or replace, before submit) the learner's selection for one attempt question; the attempt and question are path parameters.
+ */
+export interface RecordAnswerRequest {
+  /**
+   * The selected option id (lowercase canonical UUID), or `null` = blank.
+   */
+  selectedOptionId: string | null;
+}
+/**
+ * The CLOSED, bounded payload of one graded attempt.
+ */
+export interface AssessmentAttemptCompletedPayload {
+  attemptId: QuestionBankLowerUuid18;
+  userId: QuestionBankLowerUuid19;
+  preparationId: QuestionBankLowerUuid20;
+  examVersionId: QuestionBankLowerUuid21;
+  scoringPolicyId: QuestionBankLowerUuid22;
+  /**
+   * When the attempt was submitted (`attempt.submitted_at`), RFC 3339 UTC.
+   */
+  completedAt: string;
+  /**
+   * One section per Question Bank subject present in the attempt (maxItems = the 5 `QuestionSubject` wire values), unique, in ascending ordinal order of `subject`.
+   *
+   * @minItems 1
+   * @maxItems 5
+   */
+  sections: AssessmentAttemptCompletedSection[];
+  /**
+   * Every attempt question in position order, unique by `questionVersionId` (1..120, D-W9-6). The section tallies sum to exactly these outcomes (`hasAssessmentAttemptCompletedTallyIntegrity`).
+   *
+   * @minItems 1
+   * @maxItems 120
+   */
+  questions: AssessmentAttemptCompletedQuestion[];
+}
+/**
+ * One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no user selector other than the keyset, no Preparation key, no client identity.
+ */
+export interface GetHistoricalResultsBaselineRequest {
+  /**
+   * The keyset cursor: return users whose id is strictly greater (PostgreSQL uuid order). Omit for the first page.
+   */
+  afterUserId?: string;
+  /**
+   * Users per page, 1..20.
+   */
+  limit: number;
+}
+/**
+ * One baseline page: users in strictly ascending user id order (at most `limit`), each with the full exam set and watermark, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page (the last user's id) or `null` on the last page.
+ */
+export interface GetHistoricalResultsBaselineResponse {
+  /**
+   * The page's users, strictly ascending by user id, at most the request `limit` (<= 20). Ordering and the cursor rule are cross-element rules the producer guarantees and a consumer checks (`hasHistoricalResultsBaselinePageOrder`).
+   *
+   * @maxItems 20
+   */
+  users: HistoricalBaselineUser[];
+  /**
+   * The keyset cursor for the next page (the last user's id), or `null` when this is the last page.
+   */
+  nextAfterUserId: string | null;
+}
+/**
+ * One question of an attempt at its position: the pinned learner-safe snapshot exactly as Question Bank derived it (`AttemptServingQuestionSnapshot`, closed, no key).
+ */
+export interface LearnerAttemptQuestion {
+  /**
+   * 1-based position in the attempt (the BFF-supplied order, D-W9-6; at most 120 = Σ questionCount of the KPSS v1 ExamVersion).
+   */
+  position: number;
+  snapshot: AttemptServingQuestionSnapshot1;
+}
+/**
+ * The question as Assessment (Spring) serves it inside an attempt: the learner-safe content pinned by its content hash plus the attempt metadata (question id, publish sequence, release policy — whether post-answer feedback may later be released from the secure plane). CLOSED at every level; no answer-key, rubric or correctness field.
+ */
+export interface AttemptServingQuestionSnapshot1 {
+  questionVersionId: QuestionBankLowerUuid3;
+  questionId: QuestionBankLowerUuid3;
+  /**
+   * The gapless per-question publish sequence.
+   */
+  publishSequence: number;
+  contentHash: QuestionBankSha256Hex2;
+  subject: QuestionBankSubject;
+  stem: string;
+  /**
+   * The stored option order {id, text} (see LearnerQuestionArtifact.options).
+   *
+   * @minItems 2
+   * @maxItems 11
+   */
+  options: QuestionBankPublishedOption[];
+  difficulty: 'kolay' | 'orta' | 'zor' | null;
+  /**
+   * @maxItems 50
+   */
+  conceptIds: QuestionBankLowerUuid3[];
+  rationaleReleasePolicy: QuestionBankRationaleReleasePolicy;
+}
+/**
+ * The learner's own current selection for one question of the attempt (`attempt_answer`). Never a correctness marker.
+ */
+export interface LearnerAttemptResponse {
+  questionVersionId: QuestionBankLowerUuid23;
+  /**
+   * The selected option id (one of the snapshot's option ids, lowercase canonical UUID), or `null` = left blank on purpose.
+   */
+  selectedOptionId: string | null;
+}
+/**
+ * The graded tally of one Question Bank subject of a submitted attempt (T6).
+ */
+export interface LearnerResultSection {
+  subject: QuestionBankSubject1;
+  /**
+   * Questions answered with the keyed option.
+   */
+  rightCount: number;
+  /**
+   * Questions answered with another option.
+   */
+  wrongCount: number;
+  /**
+   * Questions left blank.
+   */
+  blankCount: number;
+  /**
+   * `rightCount - wrongCount / wrongAnswersPerDeduction` of the pinned scoring policy, exact at scale 2, as a JSON number with at most two decimals.
+   */
+  net: number;
+}
+/**
+ * One section of a stored result (`result_section`): a Spring attempt section (keyed by its Question Bank subject, `NOT_APPLICABLE`) or a migrated legacy subject result (keyed by the legacy `subject_id` verbatim, `MAPPED` / `UNMAPPED`).
+ */
+export interface HistoricalResultSection {
+  /**
+   * The section key: the Question Bank subject wire value (Spring attempt) or the legacy `exam_subject_results.subject_id` verbatim (baseline; VARCHAR(128)).
+   */
+  sectionKey: string;
+  /**
+   * The Curriculum v1 subject the legacy id resolved to (lowercase canonical UUID) when `MAPPED`, else `null`.
+   */
+  curriculumSubjectId: string | null;
+  mappingStatus: AssessmentSectionMappingStatus;
+  /**
+   * Right answers (legacy `correct`, SMALLINT).
+   */
+  rightCount: number;
+  /**
+   * Wrong answers (legacy `wrong`, SMALLINT).
+   */
+  wrongCount: number;
+  /**
+   * Blank answers (legacy `blank`, SMALLINT).
+   */
+  blankCount: number;
+  /**
+   * The net (NUMERIC(5,2)) as a JSON number with at most two decimals: the legacy recorded value for a baseline result (never recomputed), the graded value for a Spring attempt.
+   */
+  net: number;
+}
+/**
+ * The graded tally of one Question Bank subject of the attempt (T6).
+ */
+export interface AssessmentAttemptCompletedSection {
+  subject: QuestionBankSubject2;
+  /**
+   * Questions of the subject graded CORRECT.
+   */
+  correct: number;
+  /**
+   * Questions of the subject graded WRONG.
+   */
+  wrong: number;
+  /**
+   * Questions of the subject graded BLANK.
+   */
+  blank: number;
+  /**
+   * `correct - wrong / wrongAnswersPerDeduction` of the pinned scoring policy, exact at scale 2, as a JSON number with at most two decimals.
+   */
+  net: number;
+}
+/**
+ * One graded attempt question: its pinned question version and outcome ONLY (T6 payload bound). No selected option, no key, no content hash, no concept ids.
+ */
+export interface AssessmentAttemptCompletedQuestion {
+  questionVersionId: QuestionBankLowerUuid24;
+  outcome: AssessmentAttemptOutcome;
+}
+/**
+ * One user of the baseline user set with the FULL exam set (possibly empty) and the source watermark, read in the same snapshot. No Preparation key.
+ */
+export interface HistoricalBaselineUser {
+  /**
+   * The user (`exams.user_id` / `exams_stream.user_id`).
+   */
+  userId: string;
+  /**
+   * `exams_stream.last_sequence` of the user, read in the SAME snapshot as the exams (0 when absent): the set-replace watermark of the consumer (re-running at an unchanged watermark writes nothing).
+   */
+  watermark: number;
+  /**
+   * Every live `exams` row of the user (unique by `id`; producer order `date`, `createdAt`, `id`; a consumer keys exams by `id`). `[]` for a user whose exams were all deleted. Unbounded per user (the maximum exams per page is a TBD runbook value, D-W9-13).
+   */
+  exams: HistoricalBaselineExam[];
+}
+/**
+ * One legacy `exams` row with all of its results: EXACTLY the T7 record members (the canonical hash input, `net` aside, which the hash encodes as a 2-fraction-digit string). Nullability follows the exams DDL.
+ */
+export interface HistoricalBaselineExam {
+  /**
+   * `exams.id` (lowercase canonical UUID; = the Spring result id, D-W9-5).
+   */
+  id: string;
+  /**
+   * `exams.user_id` (lowercase canonical UUID); equals the enclosing user's id.
+   */
+  userId: string;
+  /**
+   * `exams.date` as `YYYY-MM-DD`.
+   */
+  date: string;
+  /**
+   * `exams.name` (TEXT NOT NULL), verbatim.
+   */
+  name: string;
+  /**
+   * `exams.publisher` verbatim, or `null` when SQL NULL (`""` stays `""`).
+   */
+  publisher: string | null;
+  /**
+   * `exams.note` verbatim, or `null` when SQL NULL (`""` stays `""`).
+   */
+  note: string | null;
+  /**
+   * `exams.type` (VARCHAR(32) NOT NULL), the legacy string verbatim.
+   */
+  type: string;
+  /**
+   * `exams.duration_min` (SMALLINT, NULL or > 0).
+   */
+  durationMin: number | null;
+  /**
+   * `exams.total_questions` (SMALLINT, > 0).
+   */
+  totalQuestions: number;
+  /**
+   * `exams.created_at`, RFC 3339 UTC with exactly 6 fraction digits and `Z`, formatted in SQL.
+   */
+  createdAt: string;
+  /**
+   * `exams.updated_at`, RFC 3339 UTC with exactly 6 fraction digits and `Z`, formatted in SQL.
+   */
+  updatedAt: string;
+  /**
+   * Every `exam_subject_results` row of the exam (possibly empty), unique by `subjectId` (the owner's UNIQUE (exam_id, subject_id)), sorted by `subjectId` in ordinal UTF-16 code-unit order (`hasHistoricalResultsBaselineRecordOrder`).
+   */
+  subjects: HistoricalBaselineSubjectResult[];
+  /**
+   * Every `exam_topic_results` row of the exam (`[]` when none), unique by `topicId`, sorted by `topicId` in ordinal UTF-16 code-unit order.
+   */
+  topics: HistoricalBaselineTopicResult[];
+}
+/**
+ * One `exam_subject_results` row: the legacy subject id verbatim, the counts and the RECORDED net. Row id, owner ids and timestamps are not carried.
+ */
+export interface HistoricalBaselineSubjectResult {
+  /**
+   * `subject_id` (VARCHAR(128) NOT NULL), verbatim (a Core subject UUID as text; mapped by the consumer through Curriculum v1 `legacy_subject_id`, D-W9-4).
+   */
+  subjectId: string;
+  /**
+   * `correct` (SMALLINT, >= 0).
+   */
+  correct: number;
+  /**
+   * `wrong` (SMALLINT, >= 0).
+   */
+  wrong: number;
+  /**
+   * `blank` (SMALLINT, >= 0).
+   */
+  blank: number;
+  /**
+   * `net` (NUMERIC(5,2)) as recorded, a JSON number with at most two decimals (the nearest double of the decimal, e.g. `Number("12.25")`). Never recomputed.
+   */
+  net: number;
+}
+/**
+ * One `exam_topic_results` row: the legacy topic id verbatim and the counts (the legacy table has no net).
+ */
+export interface HistoricalBaselineTopicResult {
+  /**
+   * `topic_id` (VARCHAR(128) NOT NULL), verbatim.
+   */
+  topicId: string;
+  /**
+   * `correct_count` (SMALLINT, >= 0).
+   */
+  correctCount: number;
+  /**
+   * `wrong_count` (SMALLINT, >= 0).
+   */
+  wrongCount: number;
+  /**
+   * `blank_count` (SMALLINT, >= 0).
+   */
+  blankCount: number;
 }

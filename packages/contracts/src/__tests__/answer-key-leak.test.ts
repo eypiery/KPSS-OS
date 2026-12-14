@@ -643,3 +643,75 @@ describe("W10-C — the Wave 10 AI contracts carry no answer key (AI learner con
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// W9-C (WAVE9_EXECUTION_BRIEF §2 T10, D-W9-8, §4 "W9-C"): the three Assessment LEARNER views obey the existing scoped
+// key ban VERBATIM — closed at every level (the pinned AttemptServingQuestionSnapshot included), no forbidden learner key
+// at any depth, even after submit. The server-only records (the `assessment.attempt.completed` payload and the
+// historical results baseline query) are outside the scoped ban; they still never carry the key, a selected option, a
+// rubric or a rationale.
+describe("W9-C — the Assessment learner views obey the scoped learner key ban verbatim (T10, D-W9-8)", () => {
+  const ASM = "shared/assessment.v1.json";
+  const ATTEMPT_EVENT = "events/assessment-attempt-completed.v1.json";
+  const BASELINE = "queries/assessment.get-historical-results-baseline.v1.json";
+  const LEARNER_VIEWS = ["LearnerAttemptView", "LearnerResultView", "HistoricalResultView"] as const;
+
+  it("every learner view is closed at every level and carries no forbidden learner key at any depth", () => {
+    for (const def of LEARNER_VIEWS) {
+      const { names, open } = walkSchema(docs.get(id(ASM))!.$defs[def]!, id(ASM));
+      expect(open, `${def} open objects`).toEqual([]);
+      expect(names.length, def).toBeGreaterThan(4);
+      for (const n of names) expect(leaf(n), `${def}${n}`).not.toMatch(QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY);
+    }
+    // the attempt view reaches the pinned snapshot (the same closed learner-safe question the delivery ban already covers)
+    expect(walkSchema(docs.get(id(ASM))!.$defs.LearnerAttemptView!, id(ASM)).names.some((n) => n.includes("->AttemptServingQuestionSnapshot"))).toBe(true);
+  });
+
+  it("the valid golden views carry no forbidden learner key at runtime", async () => {
+    for (const name of ["assessment.learner-attempt-view.v1.golden.json", "assessment.learner-result-view.v1.golden.json", "assessment.historical-result-view.v1.golden.json"]) {
+      const g = await golden(name);
+      expect(g.validViews.length, name).toBeGreaterThan(0);
+      for (const vec of g.validViews) expect(findForbiddenLearnerKeys(vec.view), `${name}/${vec.name}`).toEqual([]);
+    }
+  });
+
+  it("BITE: schema copies of the views with `correctOptionId` and with `scoringPolicyId` both trip the ban", () => {
+    const original = docs.get(id(ASM))!;
+    for (const [def, planted] of [
+      ["LearnerAttemptResponse", "correctOptionId"],
+      ["LearnerResultView", "scoringPolicyId"],
+      ["HistoricalResultSection", "correctOptionId"],
+      ["HistoricalResultView", "scoringPolicyId"],
+    ] as const) {
+      const copy = JSON.parse(JSON.stringify(original)) as SchemaDoc;
+      (copy.$defs[def]!.properties as Record<string, SchemaNode>)[planted] = { type: "string" };
+      docs.set(id(ASM), copy);
+      try {
+        const hits = LEARNER_VIEWS.flatMap((root) => walkSchema(copy.$defs[root]!, id(ASM)).names.filter((n) => QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY.test(leaf(n))));
+        expect(hits.length, `${def}.${planted}`).toBeGreaterThan(0);
+        expect(hits.every((h) => leaf(h) === planted), `${def}.${planted}`).toBe(true);
+      } finally {
+        docs.set(id(ASM), original);
+      }
+    }
+    // and an `answers` key (the reason the selections are named `responses`) trips it too
+    expect("answers").toMatch(QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY);
+    expect("responses").not.toMatch(QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY);
+  });
+
+  it("the server-only event payload and baseline page never carry the key, a selected option, a rubric or a rationale", () => {
+    const SECRET = /^(correctOption.*|answerKey|selectedOption.*|rubric.*|.*rationale.*|contentHash|conceptIds)$/i;
+    const roots: Array<[string, string, string[]]> = [
+      // the only scoped-ban hits are the server-only integer COUNTS (`correct`) and the event's policy pin
+      // (`scoringPolicyId`, the brief's payload member), never an answer key
+      [ATTEMPT_EVENT, "AssessmentAttemptCompletedPayload", ["$.scoringPolicyId", "$.sections[]->AssessmentAttemptCompletedSection.correct"]],
+      [BASELINE, "GetHistoricalResultsBaselineResponse", ["$.users[]->HistoricalBaselineUser.exams[]->HistoricalBaselineExam.subjects[]->HistoricalBaselineSubjectResult.correct", "$.users[]->HistoricalBaselineUser.exams[]->HistoricalBaselineExam.topics[]->HistoricalBaselineTopicResult.correctCount"]],
+    ];
+    for (const [rel, name, countHits] of roots) {
+      const { names, open } = walkSchema(docs.get(id(rel))!.$defs[name]!, id(rel));
+      expect(open, name).toEqual([]);
+      expect(names.filter((n) => SECRET.test(leaf(n))), name).toEqual([]);
+      expect(names.filter((n) => QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY.test(leaf(n))).sort(), name).toEqual([...countHits].sort());
+    }
+  });
+});

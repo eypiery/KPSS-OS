@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/exam-scoring-policy.v1.json",
+  "title": "Exam Catalog scoring policy (v1)",
+  "description": "W9-C (WAVE9_EXECUTION_BRIEF §2 T2a, D-W9-1, §4 'W9-C'). The IMMUTABLE scoring policy of ONE published Exam Catalog ExamVersion, 1:1 with `examVersionId` and stored insert-only in its own table `exam_catalog.exam_scoring_policy` (V022, W9-K) — never as a field of the immutable `ExamVersion` itself (`exam-catalog.v1` is unchanged). The KPSS v1 rule moved here from the two legacy formula copies (`services/exams-api/src/domain/net-calculator.ts` and `src/domain/net.ts`): `NET_WRONG_PENALTY`, `net = correct - wrong / wrongAnswersPerDeduction`, a blank answer counts 0, at scale 2 (the legacy `NUMERIC(5,2)` net). `policyHash` = sha256 (lowercase hex) of the RFC 8785 canonical JSON (UTF-8) of the policy WITHOUT `id` and `policyHash`, i.e. of exactly `{examVersionId, netScale, provenance, ruleKind, wrongAnswersPerDeduction}`. `id` is deterministic: the name-based (MD5, version 3) UUID of the UTF-8 bytes of `kpss-os:exam-catalog:v1:scoring-policy:<examVersionId>:<policyHash>` (Java `UUID.nameUUIDFromBytes`), so a replayed registration never mints a new identity. A Spring Assessment attempt pins `id` + `policyHash` (`assessment.attempt.completed` v1 carries `scoringPolicyId`). Server-side data only: it is not a learner payload.",
+  "x-contract": {
+    "kind": "shared",
+    "name": "examCatalog.scoringPolicy",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W9-C",
+    "source": "Spring Exam Catalog (W9-K: ExamScoringPolicy + the idempotent operator registration from the bundled resource examcatalog/kpss_scoring_policy_v1.json, off by default; read through ExamScoringPolicyQuery by the Assessment composition). Contract-only at W9-C: no route. Golden: contracts/conformance/exam-catalog.scoring-policy.v1.golden.json."
+  },
+  "$defs": {
+    "ExamScoringRuleKind": {
+      "title": "ExamScoringRuleKind",
+      "type": "string",
+      "enum": ["NET_WRONG_PENALTY"],
+      "description": "The closed list of scoring rule kinds (= the V022 CHECK). `NET_WRONG_PENALTY`: per section `net = correct - wrong / wrongAnswersPerDeduction` (blank = 0), exact at `netScale`. A new kind is a new contract version."
+    },
+    "ExamScoringPolicy": {
+      "title": "ExamScoringPolicy",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One immutable scoring policy. CLOSED: a field added later is a deliberate contract change (a new versioned file). The cross-field rules JSON Schema cannot express — `policyHash` equals the hash of the content and `id` equals the deterministic identity — are checked by the hand-written predicates (`hasExamScoringPolicyIntegrity`) and by the Spring record (W9-K).",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The deterministic policy id (lowercase canonical UUID): UUID v3 of `kpss-os:exam-catalog:v1:scoring-policy:<examVersionId>:<policyHash>`."
+        },
+        "examVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The Exam Catalog ExamVersion this policy scores (lowercase canonical UUID; 1:1, UNIQUE in V022)."
+        },
+        "ruleKind": { "$ref": "#/$defs/ExamScoringRuleKind" },
+        "wrongAnswersPerDeduction": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32767,
+          "description": "How many wrong answers cancel one correct answer (SMALLINT, CHECK > 0). KPSS v1: 4."
+        },
+        "netScale": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2,
+          "description": "The decimal scale of every net (always 2: the legacy `NUMERIC(5,2)` net, V022 CHECK = 2)."
+        },
+        "policyHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "sha256 (lowercase hex) of the RFC 8785 canonical JSON of `{examVersionId, netScale, provenance, ruleKind, wrongAnswersPerDeduction}`."
+        },
+        "provenance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Where the rule comes from, verbatim (1-500 characters, the V022 CHECK). KPSS v1: `legacy:services/exams-api/src/domain/net-calculator.ts + src/domain/net.ts`."
+        }
+      },
+      "required": ["id", "examVersionId", "ruleKind", "wrongAnswersPerDeduction", "netScale", "policyHash", "provenance"]
+    }
+  }
+}

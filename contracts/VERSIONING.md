@@ -324,6 +324,28 @@ real date window is a new version. Leaving `todayActivity` / `studySummary` out 
 in v1 (both are optional). The TS-only coach-ask transport (`packages/contracts/src/ai-coach-orchestration.ts`) is
 not a neutral schema and is versioned with its two consumers (W10-A2, W10-B).
 
+### Explicit exception — the closed Wave 9 Assessment contracts (W9-C)
+
+`docs/architecture/WAVE9_EXECUTION_BRIEF.md` §4 "W9-C" (T2a, T6, T7, T10, D-W9-1, D-W9-8) fixes these shapes CLOSED
+(`additionalProperties: false`), so that no answer key, rubric, rationale or scoring field can reach a learner, no
+selected option, content hash or concept id can ride the bounded outbox fact, an extra key can never change a
+policy hash, and the historical baseline carries exactly the T7 members and no Preparation key:
+
+- `ExamScoringPolicy` of `shared/exam-scoring-policy.v1.json` (`ruleKind` is a closed enum; `netScale` is pinned to 2);
+- every object `$def` of `shared/assessment.v1.json` (attempt question / response / view, result section / view,
+  historical result section / view, the two request bodies), closed at every level under the verbatim learner key ban;
+- the payload, section and question objects of `events/assessment-attempt-completed.v1.json` (the envelope stays open,
+  tolerant reader, on top of `EventEnvelope`);
+- every object `$def` of `queries/assessment.get-historical-results-baseline.v1.json` (request, response, user, exam,
+  subject result, topic result).
+
+A field added to any of these later is a **deliberate contract change** (a new versioned file), never an additive
+one; so is a change of the T7 encodings or member set behind the per-record hash, of the policy hash input or of the
+policy id derivation. `outcome` and `ruleKind` are closed vocabularies; a new value is a new version. The OPPOSITE
+holds for the legacy VALUE domains of the baseline query: `type` and the legacy subject / topic ids are OPEN strings
+within their DDL bounds (VARCHAR(32) / VARCHAR(128)), so a new legacy value is never a contract change and never fails
+the query.
+
 ## Breaking change — NEW versioned file
 
 - remove or rename a field, or make an optional field required;

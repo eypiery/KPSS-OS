@@ -1,0 +1,2403 @@
+{
+  "contract": "assessment.attempt.completed",
+  "contractVersion": 1,
+  "note": "W9-C (T6). eventId = UUID v3 of 'kpss-os:assessment:v1:attempt-completed-event:<attemptId>' (W9-E's derivation; not a contract rule), correlationId = traceId = attemptId, causationId null, aggregateVersion 1. integrityOnly vectors are schema-valid and break exactly one cross-field rule.",
+  "vectors": [
+    {
+      "name": "four-subjects",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "single-question",
+      "envelope": {
+        "eventId": "ee5a63dd-129f-3e79-a8d4-595c4fd5eeb1",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000002",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000002",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "vatandaslik",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000002",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000002",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "with-trace-context",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1,
+        "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+        "tracestate": "kpss=w9c"
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "selected-option-on-question",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG",
+              "selectedOptionId": "247de2af-d616-3966-ab4b-4d048293883b"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "correct-option-id-on-question",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG",
+              "correctOptionId": "247de2af-d616-3966-ab4b-4d048293883b"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "content-hash-on-question",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG",
+              "contentHash": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "concept-ids-on-question",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG",
+              "conceptIds": []
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "unknown-outcome",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "PARTIAL"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "aggregate-version-2",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "missing-aggregate-version",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "learner_exams",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "wrong-type",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.exam.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "version-major-2",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "no-questions",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": []
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "121-questions",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000001",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000002",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000003",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000004",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000005",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000006",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000007",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000008",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000009",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000010",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000011",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000012",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000013",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000014",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000015",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000016",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000017",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000018",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000019",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000020",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000021",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000022",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000023",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000024",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000025",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000026",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000027",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000028",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000029",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000030",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000031",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000032",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000033",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000034",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000035",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000036",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000037",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000038",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000039",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000040",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000041",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000042",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000043",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000044",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000045",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000046",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000047",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000048",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000049",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000050",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000051",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000052",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000053",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000054",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000055",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000056",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000057",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000058",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000059",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000060",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000061",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000062",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000063",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000064",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000065",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000066",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000067",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000068",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000069",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000070",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000071",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000072",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000073",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000074",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000075",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000076",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000077",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000078",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000079",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000080",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000081",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000082",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000083",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000084",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000085",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000086",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000087",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000088",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000089",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000090",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000091",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000092",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000093",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000094",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000095",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000096",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000097",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000098",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000099",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000100",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000101",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000102",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000103",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000104",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000105",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000106",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000107",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000108",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000109",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000110",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000111",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000112",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000113",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000114",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000115",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000116",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000117",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000118",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000119",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000120",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "9d000000-0000-4000-8000-000000000121",
+              "outcome": "BLANK"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "six-sections",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "net-three-decimals",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.333
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "count-121",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 121,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "uppercase-attempt-id",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9C000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "extra-payload-key",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ],
+          "rubric": {}
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "missing-scoring-policy-id",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "missing-trace-id",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    }
+  ],
+  "integrityOnly": [
+    {
+      "name": "aggregate-id-not-attempt",
+      "rule": "aggregateIdentity",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000099",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "tally-does-not-sum",
+      "rule": "tally",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "sections-out-of-order",
+      "rule": "tally",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "duplicate-question",
+      "rule": "tally",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "empty-section",
+      "rule": "tally",
+      "envelope": {
+        "eventId": "989ab904-73d0-3472-89b9-65ea53a31e12",
+        "type": "assessment.attempt.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-20T10:15:30.123456Z",
+        "traceId": "9c000000-0000-4000-8000-000000000001",
+        "producer": "kpss-platform-assessment",
+        "payload": {
+          "attemptId": "9c000000-0000-4000-8000-000000000001",
+          "userId": "9a000000-0000-4000-8000-000000000001",
+          "preparationId": "9a100000-0000-4000-8000-000000000001",
+          "examVersionId": "c82f749e-1497-3b9b-b450-a541160f4f3f",
+          "scoringPolicyId": "3ea2103d-fe30-37f5-9d2d-e5b5f92f8bbd",
+          "completedAt": "2026-11-20T10:15:30.123456Z",
+          "sections": [
+            {
+              "subject": "cografya",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "matematik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 1,
+              "net": 0
+            },
+            {
+              "subject": "tarih",
+              "correct": 0,
+              "wrong": 1,
+              "blank": 0,
+              "net": -0.25
+            },
+            {
+              "subject": "turkce",
+              "correct": 1,
+              "wrong": 0,
+              "blank": 0,
+              "net": 1
+            },
+            {
+              "subject": "vatandaslik",
+              "correct": 0,
+              "wrong": 0,
+              "blank": 0,
+              "net": 0
+            }
+          ],
+          "questions": [
+            {
+              "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+              "outcome": "WRONG"
+            },
+            {
+              "questionVersionId": "d2c9593e-9588-3dc7-b05a-f4f695ce63ac",
+              "outcome": "BLANK"
+            },
+            {
+              "questionVersionId": "93c2843d-bedb-3fa6-bdf7-daa56613484b",
+              "outcome": "CORRECT"
+            },
+            {
+              "questionVersionId": "2de899d4-3a9d-3355-ad99-1d3366790dae",
+              "outcome": "CORRECT"
+            }
+          ]
+        },
+        "correlationId": "9c000000-0000-4000-8000-000000000001",
+        "causationId": null,
+        "aggregateType": "assessment_attempt",
+        "aggregateId": "9c000000-0000-4000-8000-000000000001",
+        "aggregateVersion": 1
+      }
+    }
+  ]
+}

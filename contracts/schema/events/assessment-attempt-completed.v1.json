@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/assessment-attempt-completed.v1.json",
+  "title": "AssessmentAttemptCompletedEvent contract (v1)",
+  "description": "W9-C (WAVE9_EXECUTION_BRIEF §2 T6, D-W9-3, §4 'W9-C'). The fact the Spring Assessment context emits exactly once when ONE attempt is submitted and graded: written to the Assessment-owned `platform_outbox` in the SAME transaction as the result, its sections and the attempt's SUBMITTED transition (relay off in Wave 9). Submit is idempotent by `attemptId`, so a replayed submit never writes a second event. The aggregate is the ATTEMPT (`aggregateType` `assessment_attempt`, `aggregateId` = `payload.attemptId`), and completion is its first and only fact (`aggregateVersion` = 1). SERVER-ONLY (not a learner payload): the payload carries the graded per-section tallies and, per question, ONLY `{questionVersionId, outcome}` — never the selected option, the answer key, the content hash or the concept ids. A consumer reads the content hash and the concept ids from the immutable Assessment `pinned_question` row of that `questionVersionId`. This bound keeps the worst case (n = 120 questions, every subject, every bounded string at its maximum) far under the foundation outbox CHECK `pg_column_size(envelope) <= 16384` (carrying 50 concept ids per question would cost ≈ 230 KB). The Learning fold of this fact is out of DEV_READY(9) (D-W9-3): no consumer exists. Every object of the payload is CLOSED (`additionalProperties: false`); a field added later is a deliberate contract change (a new versioned file).",
+  "x-contract": {
+    "kind": "event",
+    "name": "assessment.attempt.completed",
+    "version": 1,
+    "eventType": "assessment.attempt.completed",
+    "aggregateType": "assessment_attempt",
+    "producer": "kpss-platform-assessment",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "milestone": "W9-C",
+    "source": "CONTRACT ONLY at W9-C. Producer (LOCAL, off by default): Spring Assessment AttemptService.submit (W9-E) writes the envelope to the assessment schema's platform_outbox in the submit transaction; no relay is enabled and no consumer exists in Wave 9 (D-W9-3)."
+  },
+  "$ref": "#/$defs/AssessmentAttemptCompletedEvent",
+  "$defs": {
+    "AssessmentAttemptCompletedEvent": {
+      "title": "AssessmentAttemptCompletedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `assessment.attempt.completed` fact in the strict enriched new-producer shape (as `assessment.exam.changed` v1: lineage + aggregate identity + a REQUIRED `aggregateVersion`). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed. Every envelope string is bounded so the whole envelope is bounded.",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/AssessmentAttemptCompletedEventType" },
+            "version": { "$ref": "#/$defs/AssessmentAttemptCompletedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/AssessmentAttemptCompletedPayload" },
+            "traceId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "Legacy correlation seed, bounded for this new producer (the foundation stamps it equal to `correlationId`)."
+            },
+            "producer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "The producing service identity (Spring Assessment: \"kpss-platform-assessment\"); bounded so the envelope size is bounded."
+            },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root (a submit is a root fact). NEVER equal to `eventId` or `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/AssessmentAttemptCompletedAggregateType" },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED. The attempt id; always equals `payload.attemptId` (a cross-field rule checked by `hasAssessmentAttemptCompletedAggregateIdentity`)."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1,
+              "description": "REQUIRED. Always 1: completion is the attempt aggregate's first and only fact in v1."
+            }
+          },
+          "required": ["type", "version", "payload", "traceId", "producer", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "AssessmentAttemptCompletedEventType": {
+      "title": "AssessmentAttemptCompletedEventType",
+      "type": "string",
+      "const": "assessment.attempt.completed",
+      "description": "Discriminant literal for this event contract — the semantic fact 'one attempt was submitted and graded'."
+    },
+    "AssessmentAttemptCompletedEnvelopeVersion": {
+      "title": "AssessmentAttemptCompletedEnvelopeVersion",
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0."
+    },
+    "AssessmentAttemptCompletedAggregateType": {
+      "title": "AssessmentAttemptCompletedAggregateType",
+      "type": "string",
+      "const": "assessment_attempt",
+      "description": "The aggregate kind: one Assessment attempt."
+    },
+    "AssessmentAttemptOutcome": {
+      "title": "AssessmentAttemptOutcome",
+      "type": "string",
+      "enum": ["CORRECT", "WRONG", "BLANK"],
+      "description": "The deterministic per-question grade (T6): `CORRECT` iff the selected option is the keyed option, `BLANK` iff nothing was selected, else `WRONG`."
+    },
+    "AssessmentAttemptCompletedSection": {
+      "title": "AssessmentAttemptCompletedSection",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The graded tally of one Question Bank subject of the attempt (T6).",
+      "properties": {
+        "subject": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankSubject",
+          "description": "The Question Bank subject wire value."
+        },
+        "correct": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Questions of the subject graded CORRECT." },
+        "wrong": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Questions of the subject graded WRONG." },
+        "blank": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Questions of the subject graded BLANK." },
+        "net": {
+          "type": "number",
+          "minimum": -120,
+          "maximum": 120,
+          "multipleOf": 0.01,
+          "description": "`correct - wrong / wrongAnswersPerDeduction` of the pinned scoring policy, exact at scale 2, as a JSON number with at most two decimals."
+        }
+      },
+      "required": ["subject", "correct", "wrong", "blank", "net"]
+    },
+    "AssessmentAttemptCompletedQuestion": {
+      "title": "AssessmentAttemptCompletedQuestion",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One graded attempt question: its pinned question version and outcome ONLY (T6 payload bound). No selected option, no key, no content hash, no concept ids.",
+      "properties": {
+        "questionVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The pinned question version (key of the immutable Assessment `pinned_question` row)."
+        },
+        "outcome": { "$ref": "#/$defs/AssessmentAttemptOutcome" }
+      },
+      "required": ["questionVersionId", "outcome"]
+    },
+    "AssessmentAttemptCompletedPayload": {
+      "title": "AssessmentAttemptCompletedPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The CLOSED, bounded payload of one graded attempt.",
+      "properties": {
+        "attemptId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The submitted attempt (= the envelope `aggregateId`)."
+        },
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The attempt owner (the delegated JWT `sub`)."
+        },
+        "preparationId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The attempt Preparation: the owner's baseline Preparation (D-W9-7)."
+        },
+        "examVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The Exam Catalog ExamVersion the attempt pinned (KPSS v1)."
+        },
+        "scoringPolicyId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The `exam-scoring-policy.v1` id the attempt pinned and was graded with."
+        },
+        "completedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
+          "description": "When the attempt was submitted (`attempt.submitted_at`), RFC 3339 UTC."
+        },
+        "sections": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/AssessmentAttemptCompletedSection" },
+          "tsType": "AssessmentAttemptCompletedSection[]",
+          "$comment": "tsType keeps the TypeScript target a plain array; the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "One section per Question Bank subject present in the attempt (maxItems = the 5 `QuestionSubject` wire values), unique, in ascending ordinal order of `subject`."
+        },
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 120,
+          "items": { "$ref": "#/$defs/AssessmentAttemptCompletedQuestion" },
+          "tsType": "AssessmentAttemptCompletedQuestion[]",
+          "$comment": "tsType keeps the TypeScript target a plain array; the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "Every attempt question in position order, unique by `questionVersionId` (1..120, D-W9-6). The section tallies sum to exactly these outcomes (`hasAssessmentAttemptCompletedTallyIntegrity`)."
+        }
+      },
+      "required": ["attemptId", "userId", "preparationId", "examVersionId", "scoringPolicyId", "completedAt", "sections", "questions"]
+    }
+  }
+}

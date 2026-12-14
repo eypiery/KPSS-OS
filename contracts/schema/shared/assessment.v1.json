@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json",
+  "title": "Assessment learner views and attempt request bodies (v1)",
+  "description": "W9-C (WAVE9_EXECUTION_BRIEF §2 T6, T9, T10, D-W9-6, D-W9-7, D-W9-8, §4 'W9-C'). The LEARNER-facing shapes of the Spring Assessment context: the attempt view (the pinned question snapshots of an attempt plus the learner's own selections), the graded result view of one submitted attempt, the result view of one stored result (a Spring attempt result or a migrated legacy deneme), and the two attempt request bodies. Every object is CLOSED at every level and obeys the existing learner key ban verbatim (`QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY`, T10): counts are `rightCount` / `wrongCount` / `blankCount` / `net`, never a `correct*` / `scoring*` / `answer*` key, and no view ever carries the answer key (`correctOptionId`), a rubric, a rationale or a per-question outcome — not even after submit (D-W9-8). The learner's own selections are therefore named `responses` (an `answers` key would trip the ban). The subject of the request is the delegated user's JWT `sub` only (T9): no request body carries a user or Preparation selector. Served by the Spring routes of W9-P (off by default; BFF caller `core` + the delegated user's JWT).",
+  "x-contract": {
+    "kind": "shared",
+    "name": "assessment.learnerViews",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W9-C",
+    "source": "Spring Assessment (W9-E AttemptService; W9-P transport: POST/PUT/GET /v1/internal/assessment/attempts..., GET /v1/internal/assessment/results, off by default). Contract-only at W9-C. Goldens: contracts/conformance/assessment.learner-attempt-view.v1.golden.json, assessment.learner-result-view.v1.golden.json, assessment.historical-result-view.v1.golden.json."
+  },
+  "$defs": {
+    "AssessmentAttemptStatus": {
+      "title": "AssessmentAttemptStatus",
+      "type": "string",
+      "enum": ["STARTED", "SUBMITTED"],
+      "description": "The attempt state (= the V021 `attempt.status` CHECK). `STARTED`: selections may still be recorded or replaced; `SUBMITTED`: graded, immutable."
+    },
+    "AssessmentResultOrigin": {
+      "title": "AssessmentResultOrigin",
+      "type": "string",
+      "enum": ["SPRING_ATTEMPT", "MIGRATION_BASELINE"],
+      "description": "Where a stored result comes from (= the V021 `assessment_result.origin` CHECK): a graded Spring attempt, or one legacy exams-api deneme migrated as a baseline (never a fabricated attempt)."
+    },
+    "AssessmentSectionMappingStatus": {
+      "title": "AssessmentSectionMappingStatus",
+      "type": "string",
+      "enum": ["MAPPED", "UNMAPPED", "NOT_APPLICABLE"],
+      "description": "How a result section maps onto the Curriculum (= the V021 `result_section.mapping_status` CHECK, D-W9-4): `MAPPED` (a legacy subject id resolved through Curriculum v1 `legacy_subject_id`), `UNMAPPED` (kept verbatim, no invented mapping), `NOT_APPLICABLE` (a Spring attempt section, keyed by its Question Bank subject)."
+    },
+    "LearnerAttemptQuestion": {
+      "title": "LearnerAttemptQuestion",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One question of an attempt at its position: the pinned learner-safe snapshot exactly as Question Bank derived it (`AttemptServingQuestionSnapshot`, closed, no key).",
+      "properties": {
+        "position": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120,
+          "description": "1-based position in the attempt (the BFF-supplied order, D-W9-6; at most 120 = Σ questionCount of the KPSS v1 ExamVersion)."
+        },
+        "snapshot": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/AttemptServingQuestionSnapshot",
+          "description": "The Assessment-owned pinned copy of the question (`pinned_question.snapshot`)."
+        }
+      },
+      "required": ["position", "snapshot"]
+    },
+    "LearnerAttemptResponse": {
+      "title": "LearnerAttemptResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The learner's own current selection for one question of the attempt (`attempt_answer`). Never a correctness marker.",
+      "properties": {
+        "questionVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The attempt question this selection belongs to."
+        },
+        "selectedOptionId": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The selected option id (one of the snapshot's option ids, lowercase canonical UUID), or `null` = left blank on purpose."
+        }
+      },
+      "required": ["questionVersionId", "selectedOptionId"]
+    },
+    "LearnerAttemptView": {
+      "title": "LearnerAttemptView",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One attempt as its owner sees it: the questions in position order and the selections recorded so far (a question with no row is unanswered). Identical before and after submit apart from `status`: the graded outcome is `LearnerResultView`, the answer key never appears.",
+      "properties": {
+        "attemptId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The attempt id."
+        },
+        "status": { "$ref": "#/$defs/AssessmentAttemptStatus" },
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 120,
+          "items": { "$ref": "#/$defs/LearnerAttemptQuestion" },
+          "tsType": "LearnerAttemptQuestion[]",
+          "$comment": "tsType keeps the TypeScript target a plain array; the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "Every attempt question in strictly ascending `position` order (1..n, contiguous), unique by `snapshot.questionVersionId` (producer guarantees checked by `hasLearnerAttemptViewIntegrity`)."
+        },
+        "responses": {
+          "type": "array",
+          "maxItems": 120,
+          "items": { "$ref": "#/$defs/LearnerAttemptResponse" },
+          "tsType": "LearnerAttemptResponse[]",
+          "$comment": "tsType keeps the TypeScript target a plain array; the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The recorded selections, at most one per attempt question, in question position order; every `questionVersionId` is a question of this attempt and every non-null `selectedOptionId` is one of that question's option ids (`hasLearnerAttemptViewIntegrity`)."
+        }
+      },
+      "required": ["attemptId", "status", "questions", "responses"]
+    },
+    "LearnerResultSection": {
+      "title": "LearnerResultSection",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The graded tally of one Question Bank subject of a submitted attempt (T6).",
+      "properties": {
+        "subject": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankSubject",
+          "description": "The Question Bank subject wire value the section tallies."
+        },
+        "rightCount": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Questions answered with the keyed option." },
+        "wrongCount": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Questions answered with another option." },
+        "blankCount": { "type": "integer", "minimum": 0, "maximum": 120, "description": "Questions left blank." },
+        "net": {
+          "type": "number",
+          "minimum": -120,
+          "maximum": 120,
+          "multipleOf": 0.01,
+          "description": "`rightCount - wrongCount / wrongAnswersPerDeduction` of the pinned scoring policy, exact at scale 2, as a JSON number with at most two decimals."
+        }
+      },
+      "required": ["subject", "rightCount", "wrongCount", "blankCount", "net"]
+    },
+    "LearnerResultView": {
+      "title": "LearnerResultView",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The graded result of one SUBMITTED attempt: per-subject tallies only. No per-question outcome, no key, no scoring-policy field (D-W9-8, T10).",
+      "properties": {
+        "attemptId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The submitted attempt."
+        },
+        "submittedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
+          "description": "When the attempt was submitted (`attempt.submitted_at`), RFC 3339 UTC."
+        },
+        "sections": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/LearnerResultSection" },
+          "tsType": "LearnerResultSection[]",
+          "$comment": "tsType keeps the TypeScript target a plain array; the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "One section per Question Bank subject present in the attempt (at most the 5 subject wire values), unique, in ascending ordinal order of `subject` (`hasLearnerResultViewIntegrity`)."
+        }
+      },
+      "required": ["attemptId", "submittedAt", "sections"]
+    },
+    "HistoricalResultSection": {
+      "title": "HistoricalResultSection",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One section of a stored result (`result_section`): a Spring attempt section (keyed by its Question Bank subject, `NOT_APPLICABLE`) or a migrated legacy subject result (keyed by the legacy `subject_id` verbatim, `MAPPED` / `UNMAPPED`).",
+      "properties": {
+        "sectionKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The section key: the Question Bank subject wire value (Spring attempt) or the legacy `exam_subject_results.subject_id` verbatim (baseline; VARCHAR(128))."
+        },
+        "curriculumSubjectId": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The Curriculum v1 subject the legacy id resolved to (lowercase canonical UUID) when `MAPPED`, else `null`."
+        },
+        "mappingStatus": { "$ref": "#/$defs/AssessmentSectionMappingStatus" },
+        "rightCount": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "Right answers (legacy `correct`, SMALLINT)." },
+        "wrongCount": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "Wrong answers (legacy `wrong`, SMALLINT)." },
+        "blankCount": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "Blank answers (legacy `blank`, SMALLINT)." },
+        "net": {
+          "type": "number",
+          "minimum": -999.99,
+          "maximum": 999.99,
+          "multipleOf": 0.01,
+          "description": "The net (NUMERIC(5,2)) as a JSON number with at most two decimals: the legacy recorded value for a baseline result (never recomputed), the graded value for a Spring attempt."
+        }
+      },
+      "required": ["sectionKey", "curriculumSubjectId", "mappingStatus", "rightCount", "wrongCount", "blankCount", "net"]
+    },
+    "HistoricalResultView": {
+      "title": "HistoricalResultView",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One stored result of the learner (`assessment_result` + its sections). Topic rows, `note`, timestamps, provenance columns and the scoring-policy pin stay server-side.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The result id (= the legacy `exams.id` for a baseline result, D-W9-5)."
+        },
+        "origin": { "$ref": "#/$defs/AssessmentResultOrigin" },
+        "resultDate": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "The result date (`assessment_result.result_date`; the legacy `exams.date` for a baseline result)."
+        },
+        "name": { "type": "string", "description": "The result name, verbatim (legacy `exams.name` for a baseline result)." },
+        "publisher": { "type": ["string", "null"], "description": "The legacy publisher verbatim, or `null` (SQL NULL, or a Spring attempt)." },
+        "type": {
+          "type": ["string", "null"],
+          "maxLength": 32,
+          "description": "The legacy exam type verbatim (`exams.type`, VARCHAR(32)) for a baseline result, `null` for a Spring attempt."
+        },
+        "totalQuestions": { "type": "integer", "minimum": 1, "maximum": 32767, "description": "Total question count (SMALLINT, > 0)." },
+        "sections": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/HistoricalResultSection" },
+          "tsType": "HistoricalResultSection[]",
+          "$comment": "tsType keeps the TypeScript target a plain array; the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The result's sections (possibly empty), unique by `sectionKey`, in ascending ordinal order of `sectionKey` (`hasHistoricalResultViewIntegrity`)."
+        }
+      },
+      "required": ["id", "origin", "resultDate", "name", "publisher", "type", "totalQuestions", "sections"]
+    },
+    "StartAttemptRequest": {
+      "title": "StartAttemptRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Start an attempt (D-W9-6): an explicit ordered list of pinned question versions supplied by the BFF. The user and Preparation are server-derived (JWT `sub` → the baseline Preparation, D-W9-7); no selector exists.",
+      "properties": {
+        "questionVersionIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 120,
+          "uniqueItems": true,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+          "tsType": "string[]",
+          "$comment": "tsType keeps the TypeScript target a plain array; the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The attempt's question versions in position order, unique, 1..120 (≤ Σ questionCount of the pinned ExamVersion)."
+        }
+      },
+      "required": ["questionVersionIds"]
+    },
+    "RecordAnswerRequest": {
+      "title": "RecordAnswerRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Record (or replace, before submit) the learner's selection for one attempt question; the attempt and question are path parameters.",
+      "properties": {
+        "selectedOptionId": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The selected option id (lowercase canonical UUID), or `null` = blank."
+        }
+      },
+      "required": ["selectedOptionId"]
+    }
+  }
+}

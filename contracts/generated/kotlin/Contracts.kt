@@ -2233,6 +2233,86 @@ data class PlannerTaskReconcileInput(
     val progressTotal: Long // required
 )
 
+// EventEnvelope narrowed to the `assessment.attempt.completed` fact in the strict enriched new-producer shape (as `assessment.exam.changed` v1: lineage + aggregate identity + a REQUIRED `aggregateVersion`). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed. Every envelope string is bounded so the whole envelope is bounded.
+data class AssessmentAttemptCompletedEvent(
+    val eventId: String, // required
+    val type: AssessmentAttemptCompletedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: AssessmentAttemptCompletedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: AssessmentAttemptCompletedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract — the semantic fact 'one attempt was submitted and graded'.
+enum class AssessmentAttemptCompletedEventType(val wireValue: String) {
+    AssessmentAttemptCompleted("assessment.attempt.completed");
+
+    companion object {
+        fun fromWire(value: String): AssessmentAttemptCompletedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AssessmentAttemptCompletedEventType wire value: $value")
+    }
+}
+
+// The aggregate kind: one Assessment attempt.
+enum class AssessmentAttemptCompletedAggregateType(val wireValue: String) {
+    AssessmentAttempt("assessment_attempt");
+
+    companion object {
+        fun fromWire(value: String): AssessmentAttemptCompletedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AssessmentAttemptCompletedAggregateType wire value: $value")
+    }
+}
+
+// The deterministic per-question grade (T6): `CORRECT` iff the selected option is the keyed option, `BLANK` iff nothing was selected, else `WRONG`.
+enum class AssessmentAttemptOutcome(val wireValue: String) {
+    CORRECT("CORRECT"),
+    WRONG("WRONG"),
+    BLANK("BLANK");
+
+    companion object {
+        fun fromWire(value: String): AssessmentAttemptOutcome =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AssessmentAttemptOutcome wire value: $value")
+    }
+}
+
+// The graded tally of one Question Bank subject of the attempt (T6).
+data class AssessmentAttemptCompletedSection(
+    val subject: QuestionBankSubject, // required
+    val correct: Long, // required
+    val wrong: Long, // required
+    val blank: Long, // required
+    val net: Double // required
+)
+
+// One graded attempt question: its pinned question version and outcome ONLY (T6 payload bound). No selected option, no key, no content hash, no concept ids.
+data class AssessmentAttemptCompletedQuestion(
+    val questionVersionId: String, // required
+    val outcome: AssessmentAttemptOutcome // required
+)
+
+// The CLOSED, bounded payload of one graded attempt.
+data class AssessmentAttemptCompletedPayload(
+    val attemptId: String, // required
+    val userId: String, // required
+    val preparationId: String, // required
+    val examVersionId: String, // required
+    val scoringPolicyId: String, // required
+    val completedAt: String, // required
+    val sections: List<AssessmentAttemptCompletedSection>, // required
+    val questions: List<AssessmentAttemptCompletedQuestion> // required
+)
+
 // One tool invocation as sent to an owner Command. Every field is required.
 data class AiToolInvocation(
     val toolName: String, // required
@@ -2639,6 +2719,134 @@ data class LearnerQuestionDeliveryArtifact(
     val rationaleReleasePolicy: QuestionBankRationaleReleasePolicy, // required
     val contentHash: String, // required
     val artifact: LearnerQuestionArtifact // required
+)
+
+// The closed list of scoring rule kinds (= the V022 CHECK). `NET_WRONG_PENALTY`: per section `net = correct - wrong / wrongAnswersPerDeduction` (blank = 0), exact at `netScale`. A new kind is a new contract version.
+enum class ExamScoringRuleKind(val wireValue: String) {
+    NETWRONGPENALTY("NET_WRONG_PENALTY");
+
+    companion object {
+        fun fromWire(value: String): ExamScoringRuleKind =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown ExamScoringRuleKind wire value: $value")
+    }
+}
+
+// One immutable scoring policy. CLOSED: a field added later is a deliberate contract change (a new versioned file). The cross-field rules JSON Schema cannot express — `policyHash` equals the hash of the content and `id` equals the deterministic identity — are checked by the hand-written predicates (`hasExamScoringPolicyIntegrity`) and by the Spring record (W9-K).
+data class ExamScoringPolicy(
+    val id: String, // required
+    val examVersionId: String, // required
+    val ruleKind: ExamScoringRuleKind, // required
+    val wrongAnswersPerDeduction: Long, // required
+    val netScale: Long, // required
+    val policyHash: String, // required
+    val provenance: String // required
+)
+
+// The attempt state (= the V021 `attempt.status` CHECK). `STARTED`: selections may still be recorded or replaced; `SUBMITTED`: graded, immutable.
+enum class AssessmentAttemptStatus(val wireValue: String) {
+    STARTED("STARTED"),
+    SUBMITTED("SUBMITTED");
+
+    companion object {
+        fun fromWire(value: String): AssessmentAttemptStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AssessmentAttemptStatus wire value: $value")
+    }
+}
+
+// Where a stored result comes from (= the V021 `assessment_result.origin` CHECK): a graded Spring attempt, or one legacy exams-api deneme migrated as a baseline (never a fabricated attempt).
+enum class AssessmentResultOrigin(val wireValue: String) {
+    SPRINGATTEMPT("SPRING_ATTEMPT"),
+    MIGRATIONBASELINE("MIGRATION_BASELINE");
+
+    companion object {
+        fun fromWire(value: String): AssessmentResultOrigin =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AssessmentResultOrigin wire value: $value")
+    }
+}
+
+// How a result section maps onto the Curriculum (= the V021 `result_section.mapping_status` CHECK, D-W9-4): `MAPPED` (a legacy subject id resolved through Curriculum v1 `legacy_subject_id`), `UNMAPPED` (kept verbatim, no invented mapping), `NOT_APPLICABLE` (a Spring attempt section, keyed by its Question Bank subject).
+enum class AssessmentSectionMappingStatus(val wireValue: String) {
+    MAPPED("MAPPED"),
+    UNMAPPED("UNMAPPED"),
+    NOTAPPLICABLE("NOT_APPLICABLE");
+
+    companion object {
+        fun fromWire(value: String): AssessmentSectionMappingStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AssessmentSectionMappingStatus wire value: $value")
+    }
+}
+
+// One question of an attempt at its position: the pinned learner-safe snapshot exactly as Question Bank derived it (`AttemptServingQuestionSnapshot`, closed, no key).
+data class LearnerAttemptQuestion(
+    val position: Long, // required
+    val snapshot: AttemptServingQuestionSnapshot // required
+)
+
+// The learner's own current selection for one question of the attempt (`attempt_answer`). Never a correctness marker.
+data class LearnerAttemptResponse(
+    val questionVersionId: String, // required
+    val selectedOptionId: String? // required, nullable
+)
+
+// One attempt as its owner sees it: the questions in position order and the selections recorded so far (a question with no row is unanswered). Identical before and after submit apart from `status`: the graded outcome is `LearnerResultView`, the answer key never appears.
+data class LearnerAttemptView(
+    val attemptId: String, // required
+    val status: AssessmentAttemptStatus, // required
+    val questions: List<LearnerAttemptQuestion>, // required
+    val responses: List<LearnerAttemptResponse> // required
+)
+
+// The graded tally of one Question Bank subject of a submitted attempt (T6).
+data class LearnerResultSection(
+    val subject: QuestionBankSubject, // required
+    val rightCount: Long, // required
+    val wrongCount: Long, // required
+    val blankCount: Long, // required
+    val net: Double // required
+)
+
+// The graded result of one SUBMITTED attempt: per-subject tallies only. No per-question outcome, no key, no scoring-policy field (D-W9-8, T10).
+data class LearnerResultView(
+    val attemptId: String, // required
+    val submittedAt: String, // required
+    val sections: List<LearnerResultSection> // required
+)
+
+// One section of a stored result (`result_section`): a Spring attempt section (keyed by its Question Bank subject, `NOT_APPLICABLE`) or a migrated legacy subject result (keyed by the legacy `subject_id` verbatim, `MAPPED` / `UNMAPPED`).
+data class HistoricalResultSection(
+    val sectionKey: String, // required
+    val curriculumSubjectId: String?, // required, nullable
+    val mappingStatus: AssessmentSectionMappingStatus, // required
+    val rightCount: Long, // required
+    val wrongCount: Long, // required
+    val blankCount: Long, // required
+    val net: Double // required
+)
+
+// One stored result of the learner (`assessment_result` + its sections). Topic rows, `note`, timestamps, provenance columns and the scoring-policy pin stay server-side.
+data class HistoricalResultView(
+    val id: String, // required
+    val origin: AssessmentResultOrigin, // required
+    val resultDate: String, // required
+    val name: String, // required
+    val publisher: String?, // required, nullable
+    val type: String?, // required, nullable
+    val totalQuestions: Long, // required
+    val sections: List<HistoricalResultSection> // required
+)
+
+// Start an attempt (D-W9-6): an explicit ordered list of pinned question versions supplied by the BFF. The user and Preparation are server-derived (JWT `sub` → the baseline Preparation, D-W9-7); no selector exists.
+data class StartAttemptRequest(
+    val questionVersionIds: List<String> // required
+)
+
+// Record (or replace, before submit) the learner's selection for one attempt question; the attempt and question are path parameters.
+data class RecordAnswerRequest(
+    val selectedOptionId: String? // required, nullable
 )
 
 data class SubmitSrReviewRequest(
@@ -3229,6 +3437,59 @@ enum class GetAssessmentExamSnapshotFailureCode(val wireValue: String) {
                 ?: throw IllegalArgumentException("unknown GetAssessmentExamSnapshotFailureCode wire value: $value")
     }
 }
+
+// One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no user selector other than the keyset, no Preparation key, no client identity.
+data class GetHistoricalResultsBaselineRequest(
+    val afterUserId: String? = null, // optional
+    val limit: Long // required
+)
+
+// One baseline page: users in strictly ascending user id order (at most `limit`), each with the full exam set and watermark, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page (the last user's id) or `null` on the last page.
+data class GetHistoricalResultsBaselineResponse(
+    val users: List<HistoricalBaselineUser>, // required
+    val nextAfterUserId: String? // required, nullable
+)
+
+// One user of the baseline user set with the FULL exam set (possibly empty) and the source watermark, read in the same snapshot. No Preparation key.
+data class HistoricalBaselineUser(
+    val userId: String, // required
+    val watermark: Long, // required
+    val exams: List<HistoricalBaselineExam> // required
+)
+
+// One legacy `exams` row with all of its results: EXACTLY the T7 record members (the canonical hash input, `net` aside, which the hash encodes as a 2-fraction-digit string). Nullability follows the exams DDL.
+data class HistoricalBaselineExam(
+    val id: String, // required
+    val userId: String, // required
+    val date: String, // required
+    val name: String, // required
+    val publisher: String?, // required, nullable
+    val note: String?, // required, nullable
+    val type: String, // required
+    val durationMin: Long?, // required, nullable
+    val totalQuestions: Long, // required
+    val createdAt: String, // required
+    val updatedAt: String, // required
+    val subjects: List<HistoricalBaselineSubjectResult>, // required
+    val topics: List<HistoricalBaselineTopicResult> // required
+)
+
+// One `exam_subject_results` row: the legacy subject id verbatim, the counts and the RECORDED net. Row id, owner ids and timestamps are not carried.
+data class HistoricalBaselineSubjectResult(
+    val subjectId: String, // required
+    val correct: Long, // required
+    val wrong: Long, // required
+    val blank: Long, // required
+    val net: Double // required
+)
+
+// One `exam_topic_results` row: the legacy topic id verbatim and the counts (the legacy table has no net).
+data class HistoricalBaselineTopicResult(
+    val topicId: String, // required
+    val correctCount: Long, // required
+    val wrongCount: Long, // required
+    val blankCount: Long // required
+)
 
 // The learner whose review-item source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
 data class GetReviewItemSnapshotRequest(

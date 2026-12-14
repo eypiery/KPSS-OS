@@ -1,0 +1,549 @@
+{
+  "contract": "assessment.attempt.completed",
+  "contractVersion": 1,
+  "maxSerializedBytes": 12288,
+  "serializedBytes": 11434,
+  "note": "MAX-SIZE golden (W9-C, T6): n = 120 questions (the D-W9-6 maximum), all 5 Question Bank subjects, every bounded envelope string at its maximum length (ASCII-only patterns), a 512-character tracestate and a traceparent, a nanosecond offset timestamp. Its serialized UTF-8 JSON size must stay <= 12288 bytes (headroom bound), < 16384 bytes, the foundation platform_outbox CHECK pg_column_size(envelope) <= 16384 (W9-E proves the real jsonb insert). Carrying 50 concept ids per question instead would cost ~230 KB.",
+  "envelope": {
+    "eventId": "ffffffff-ffff-4fff-bfff-fffffffffff0",
+    "type": "assessment.attempt.completed",
+    "version": "1.00000000.00000",
+    "occurredAt": "2026-11-20T10:15:30.123456789+14:00",
+    "traceId": "txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "producer": "kpss-platform-assessmentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "payload": {
+      "attemptId": "ffffffff-ffff-4fff-bfff-ffffffffffff",
+      "userId": "eeeeeeee-eeee-4eee-beee-eeeeeeeeeeee",
+      "preparationId": "dddddddd-dddd-4ddd-bddd-dddddddddddd",
+      "examVersionId": "cccccccc-cccc-4ccc-bccc-cccccccccccc",
+      "scoringPolicyId": "bbbbbbbb-bbbb-3bbb-bbbb-bbbbbbbbbbbb",
+      "completedAt": "2026-11-20T10:15:30.123456789+14:00",
+      "sections": [
+        {
+          "subject": "cografya",
+          "correct": 0,
+          "wrong": 24,
+          "blank": 0,
+          "net": -6
+        },
+        {
+          "subject": "matematik",
+          "correct": 16,
+          "wrong": 0,
+          "blank": 8,
+          "net": 16
+        },
+        {
+          "subject": "tarih",
+          "correct": 8,
+          "wrong": 8,
+          "blank": 8,
+          "net": 6
+        },
+        {
+          "subject": "turkce",
+          "correct": 8,
+          "wrong": 0,
+          "blank": 16,
+          "net": 8
+        },
+        {
+          "subject": "vatandaslik",
+          "correct": 8,
+          "wrong": 8,
+          "blank": 8,
+          "net": 6
+        }
+      ],
+      "questions": [
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffff1",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffff2",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffff3",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffff4",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffff5",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffff6",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffff7",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffff8",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffff9",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffffa",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffffb",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffffc",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffffd",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-fffffffffffe",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffffff",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff10",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff11",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff12",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff13",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff14",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff15",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff16",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff17",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff18",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff19",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff1a",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff1b",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff1c",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff1d",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff1e",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff1f",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff20",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff21",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff22",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff23",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff24",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff25",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff26",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff27",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff28",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff29",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff2a",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff2b",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff2c",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff2d",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff2e",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff2f",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff30",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff31",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff32",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff33",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff34",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff35",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff36",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff37",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff38",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff39",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff3a",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff3b",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff3c",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff3d",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff3e",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff3f",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff40",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff41",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff42",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff43",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff44",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff45",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff46",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff47",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff48",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff49",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff4a",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff4b",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff4c",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff4d",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff4e",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff4f",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff50",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff51",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff52",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff53",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff54",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff55",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff56",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff57",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff58",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff59",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff5a",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff5b",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff5c",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff5d",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff5e",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff5f",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff60",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff61",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff62",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff63",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff64",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff65",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff66",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff67",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff68",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff69",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff6a",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff6b",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff6c",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff6d",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff6e",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff6f",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff70",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff71",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff72",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff73",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff74",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff75",
+          "outcome": "BLANK"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff76",
+          "outcome": "CORRECT"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff77",
+          "outcome": "WRONG"
+        },
+        {
+          "questionVersionId": "ffffffff-ffff-3fff-bfff-ffffffffff78",
+          "outcome": "BLANK"
+        }
+      ]
+    },
+    "correlationId": "cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "causationId": "zxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "aggregateType": "assessment_attempt",
+    "aggregateId": "ffffffff-ffff-4fff-bfff-ffffffffffff",
+    "aggregateVersion": 1,
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "tracestate": "vendor=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

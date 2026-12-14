@@ -1919,6 +1919,74 @@ type PlannerTaskReconcileInput struct {
 	ProgressTotal int64 `json:"progressTotal"` // required
 }
 
+// EventEnvelope narrowed to the `assessment.attempt.completed` fact in the strict enriched new-producer shape (as `assessment.exam.changed` v1: lineage + aggregate identity + a REQUIRED `aggregateVersion`). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed. Every envelope string is bounded so the whole envelope is bounded.
+type AssessmentAttemptCompletedEvent struct {
+	EventID          string                                  `json:"eventId"`               // required
+	Type             AssessmentAttemptCompletedEventType     `json:"type"`                  // required
+	Version          string                                  `json:"version"`               // required
+	OccurredAt       string                                  `json:"occurredAt"`            // required
+	TraceID          string                                  `json:"traceId"`               // required
+	Producer         string                                  `json:"producer"`              // required
+	Payload          AssessmentAttemptCompletedPayload       `json:"payload"`               // required
+	CorrelationID    string                                  `json:"correlationId"`         // required
+	CausationID      *string                                 `json:"causationId"`           // required, nullable
+	AggregateType    AssessmentAttemptCompletedAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                                  `json:"aggregateId"`           // required
+	AggregateVersion int64                                   `json:"aggregateVersion"`      // required
+	Traceparent      *string                                 `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                                 `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract — the semantic fact 'one attempt was submitted and graded'.
+type AssessmentAttemptCompletedEventType string
+
+const (
+	AssessmentAttemptCompletedEventTypeAssessmentAttemptCompleted AssessmentAttemptCompletedEventType = "assessment.attempt.completed"
+)
+
+// The aggregate kind: one Assessment attempt.
+type AssessmentAttemptCompletedAggregateType string
+
+const (
+	AssessmentAttemptCompletedAggregateTypeAssessmentAttempt AssessmentAttemptCompletedAggregateType = "assessment_attempt"
+)
+
+// The deterministic per-question grade (T6): `CORRECT` iff the selected option is the keyed option, `BLANK` iff nothing was selected, else `WRONG`.
+type AssessmentAttemptOutcome string
+
+const (
+	AssessmentAttemptOutcomeCORRECT AssessmentAttemptOutcome = "CORRECT"
+	AssessmentAttemptOutcomeWRONG   AssessmentAttemptOutcome = "WRONG"
+	AssessmentAttemptOutcomeBLANK   AssessmentAttemptOutcome = "BLANK"
+)
+
+// The graded tally of one Question Bank subject of the attempt (T6).
+type AssessmentAttemptCompletedSection struct {
+	Subject QuestionBankSubject `json:"subject"` // required
+	Correct int64               `json:"correct"` // required
+	Wrong   int64               `json:"wrong"`   // required
+	Blank   int64               `json:"blank"`   // required
+	Net     float64             `json:"net"`     // required
+}
+
+// One graded attempt question: its pinned question version and outcome ONLY (T6 payload bound). No selected option, no key, no content hash, no concept ids.
+type AssessmentAttemptCompletedQuestion struct {
+	QuestionVersionID string                   `json:"questionVersionId"` // required
+	Outcome           AssessmentAttemptOutcome `json:"outcome"`           // required
+}
+
+// The CLOSED, bounded payload of one graded attempt.
+type AssessmentAttemptCompletedPayload struct {
+	AttemptID       string                               `json:"attemptId"`       // required
+	UserID          string                               `json:"userId"`          // required
+	PreparationID   string                               `json:"preparationId"`   // required
+	ExamVersionID   string                               `json:"examVersionId"`   // required
+	ScoringPolicyID string                               `json:"scoringPolicyId"` // required
+	CompletedAt     string                               `json:"completedAt"`     // required
+	Sections        []AssessmentAttemptCompletedSection  `json:"sections"`        // required
+	Questions       []AssessmentAttemptCompletedQuestion `json:"questions"`       // required
+}
+
 // One tool invocation as sent to an owner Command. Every field is required.
 type AiToolInvocation struct {
 	ToolName     string                       `json:"toolName"`     // required
@@ -2282,6 +2350,118 @@ type LearnerQuestionDeliveryArtifact struct {
 	RationaleReleasePolicy QuestionBankRationaleReleasePolicy `json:"rationaleReleasePolicy"` // required
 	ContentHash            string                             `json:"contentHash"`            // required
 	Artifact               LearnerQuestionArtifact            `json:"artifact"`               // required
+}
+
+// The closed list of scoring rule kinds (= the V022 CHECK). `NET_WRONG_PENALTY`: per section `net = correct - wrong / wrongAnswersPerDeduction` (blank = 0), exact at `netScale`. A new kind is a new contract version.
+type ExamScoringRuleKind string
+
+const (
+	ExamScoringRuleKindNETWRONGPENALTY ExamScoringRuleKind = "NET_WRONG_PENALTY"
+)
+
+// One immutable scoring policy. CLOSED: a field added later is a deliberate contract change (a new versioned file). The cross-field rules JSON Schema cannot express — `policyHash` equals the hash of the content and `id` equals the deterministic identity — are checked by the hand-written predicates (`hasExamScoringPolicyIntegrity`) and by the Spring record (W9-K).
+type ExamScoringPolicy struct {
+	ID                       string              `json:"id"`                       // required
+	ExamVersionID            string              `json:"examVersionId"`            // required
+	RuleKind                 ExamScoringRuleKind `json:"ruleKind"`                 // required
+	WrongAnswersPerDeduction int64               `json:"wrongAnswersPerDeduction"` // required
+	NetScale                 int64               `json:"netScale"`                 // required
+	PolicyHash               string              `json:"policyHash"`               // required
+	Provenance               string              `json:"provenance"`               // required
+}
+
+// The attempt state (= the V021 `attempt.status` CHECK). `STARTED`: selections may still be recorded or replaced; `SUBMITTED`: graded, immutable.
+type AssessmentAttemptStatus string
+
+const (
+	AssessmentAttemptStatusSTARTED   AssessmentAttemptStatus = "STARTED"
+	AssessmentAttemptStatusSUBMITTED AssessmentAttemptStatus = "SUBMITTED"
+)
+
+// Where a stored result comes from (= the V021 `assessment_result.origin` CHECK): a graded Spring attempt, or one legacy exams-api deneme migrated as a baseline (never a fabricated attempt).
+type AssessmentResultOrigin string
+
+const (
+	AssessmentResultOriginSPRINGATTEMPT     AssessmentResultOrigin = "SPRING_ATTEMPT"
+	AssessmentResultOriginMIGRATIONBASELINE AssessmentResultOrigin = "MIGRATION_BASELINE"
+)
+
+// How a result section maps onto the Curriculum (= the V021 `result_section.mapping_status` CHECK, D-W9-4): `MAPPED` (a legacy subject id resolved through Curriculum v1 `legacy_subject_id`), `UNMAPPED` (kept verbatim, no invented mapping), `NOT_APPLICABLE` (a Spring attempt section, keyed by its Question Bank subject).
+type AssessmentSectionMappingStatus string
+
+const (
+	AssessmentSectionMappingStatusMAPPED        AssessmentSectionMappingStatus = "MAPPED"
+	AssessmentSectionMappingStatusUNMAPPED      AssessmentSectionMappingStatus = "UNMAPPED"
+	AssessmentSectionMappingStatusNOTAPPLICABLE AssessmentSectionMappingStatus = "NOT_APPLICABLE"
+)
+
+// One question of an attempt at its position: the pinned learner-safe snapshot exactly as Question Bank derived it (`AttemptServingQuestionSnapshot`, closed, no key).
+type LearnerAttemptQuestion struct {
+	Position int64                          `json:"position"` // required
+	Snapshot AttemptServingQuestionSnapshot `json:"snapshot"` // required
+}
+
+// The learner's own current selection for one question of the attempt (`attempt_answer`). Never a correctness marker.
+type LearnerAttemptResponse struct {
+	QuestionVersionID string  `json:"questionVersionId"` // required
+	SelectedOptionID  *string `json:"selectedOptionId"`  // required, nullable
+}
+
+// One attempt as its owner sees it: the questions in position order and the selections recorded so far (a question with no row is unanswered). Identical before and after submit apart from `status`: the graded outcome is `LearnerResultView`, the answer key never appears.
+type LearnerAttemptView struct {
+	AttemptID string                   `json:"attemptId"` // required
+	Status    AssessmentAttemptStatus  `json:"status"`    // required
+	Questions []LearnerAttemptQuestion `json:"questions"` // required
+	Responses []LearnerAttemptResponse `json:"responses"` // required
+}
+
+// The graded tally of one Question Bank subject of a submitted attempt (T6).
+type LearnerResultSection struct {
+	Subject    QuestionBankSubject `json:"subject"`    // required
+	RightCount int64               `json:"rightCount"` // required
+	WrongCount int64               `json:"wrongCount"` // required
+	BlankCount int64               `json:"blankCount"` // required
+	Net        float64             `json:"net"`        // required
+}
+
+// The graded result of one SUBMITTED attempt: per-subject tallies only. No per-question outcome, no key, no scoring-policy field (D-W9-8, T10).
+type LearnerResultView struct {
+	AttemptID   string                 `json:"attemptId"`   // required
+	SubmittedAt string                 `json:"submittedAt"` // required
+	Sections    []LearnerResultSection `json:"sections"`    // required
+}
+
+// One section of a stored result (`result_section`): a Spring attempt section (keyed by its Question Bank subject, `NOT_APPLICABLE`) or a migrated legacy subject result (keyed by the legacy `subject_id` verbatim, `MAPPED` / `UNMAPPED`).
+type HistoricalResultSection struct {
+	SectionKey          string                         `json:"sectionKey"`          // required
+	CurriculumSubjectID *string                        `json:"curriculumSubjectId"` // required, nullable
+	MappingStatus       AssessmentSectionMappingStatus `json:"mappingStatus"`       // required
+	RightCount          int64                          `json:"rightCount"`          // required
+	WrongCount          int64                          `json:"wrongCount"`          // required
+	BlankCount          int64                          `json:"blankCount"`          // required
+	Net                 float64                        `json:"net"`                 // required
+}
+
+// One stored result of the learner (`assessment_result` + its sections). Topic rows, `note`, timestamps, provenance columns and the scoring-policy pin stay server-side.
+type HistoricalResultView struct {
+	ID             string                    `json:"id"`             // required
+	Origin         AssessmentResultOrigin    `json:"origin"`         // required
+	ResultDate     string                    `json:"resultDate"`     // required
+	Name           string                    `json:"name"`           // required
+	Publisher      *string                   `json:"publisher"`      // required, nullable
+	Type           *string                   `json:"type"`           // required, nullable
+	TotalQuestions int64                     `json:"totalQuestions"` // required
+	Sections       []HistoricalResultSection `json:"sections"`       // required
+}
+
+// Start an attempt (D-W9-6): an explicit ordered list of pinned question versions supplied by the BFF. The user and Preparation are server-derived (JWT `sub` → the baseline Preparation, D-W9-7); no selector exists.
+type StartAttemptRequest struct {
+	QuestionVersionIds []string `json:"questionVersionIds"` // required
+}
+
+// Record (or replace, before submit) the learner's selection for one attempt question; the attempt and question are path parameters.
+type RecordAnswerRequest struct {
+	SelectedOptionID *string `json:"selectedOptionId"` // required, nullable
 }
 
 type SubmitSrReviewRequest struct {
@@ -2808,6 +2988,59 @@ const (
 	GetAssessmentExamSnapshotFailureCodeSNAPSHOTSTALE GetAssessmentExamSnapshotFailureCode = "SNAPSHOT_STALE"
 	GetAssessmentExamSnapshotFailureCodeINVALIDCURSOR GetAssessmentExamSnapshotFailureCode = "INVALID_CURSOR"
 )
+
+// One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no user selector other than the keyset, no Preparation key, no client identity.
+type GetHistoricalResultsBaselineRequest struct {
+	AfterUserID *string `json:"afterUserId,omitempty"` // optional
+	Limit       int64   `json:"limit"`                 // required
+}
+
+// One baseline page: users in strictly ascending user id order (at most `limit`), each with the full exam set and watermark, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page (the last user's id) or `null` on the last page.
+type GetHistoricalResultsBaselineResponse struct {
+	Users           []HistoricalBaselineUser `json:"users"`           // required
+	NextAfterUserID *string                  `json:"nextAfterUserId"` // required, nullable
+}
+
+// One user of the baseline user set with the FULL exam set (possibly empty) and the source watermark, read in the same snapshot. No Preparation key.
+type HistoricalBaselineUser struct {
+	UserID    string                   `json:"userId"`    // required
+	Watermark int64                    `json:"watermark"` // required
+	Exams     []HistoricalBaselineExam `json:"exams"`     // required
+}
+
+// One legacy `exams` row with all of its results: EXACTLY the T7 record members (the canonical hash input, `net` aside, which the hash encodes as a 2-fraction-digit string). Nullability follows the exams DDL.
+type HistoricalBaselineExam struct {
+	ID             string                            `json:"id"`             // required
+	UserID         string                            `json:"userId"`         // required
+	Date           string                            `json:"date"`           // required
+	Name           string                            `json:"name"`           // required
+	Publisher      *string                           `json:"publisher"`      // required, nullable
+	Note           *string                           `json:"note"`           // required, nullable
+	Type           string                            `json:"type"`           // required
+	DurationMin    *int64                            `json:"durationMin"`    // required, nullable
+	TotalQuestions int64                             `json:"totalQuestions"` // required
+	CreatedAt      string                            `json:"createdAt"`      // required
+	UpdatedAt      string                            `json:"updatedAt"`      // required
+	Subjects       []HistoricalBaselineSubjectResult `json:"subjects"`       // required
+	Topics         []HistoricalBaselineTopicResult   `json:"topics"`         // required
+}
+
+// One `exam_subject_results` row: the legacy subject id verbatim, the counts and the RECORDED net. Row id, owner ids and timestamps are not carried.
+type HistoricalBaselineSubjectResult struct {
+	SubjectID string  `json:"subjectId"` // required
+	Correct   int64   `json:"correct"`   // required
+	Wrong     int64   `json:"wrong"`     // required
+	Blank     int64   `json:"blank"`     // required
+	Net       float64 `json:"net"`       // required
+}
+
+// One `exam_topic_results` row: the legacy topic id verbatim and the counts (the legacy table has no net).
+type HistoricalBaselineTopicResult struct {
+	TopicID      string `json:"topicId"`      // required
+	CorrectCount int64  `json:"correctCount"` // required
+	WrongCount   int64  `json:"wrongCount"`   // required
+	BlankCount   int64  `json:"blankCount"`   // required
+}
 
 // The learner whose review-item source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
 type GetReviewItemSnapshotRequest struct {

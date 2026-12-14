@@ -194,7 +194,23 @@
     "aiLearnerContextSourceFreshness": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json#/$defs/AiLearnerContextSourceFreshness" },
     "aiLearnerContextTask": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json#/$defs/AiLearnerContextTask" },
     "aiLearnerContextExam": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-ai-learner-context.v1.json#/$defs/AiLearnerContextExam" },
-    "aiToolInvocation": { "$ref": "https://contracts.kpss-os.dev/schema/shared/ai-tool-invocation.v1.json#/$defs/AiToolInvocation" }
+    "aiToolInvocation": { "$ref": "https://contracts.kpss-os.dev/schema/shared/ai-tool-invocation.v1.json#/$defs/AiToolInvocation" },
+    "examScoringPolicy": { "$ref": "https://contracts.kpss-os.dev/schema/shared/exam-scoring-policy.v1.json#/$defs/ExamScoringPolicy" },
+    "learnerAttemptView": { "$ref": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json#/$defs/LearnerAttemptView" },
+    "learnerResultView": { "$ref": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json#/$defs/LearnerResultView" },
+    "historicalResultView": { "$ref": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json#/$defs/HistoricalResultView" },
+    "startAttemptRequest": { "$ref": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json#/$defs/StartAttemptRequest" },
+    "recordAnswerRequest": { "$ref": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json#/$defs/RecordAnswerRequest" },
+    "assessmentAttemptCompletedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/assessment-attempt-completed.v1.json#/$defs/AssessmentAttemptCompletedEvent" },
+    "getHistoricalResultsBaselineRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-historical-results-baseline.v1.json#/$defs/GetHistoricalResultsBaselineRequest" },
+    "getHistoricalResultsBaselineResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-historical-results-baseline.v1.json#/$defs/GetHistoricalResultsBaselineResponse" },
+    "learnerAttemptQuestion": { "$ref": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json#/$defs/LearnerAttemptQuestion" },
+    "learnerAttemptResponse": { "$ref": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json#/$defs/LearnerAttemptResponse" },
+    "learnerResultSection": { "$ref": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json#/$defs/LearnerResultSection" },
+    "historicalResultSection": { "$ref": "https://contracts.kpss-os.dev/schema/shared/assessment.v1.json#/$defs/HistoricalResultSection" },
+    "assessmentAttemptCompletedSection": { "$ref": "https://contracts.kpss-os.dev/schema/events/assessment-attempt-completed.v1.json#/$defs/AssessmentAttemptCompletedSection" },
+    "assessmentAttemptCompletedQuestion": { "$ref": "https://contracts.kpss-os.dev/schema/events/assessment-attempt-completed.v1.json#/$defs/AssessmentAttemptCompletedQuestion" },
+    "historicalBaselineUser": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-historical-results-baseline.v1.json#/$defs/HistoricalBaselineUser" }
   },
   "required": [
     "eventEnvelope",
@@ -386,6 +402,22 @@
     "aiLearnerContextSourceFreshness",
     "aiLearnerContextTask",
     "aiLearnerContextExam",
-    "aiToolInvocation"
+    "aiToolInvocation",
+    "examScoringPolicy",
+    "learnerAttemptView",
+    "learnerResultView",
+    "historicalResultView",
+    "startAttemptRequest",
+    "recordAnswerRequest",
+    "assessmentAttemptCompletedEvent",
+    "getHistoricalResultsBaselineRequest",
+    "getHistoricalResultsBaselineResponse",
+    "learnerAttemptQuestion",
+    "learnerAttemptResponse",
+    "learnerResultSection",
+    "historicalResultSection",
+    "assessmentAttemptCompletedSection",
+    "assessmentAttemptCompletedQuestion",
+    "historicalBaselineUser"
   ]
 }
