@@ -1520,6 +1520,7 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
       ["src/lib/api-edge/content-client.ts", ["createCoreServiceAuthHeaders", 'import "server-only"']],
       ["services/planner-api/src/adapters/providers.ts", ['callerId: "planner-api"']],
       ["services/game-api/src/adapters/content-question-provider.ts", ['callerId: "game-api"']],
+      ["services/ai-api/src/sources/owner-http.ts", ['callerId: "ai-api"']],
     ] as const;
     for (const [relPath, requiredBindings] of realCallerBindings) {
       const filePath = path.join(root, relPath);

@@ -72,6 +72,12 @@ services:
       - AI_API_ENV=development
       - AI_DATABASE_URL=postgresql://kpss_ai_user:kpss_ai_password@ai-db:5432/kpss_ai_db
       - AI_SERVICE_SECRET=${AI_SERVICE_SECRET:-}
+      - AI_COACH_ORCHESTRATION_ENABLED=false
+      - AI_CONTEXT_SOURCE=owner
+      - AI_RETRIEVAL_ENABLED=false
+      - AI_RETRIEVAL_VECTOR_ENABLED=false
+      - AI_RETRIEVAL_POLL_MS=60000
+      - AI_TOOLS_ENABLED=false
     depends_on:
       ai-db:
         condition: service_healthy
