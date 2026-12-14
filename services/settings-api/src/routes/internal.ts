@@ -141,7 +141,7 @@ export function registerInternalRoutes(
   server.get(
     "/v1/internal/settings/user",
     async (ctx: RequestContext): Promise<UserSettingsDto> => {
-      requireServiceAuth(ctx, serviceAuthPolicy);
+      requireServiceAuth(ctx, serviceAuthPolicy, { allowAiPlatformReadCaller: true });
       const userId = ctx.query?.userId;
 
       if (!userId || !UUID_RE.test(userId)) {

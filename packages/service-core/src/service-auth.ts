@@ -318,6 +318,20 @@ export function isAssessmentBaselineOnlyCaller(callerId: string): boolean {
   return ASSESSMENT_BASELINE_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
 }
 
+/**
+ * W10-H - workloads whose ONLY legitimate access to an owner or read-api is its
+ * explicit AI context-read route(s) (`ai-api`). They hold pair credentials solely
+ * for those opted-in endpoints; the same credential must not unlock any mutating
+ * or non-allowlisted route (SEC10 permission ceiling, SEC12 confused deputy).
+ * Exact caller ids, owner-controlled code, same rules as the five ceilings above.
+ */
+export const AI_PLATFORM_READ_ONLY_CALLER_IDS: readonly string[] = Object.freeze(["ai-api"]);
+
+/** True when `callerId` is an AI-platform-read-only workload (exact match). */
+export function isAiPlatformReadOnlyCaller(callerId: string): boolean {
+  return AI_PLATFORM_READ_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
+}
+
 export interface ServiceAuthOptions {
   /**
    * Explicit, per-call-site opt-in that lets a projection-read-only caller
@@ -350,6 +364,12 @@ export interface ServiceAuthOptions {
    * policy may pass it. Only the literal `true` opts in.
    */
   readonly allowAssessmentBaselineCaller?: boolean;
+  /**
+   * W10-H - explicit, per-call-site opt-in that lets an AI-platform-read-only
+   * caller (`ai-api`) authenticate. Only an owner's opted-in AI context route
+   * or read-api's AI learner-context route may pass it. Only the literal `true` opts in.
+   */
+  readonly allowAiPlatformReadCaller?: boolean;
 }
 
 function authenticateWorkload(
@@ -390,6 +410,9 @@ export function authenticateServiceCaller(
     return false;
   }
   if (isAssessmentBaselineOnlyCaller(principal.callerId) && options.allowAssessmentBaselineCaller !== true) {
+    return false;
+  }
+  if (isAiPlatformReadOnlyCaller(principal.callerId) && options.allowAiPlatformReadCaller !== true) {
     return false;
   }
   return principal;

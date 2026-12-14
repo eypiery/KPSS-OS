@@ -40,7 +40,7 @@ const FORGED_BEARER = "w4e-forged-bearer-token";
 const USER_A = randomUUID();
 const USER_B = randomUUID();
 
-const OTHER_WORKLOADS = ["planner-api", "core", "ai-api", "analytics-api", "read-api-ext"] as const;
+const OTHER_WORKLOADS = ["planner-api", "core", "analytics-api", "read-api-ext"] as const;
 
 const auth = (callerId: string, credential: string, extra: Record<string, string> = {}) => createServiceAuthHeaders({ callerId, credential }, extra);
 const own = (callerId: string) => auth(callerId, CRED[callerId]);
@@ -207,6 +207,9 @@ describe("W4-E — every other caller class is denied", () => {
       expect((await totals(strictBase, own(workload))).status, `${workload} on an unrelated internal route`).toBe(200);
       expect((await strictSnap(`userId=${USER_A}`, own(workload))).status, `${workload} on the snapshot`).toBe(403);
     }
+    // W10-H: ai-api is restricted by AI_PLATFORM_READ_ONLY_CALLER_IDS to opted-in AI context routes, so totals refuses it (401) and strictSnap denies it (403).
+    expect((await totals(strictBase, own("ai-api"))).status, "ai-api on an unrelated internal route").toBe(401);
+    expect((await strictSnap(`userId=${USER_A}`, own("ai-api"))).status, "ai-api on the snapshot").toBe(403);
   });
 
   it("T8/T9/T10 a crossed credential fails at AUTHENTICATION: it is refused on an unrelated internal route too", async () => {

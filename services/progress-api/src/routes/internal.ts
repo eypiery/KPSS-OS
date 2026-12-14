@@ -32,6 +32,7 @@ import {
   hasValidServiceAuth,
   requireAuthenticatedUser,
   type ServiceAuthPolicy,
+  type ServiceAuthOptions,
 } from "@kpss/service-core";
 import type { ProgressRepositories } from "../domain/types.js";
 import { requireProgressSnapshotCaller } from "./snapshot-caller-policy.js";
@@ -117,8 +118,8 @@ export function registerInternalProgressRoutes(
   repositories: ProgressRepositories,
   serviceAuthPolicy: ServiceAuthPolicy,
 ): void {
-  function resolveActor(ctx: RequestContext, explicitUserId?: unknown): string {
-    const servicePrincipal = hasValidServiceAuth(ctx, serviceAuthPolicy);
+  function resolveActor(ctx: RequestContext, explicitUserId?: unknown, authOptions?: ServiceAuthOptions): string {
+    const servicePrincipal = hasValidServiceAuth(ctx, serviceAuthPolicy, authOptions);
     if (servicePrincipal) {
       if (typeof explicitUserId !== "string" || !explicitUserId.trim()) {
         throw createBadRequestError("Internal çağrı için geçerli userId zorunludur.");
@@ -182,7 +183,7 @@ export function registerInternalProgressRoutes(
   server.get(
     "/v1/internal/progress/ai-context",
     async (ctx: RequestContext): Promise<ProgressAiContextDto> => {
-      const userId = resolveActor(ctx, ctx.query?.userId);
+      const userId = resolveActor(ctx, ctx.query?.userId, { allowAiPlatformReadCaller: true });
       const today = ctx.query?.today && DATE_RE.test(ctx.query.today)
         ? ctx.query.today
         : new Date().toISOString().slice(0, 10);

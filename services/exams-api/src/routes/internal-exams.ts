@@ -45,7 +45,7 @@ export function registerInternalExamsRoutes(
   server.get(
     "/v1/internal/exams/ai-context",
     async (ctx: RequestContext): Promise<ExamsAiContextDto> => {
-      requireServiceAuth(ctx, serviceAuthPolicy);
+      requireServiceAuth(ctx, serviceAuthPolicy, { allowAiPlatformReadCaller: true });
       const userId = ctx.query?.userId;
       if (!userId || !UUID_RE.test(userId)) {
         throw createBadRequestError("userId (UUID) query parametresi zorunludur.");

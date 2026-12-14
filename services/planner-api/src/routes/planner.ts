@@ -38,6 +38,7 @@ import {
   hasValidServiceAuth,
   requireAuthenticatedUser,
   type ServiceAuthPolicy,
+  type ServiceAuthOptions,
 } from "@kpss/service-core";
 import type { IPlannerClock } from "../domain/clock.js";
 import type {
@@ -88,8 +89,9 @@ export function registerPlannerRoutes(
   function resolveActor(
     ctx: RequestContext,
     explicitUserId?: unknown,
+    authOptions?: ServiceAuthOptions,
   ): { userId: string; authToken?: string } {
-    const servicePrincipal = hasValidServiceAuth(ctx, serviceAuthPolicy);
+    const servicePrincipal = hasValidServiceAuth(ctx, serviceAuthPolicy, authOptions);
     if (servicePrincipal) {
       if (typeof explicitUserId !== "string" || !UUID_RE.test(explicitUserId)) {
         throw createBadRequestError("Internal çağrı için geçerli userId zorunludur.");
@@ -125,7 +127,7 @@ export function registerPlannerRoutes(
 
   // 3. Today Focus
   server.get("/v1/planner/today", async (ctx: RequestContext): Promise<PlannerTodayDto> => {
-    const { userId } = resolveActor(ctx, ctx.query?.userId);
+    const { userId } = resolveActor(ctx, ctx.query?.userId, { allowAiPlatformReadCaller: true });
     return repository.getToday(userId, clock.getToday());
   });
 
