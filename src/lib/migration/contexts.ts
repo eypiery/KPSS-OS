@@ -24,6 +24,10 @@
  * local qualification only and flips no entry here — `learning.targetProvisioned`
  * stays `false` and every context stays `LEGACY_AUTHORITY`.
  *
+ * Wave 8 / W8-O note (WAVE8_EXECUTION_BRIEF §5 W8-O, WAVE8_CLOSURE.md): `DEV_READY(8)` is a
+ * local qualification only and flips no entry here — `planner.targetProvisioned`
+ * stays `false` and `planner` remains `LEGACY_AUTHORITY` on `planner-api`.
+ *
  * Wave 11 / W11-O note (WAVE11_EXECUTION_BRIEF §4 W11-O): `DEV_READY(11)` is a
  * local qualification only and flips no entry here — all six Wave 11 Node
  * contexts (`content-delivery`, `social`, `notifications`, `game-core`,

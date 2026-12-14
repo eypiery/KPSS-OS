@@ -1141,6 +1141,228 @@ close without it.
 
 ---
 
+## 4F. Current Wave-8 deferred external gates
+
+> Added by `W8-O` (`WAVE8_CLOSURE.md`, `DEV_READY(8) — PASS, CLOSED`, local qualification only, `2026-12-14`, `evidenceCommit: 84a24fcb843b2454985ea85986082cf3a28a8f00`). All eleven `W8-EXT-*` gates stay `DEFERRED` or `BLOCKED`, `planner` stays `LEGACY_AUTHORITY`, and zero production deployment or cutover is authorized under `DEV_READY(8)`.
+
+### 4F.1 `W8-EXT-HOSTED-CI`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-HOSTED-CI` |
+| `wave` | Wave 8 — Planner (`WAVE8_EXECUTION_BRIEF.md` §6) |
+| `requirement` | Run Wave 8 TS checks, 10-module Spring Reactor, live-PG lanes, and cross-runtime `W8-X` (`w8-planner-shadow-e2e.test.ts`) inside hosted CI. |
+| `localStatus` | `PASS` — executed locally on Windows mirror + PG17 lane (`127.0.0.1:54371`) in `EV8`. |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Hosted CI runner with PostgreSQL 17, Docker/Testcontainers, Node.js, and JDK/Maven. |
+| `requiredSecretNames` | `CI_REGISTRY_TOKEN` (names only; no secret values recorded) |
+| `requiredEvidence` | Hosted CI workflow artifact URL + green `collect-evidence` + `planner-readiness-gate` JSON. |
+| `estimatedExecutionSteps` | Trigger hosted Wave 8 workflow; archive `w8-evidence` & gate JSON. |
+| `dependencyGateIds` | None |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.2 `W8-EXT-DEPLOYED-SHADOW`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-DEPLOYED-SHADOW` |
+| `wave` | Wave 8 — Planner |
+| `requirement` | Run deployed `planner-api` platform relay, `platform_event_backbone`, and Spring `PlannerShadowConsumer` over a sustained clean window (lag threshold TBD). |
+| `localStatus` | `PASS` — proven in hermetic local `W8-F` + `W8-T` + `W8-X` runs only. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Deployed `planner-api` relay process, deployed `platform_event_backbone` DB, deployed `platform-app` shadow worker. |
+| `requiredSecretNames` | `PLANNER_DATABASE_URL`, `PLATFORM_EVENT_BACKBONE_DATABASE_URL` |
+| `requiredEvidence` | Sustained zero-incident shadow window metrics and cursor lag report below agreed threshold. |
+| `estimatedExecutionSteps` | Deploy backbone + relay (enabled in staging/prod) + shadow consumer; monitor lag and zero incidents over target window. |
+| `dependencyGateIds` | `W8-EXT-SERVICE-IDENTITY` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.3 `W8-EXT-PROD-BACKFILL`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-PROD-BACKFILL` |
+| `wave` | Wave 8 — Planner |
+| `requirement` | Execute `PlannerBackfillRunner` against real learners (`W8-K` `CLEAN`, zero unintended drift, and all parked `NO_BASELINE`/`INELIGIBLE` learners dispositioned). |
+| `localStatus` | `PASS` — verified on synthetic local learners in `Wave8CompositionAppIT` and `W8-X` (`3` completed, `1` `NO_BASELINE`, `1` `INELIGIBLE`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Provisioned Spring Planner DB (`V020`), running `planner-api` internal baseline endpoint, Account/Preparation baseline state. |
+| `requiredSecretNames` | `KPSS_PLATFORM_PLANNER_BASELINE_CREDENTIAL`, `PLANNER_BACKFILL_JDBC_PASSWORD` |
+| `requiredEvidence` | Real-data backfill run summary + `planner-parity` CLI `CLEAN` report. |
+| `estimatedExecutionSteps` | Run idempotent backfill by run key on target DB; triage any `NOT_COMPARED` learners before cutover. |
+| `dependencyGateIds` | `W8-EXT-SERVICE-IDENTITY`, `W8-EXT-SNAPSHOT-VOLUME` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.4 `W8-EXT-LEDGER-CENSUS`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-LEDGER-CENSUS` |
+| `wave` | Wave 8 — Planner (`W8-N` T11 census) |
+| `requirement` | Run `scripts/planner/planner-carry-ledger-census.ts` on real `planner-api` data to measure historical `LEGACY_LEDGER_ANOMALY`, `restDayResets` (C19), and `postSealChanges` counts (counts TBD). |
+| `localStatus` | `PASS` — census CLI verified on seeded local fixture & `W8-L`/`W8-X` states (`restDayResets = 4`, `legacyLedgerAnomalies = 1`, `postSealChanges = 4` locally). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Read-only access to target `planner-api` database snapshot. |
+| `requiredSecretNames` | `PLANNER_DATABASE_URL` |
+| `requiredEvidence` | Real-data census JSON output with owner sign-off on anomaly disposition. |
+| `estimatedExecutionSteps` | Run `planner-carry-ledger-census.ts` against target replica; record actual counts. |
+| `dependencyGateIds` | None |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.5 `W8-EXT-SNAPSHOT-VOLUME`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-SNAPSHOT-VOLUME` |
+| `wave` | Wave 8 — Planner |
+| `requirement` | Measure `planner.get-planner-baseline` v1 page payload sizes and transaction latencies at real production learner row counts (volume TBD). |
+| `localStatus` | `PASS` — keyset `REPEATABLE READ` correctness verified in `planner-baseline.live-pg` locally. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production-scale `planner-api` DB or anonymized volume-equivalent clone. |
+| `requiredSecretNames` | `PLANNER_DATABASE_URL` |
+| `requiredEvidence` | Page size / p95 query latency report across `limit = 1..10`. |
+| `estimatedExecutionSteps` | Benchmark baseline keyset pages on target volume; adjust operational batch page size if needed. |
+| `dependencyGateIds` | None |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.6 `W8-EXT-WRITER-FENCE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-WRITER-FENCE` |
+| `wave` | Wave 8 — Planner (§M35, `W8-N`) |
+| `requirement` | Apply `fence-planner-writer.ts --fence` (`program_days` & `tasks` only) on the live DB during cutover and confirm `FENCED` via `verify-planner-fence.ts` plus independent verification. |
+| `localStatus` | `PASS` — pre-authority local drill passed on disposable PG17 lane (`w8-planner-fence`: 21/0/0). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Privileged cutover session against live Planner DB + `planner-api` HTTP endpoint. |
+| `requiredSecretNames` | `PLANNER_FENCE_ADMIN_DATABASE_URL`, `PLANNER_SERVICE_SECRET` |
+| `requiredEvidence` | Real cutover `verify-planner-fence.ts` `FENCED` output + post-fence relay catch-up proof. |
+| `estimatedExecutionSteps` | Execute pre-cutover fence -> drain Node + platform relays -> verify `FENCED` independently. |
+| `dependencyGateIds` | `W8-EXT-DEPLOYED-SHADOW`, `W8-EXT-PROD-BACKFILL` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.7 `W8-EXT-RESTORE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-RESTORE` |
+| `wave` | Wave 8 — Planner |
+| `requirement` | Execute provider backup and verified restore drill covering schema `planner` (`V020`), `planner_fact_stream`, and `platform_event_backbone` with clean parity check after restore. |
+| `localStatus` | `PASS` — local scratch DB dump/migrate validated in `PlannerSchemaIT` only. |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Managed Postgres backups / PITR snapshot + isolated restore target cluster. |
+| `requiredSecretNames` | `BACKUP_STORAGE_CREDENTIALS` |
+| `requiredEvidence` | Restore drill report with checksum & cursor-continuity verification. |
+| `estimatedExecutionSteps` | Restore backup into scratch target; verify V020 integrity, sealed-day digests, and stream watermarks. |
+| `dependencyGateIds` | None |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.8 `W8-EXT-SERVICE-IDENTITY`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-SERVICE-IDENTITY` |
+| `wave` | Wave 8 — Planner (`WAVE8_EXECUTION_BRIEF.md` §6) |
+| `requirement` | Provision deployed `platform-planner` caller identity, `KPSS_PLATFORM_PLANNER_BASELINE_CREDENTIAL`, and deployed `PLANNER_PLATFORM_RELAY_ENABLED` runtime configuration (alongside existing `PLANNER_DATABASE_URL` / relay / `READ_API_PLANNER_SERVICE_SECRET` secrets). |
+| `localStatus` | `PASS` — caller ceiling (`PLANNER_BASELINE_ONLY_CALLER_IDS = ["platform-planner"]`) and off-by-default boot proven locally (`w8-planner-shadow-e2e`, `PlannerDefaultBootIT`). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Deployment secret manager / runtime configstore for `planner-api` and `platform-app`. |
+| `requiredSecretNames` | `KPSS_PLATFORM_PLANNER_BASELINE_CREDENTIAL`, `PLANNER_PLATFORM_RELAY_ENABLED`, `PLATFORM_EVENT_BACKBONE_DATABASE_URL`, `PLANNER_DATABASE_URL`, `READ_API_PLANNER_SERVICE_SECRET` |
+| `requiredEvidence` | Deployed service-auth smoke verification (`403` for non-`platform-planner` callers on baseline route). |
+| `estimatedExecutionSteps` | Provision `KPSS_PLATFORM_PLANNER_BASELINE_CREDENTIAL` in target secret manager; enable relay env var on deployed relay worker. |
+| `dependencyGateIds` | None |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.9 `W8-EXT-CRON-MOVE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-CRON-MOVE` |
+| `wave` | Wave 8 — Planner (§M31, `D-W8-8`) |
+| `requirement` | Enable the Spring day-close worker on foundation `WorkQueue` + dispatcher and transition `systemCarryover`, `systemSeal`, `systemGetPendingClosures`, and SR-debt `systemAppendTask` onto Spring Planner commands with full topology verification (no cron slice moves before authority cutover). |
+| `localStatus` | `BLOCKED` — `D-W8-8` intentionally omits a Spring day-close worker before authority cutover to prevent dual writers. |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Deployed authoritative Spring Planner service + single-logical dispatcher + cron topology tests. |
+| `requiredSecretNames` | `CRON_SECRET`, `SPRING_PLATFORM_CORE_SERVICE_SECRET` |
+| `requiredEvidence` | Real-topology cron-concurrency & planner-cutover verification logs with Spring commands active. |
+| `estimatedExecutionSteps` | After `W8-EXT-CUTOVER`, wire Spring `WorkQueue` day-close worker and redirect `/api/cron/nightly` Planner steps. |
+| `dependencyGateIds` | `W8-EXT-CUTOVER` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.10 `W8-EXT-CUTOVER`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-CUTOVER` |
+| `wave` | Wave 8 — Planner (`TARGET_AUTHORITY` -> `LEGACY_RETIRED`, §M21 / §M34 / §M36) |
+| `requirement` | Authoritative Planner transition: route commands to Spring + re-point BFF (`src/lib/api-edge/planner-client.ts`) / AI (`systemGetToday`) / export clients; keep `read-api` producer compatibility (`C17`); deliver `W8-OWN-1` after Learning cutover; migrate provisioning & settings links (`D-W8-10`); implement §M40 erasure path (`D-W8-11`); run final fenced re-baseline for raw text; wire BFF `preparation_id` forwarding (`D-W8-3`); apply resolved `W8-HUM-SEALED-DAY-POLICY`; verify §M36 traffic fallback window and inert-schema drop runbook (§3.6). |
+| `localStatus` | `BLOCKED` — §M8.1 cannot grant `TARGET_AUTHORITY` under `DEV_READY`. |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Live Spring Planner + fenced `planner-api` + Learning authoritative query (`W8-OWN-1`). |
+| `requiredSecretNames` | `SPRING_PLATFORM_CORE_SERVICE_SECRET`, `KPSS_PLATFORM_PLANNER_BASELINE_CREDENTIAL` |
+| `requiredEvidence` | Signed cutover checklist with all dependency gates `PASS` and `planner` promoted only at production cutover. |
+| `estimatedExecutionSteps` | Resolve `W8-HUM-*` & dependencies -> fence -> final parity -> switch commands -> verify fallback window. |
+| `dependencyGateIds` | `W8-EXT-HOSTED-CI`, `W8-EXT-DEPLOYED-SHADOW`, `W8-EXT-PROD-BACKFILL`, `W8-EXT-LEDGER-CENSUS`, `W8-EXT-SNAPSHOT-VOLUME`, `W8-EXT-WRITER-FENCE`, `W8-EXT-RESTORE`, `W8-EXT-SERVICE-IDENTITY` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.11 `W8-EXT-RETIRE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W8-EXT-RETIRE` |
+| `wave` | Wave 8 — Planner (§M27) |
+| `requirement` | Demote `planner-api` to read-only adapter and retire it after post-cutover stabilization without deleting tables, schemas, or credentials prematurely (§M27). |
+| `localStatus` | `BLOCKED` — follows `W8-EXT-CUTOVER` + stabilization. |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `NO` (post-cutover stabilization) |
+| `requiredInfrastructure` | Stabilized authoritative Spring Planner runtime. |
+| `requiredSecretNames` | None (no immediate secret deletion per §M27) |
+| `requiredEvidence` | Zero residual legacy writes + post-cutover stabilization window sign-off. |
+| `estimatedExecutionSteps` | Switch legacy `planner-api` to read-only -> observe stabilization window -> retire runtime while keeping inert storage per runbook. |
+| `dependencyGateIds` | `W8-EXT-CUTOVER`, `W8-EXT-CRON-MOVE` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-14 |
+
+### 4F.12 Wave-8 `NEEDS_HUMAN` policy items (open; never treated as locally resolved)
+
+| Id | Open item | Blocking | Status |
+|---|---|---|---|
+| `W8-HUM-PROGRAM-CYCLE` | Plan after fixed 82-day dataset expiration (`2026-10-04`, `C4`, `D-W8-6`). | Post-cycle program window selection | `NEEDS_HUMAN` |
+| `W8-HUM-SEALED-DAY-POLICY` | Policy on whether Spring rejects post-seal edits after cutover (`C7`, `T7`). | Cutover write validation (`W8-EXT-CUTOVER`) | `NEEDS_HUMAN` |
+
+---
+
 ## 4H. Current Wave-11 deferred external gates
 
 > Ledger section letter `§4H` assigned per `CROSS_WAVE_SCHEDULE.md` **D-XW-2** (`§4F` Wave 8 and `§4G` Wave 9 remain reserved until their respective closures). Added by `W11-O` (`WAVE11_CLOSURE.md`, `DEV_READY(11) — PASS, CLOSED` local qualification only, `2026-12-14`, `evidenceCommit: 8bc571bef025f42121ba1bfced45c09ac662985d`). All seven `W11-EXT-*` gates stay `DEFERRED` or `BLOCKED` and authorize zero production deployment or `TARGET_AUTHORITY`. Note: `W11-HUM-C7` (`PUT /v1/settings/import` rotation markers) is a human decision tracked as `NEEDS_HUMAN` in `WAVE11_CLOSURE.md`, not an external infrastructure gate.

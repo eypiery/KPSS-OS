@@ -121,7 +121,7 @@ flowchart TB
 
 | Domain | Status | Service | Own DB prefix | Notes |
 |---|---|---|---|---|
-| **Planner** | `SEALED` | `planner-api` | `PLANNER` | `program_days`, `tasks`, carryover, day sealing |
+| **Planner** | `SEALED` | `planner-api` | `PLANNER` | `program_days`, `tasks`, carryover, day sealing; **Wave 8 Spring `platform-planner` local `DEV_READY(8)` built (`V020`, off by default, non-authoritative; `planner-api` remains authoritative, `LEGACY_AUTHORITY`)** |
 | **Settings** | `SEALED` | `settings-api` | `SETTINGS` | user preferences |
 | **Insights** | `SEALED` | `analytics-api` | `ANALYTICS` | derived metrics / reporting |
 | **Social** | `SEALED` | `social-api` | `SOCIAL` | profiles-as-social, posts, comments, messages, moderation |
@@ -340,8 +340,8 @@ secret/credential · **G** active ephemeral realtime state (M12).
 | `wrong_answers` | `progress-api` | `progress-api`, `sr_items`, Core, `social-api` | FK → `auth.users` cascade, FK → `subjects` / `topics`; `exam_id` soft ref | service DB | **Learning** (Spring — Evidence / mistake records) | Learning DB | C + D | migrate records + link to concept | medium | high |
 | `sr_items` | `progress-api` | `progress-api`, cron, Core | FK → `auth.users` cascade, FK → `topics`, `wrong_answer_id` unique | service DB | **Learning** (Spring — `GlobalSRState`) | Learning DB | C | **topic-SR → `GlobalSRState(user_id, concept_id)` with a deterministic merge policy (M20)** | **high** — two topic items → one concept: forgetting-state merge | **high** |
 | `sr_reviews` | `progress-api` | `progress-api` | FK → `sr_items` | service DB | **Learning** (Spring — SR review evidence) | Learning DB | D | evidence backfill with `preparation_id` provenance = migrated Preparation | medium | high |
-| `program_days` | `planner-api` | `planner-api`, cron, Core | FK → `auth.users` cascade | service DB | **Planner** (Spring) | Planner DB | C + D (sealed days) | active plan → migrate; sealed days → owner-local historical seal | medium | high |
-| `tasks` | `planner-api` | `planner-api`, cron, Core | FK → `auth.users` cascade; `program_day_id`, `carried_from_task_id` soft refs | service DB | **Planner** (Spring) | Planner DB | C | active task state migrate; carryover accounting parity | medium | high |
+| `program_days` | `planner-api` | `planner-api`, cron, Core, `read-api`, AI, export/import, dashboard *(C5, `WAVE8_EXECUTION_BRIEF.md`)* | FK → `auth.users` cascade *(none on `planner-api` TEXT keys; C5)* | service DB | **Planner** (Spring) | Planner DB | C + D (sealed days) | active plan → mirror (`planner_program_day`, `V020`); sealed days → `planner_sealed_day` (local `DEV_READY(8)` off by default; `W8-EXT-PROD-BACKFILL`) | medium | high |
+| `tasks` | `planner-api` | `planner-api`, cron, Core, `read-api`, AI, export/import, dashboard *(C5)* | FK → `auth.users` cascade *(none on `planner-api` TEXT keys; C5)*; soft `program_day_id`/`carried_from_task_id` | service DB | **Planner** (Spring) | Planner DB | C | active task state mirror (`planner_task`, `V020`); carryover/rest-day ledger parity (`W8-D`/`K`); `W8-EXT-PROD-BACKFILL` | medium | high |
 | `exams` / `exam_subject_results` / `exam_topic_results` | `exams-api` | `exams-api`, cron, Core, analytics | FK → `auth.users` cascade | service DB | **Assessment** (historical) + **Exam Catalog** (scoring) | Assessment DB / Catalog DB | D + B | historical denemeler → `MIGRATION_BASELINE` results; **no fabricated attempts/answers** | **high** — historical trend inputs | medium |
 | `ai_coach_*` (in `ai-api` DB) | `ai-api` | `ai-api`, Core AI | own DB | service DB | **AI Platform** (Node) | AI ctx DB | D | conversation history migrate (already own DB) | low | low |
 | `social_*` (in `social-api` DB; `+ social_moderators, social_reports, social_moderation_actions, social_outbox`, W11 local) | `social-api` | `social-api`, Core | own DB | service DB | **Social** (Node) | Social ctx DB | C + D | already own DB; Social-owned moderation & outbox added locally (`DEV_READY(11)`) | low | low |
@@ -1544,7 +1544,12 @@ flowchart LR
 | AI independence | **AI must not become a migration dependency for Planner.** Planner's deterministic logic runs standalone; AI suggestions route through `Planner Command` post-cutover only |
 | Cron | the Planner slice of the nightly cron (`processWorkItems` day-close) moves to a Spring Planner worker + the dispatcher (M31) |
 | Rollback | traffic fallback to fenced `planner-api`; Spring writes since cutover preserved; forward-fix after the window |
-| Exit gate | Spring Planner authoritative; carryover parity; sealed-day history intact; cron slice moved; `planner-api` retired |
+| Exit gate | Spring Planner authoritative; carryover parity; sealed-day history intact; cron slice moved; `planner-api` retired *(Production authority, cron move & `planner-api` retirement remain `EXTERNAL` under `W8-EXT-CUTOVER` / `W8-EXT-CRON-MOVE` / `W8-EXT-RETIRE`.)* |
+
+> **Wave 8 reality corrections & local closure status (`2026-12-14`, `WAVE8_EXECUTION_BRIEF.md` C1–C19, `WAVE8_CLOSURE.md`):**
+> - **Legacy reality (C1–C19):** Core cron does not consume `learning.*` events; `temporary-progress-planner-reconcile.ts` is a synchronous BFF seam and `planner-api` is the single business writer (cron calls `planner-api` HTTP). `@kpss/planner-program` is a fixed 82-day / 399-task dataset ending `2026-10-04` (`W8-HUM-PROGRAM-CYCLE` open / `NEEDS_HUMAN`). Legacy `planner-api` uses own DB + TEXT subject/topic keys (`domain_outbox` bound 262,144 B), does not enforce sealed-day immutability outside `sealDay` (`C7`, `W8-HUM-SEALED-DAY-POLICY` open / `NEEDS_HUMAN`), and resets `carry_count = 0` on `declareRestDay` (`C19`, exact parity mirrored as `REST_DAY` links).
+> - **Local `DEV_READY(8)` qualification (local, non-authoritative, off by default):** `platform-planner` (`V020__provision_planner.sql`, lossless mirrors, append-only `planner_sealed_day` / `planner_post_seal_change`), `planner.get-planner-baseline` v1 (`PLANNER_BASELINE_ONLY_CALLER_IDS`), `planner.program-day.state.changed` v1 / `planner.task.state.changed` v1 facts on `planner_fact_stream`, off-by-default `planner-api` platform relay, backfill runner, unwired shadow consumer, bit-exact Java domain ports, reconciliation parity CLI (`W8-K`), local writer fence drill (`W8-N`), and cross-runtime `W8-X` are built and locally qualified (`DEV_READY(8) — PASS, CLOSED` in `WAVE8_CLOSURE.md`).
+> - **Unchanged legacy ownership & carve-outs:** `planner-api` remains the sole authoritative runtime (`LEGACY_AUTHORITY`), `W8-OWN-1` / `W8-OWN-2` / `W8-HUM-*` stay carved out, and all `W8-EXT-*` production gates stay `DEFERRED` / `BLOCKED` in `DEFERRED_EXTERNAL_GATES.md` §4F.
 
 ---
 
@@ -1904,11 +1909,11 @@ touching Progress, Planner, Exams, Settings.
 
 | Current cron operation | Runs against | Target owner | Migration |
 |---|---|---|---|
-| Nightly day close (`closeSingleDay`, snapshot + seal) | `planner-api` + `progress-api` | Spring Planner worker + Spring Learning worker | moves at Wave 7 (Learning) / Wave 8 (Planner) cutover |
+| Nightly day close (`closeSingleDay`, snapshot + seal) | `planner-api` + `progress-api` | Spring Planner worker + Spring Learning worker | stays on Vercel cron while legacy is authoritative; Planner cron slice moves only after `W8-EXT-CUTOVER` under `W8-EXT-CRON-MOVE` (`D-W8-8`, `D-W8-7`) |
 | Mastery recalculation (`getProgressCronMastery`) | `progress-api` | Spring Learning module worker | Wave 7 |
 | SR debt / maintenance (`getProgressCronSrDebt`) | `progress-api` | Spring Learning module worker | Wave 7 |
 | Insight inputs (`getProgressCronInsightInputs`) | `progress-api` → `analytics-api` | Spring Learning worker emits events → Node projection / analytics worker | Wave 4 + Wave 7 |
-| Planner reconciliation | `planner-api` | Spring Planner worker | Wave 8 |
+| Planner reconciliation | `planner-api` (synchronous BFF seam `temporary-progress-planner-reconcile.ts` + HTTP SR-debt append, C1/C9) | Spring Planner command + `W8-K` parity CLI | Wave 8 (`W8-K` parity CLI built locally; live command cutover & cron move deferred to `W8-EXT-CUTOVER` / `W8-EXT-CRON-MOVE`) |
 | Assessment trend inputs | `exams-api` | Spring Assessment worker | Wave 9 |
 | Fairness rotation state (`settings.last_refresh_attempt_at`) | `settings-api` | the single-logical dispatcher | Wave 1 (dispatcher) / Wave 11 (Settings cleanup) |
 
@@ -1972,7 +1977,7 @@ flowchart LR
 | Knowledge Engine | publication output parity (same immutable version content); governance/review state parity; identity map complete |
 | Content Delivery | delivery-ready set == published set; manifest resolves; outage test (KE down → still serving) |
 | **Learning** | evidence counts + per-user checksum + provenance present; GLK vs legacy mastery (tolerance); Global SR-due set vs `sr_items` (tolerance) + merge-audit for every merged concept; PreparationProgress completion parity; **historical snapshot: zero change after backfill**; stream sequence gap-free |
-| Planner | carryover accounting parity; sealed-day history intact; active plan state parity; deterministic program output parity |
+| Planner | carryover accounting parity (`REST_DAY` + `CARRYOVER` ledgers); sealed-day history intact; active plan state parity; deterministic program output parity *(local `DEV_READY(8)` `W8-K`/`W8-X` parity CLI qualified; production backfill/census deferred to `W8-EXT-PROD-BACKFILL`/`W8-EXT-LEDGER-CENSUS`)* |
 | **Assessment** | attempt state; answers; result; question-version binding; grading result vs fixture; historical denemeler count + per-record hash |
 | Read projections | projection value vs source-of-truth for a sampled window; rebuild-from-snapshot parity |
 | Game Core | `FinalizeGameSession` produces exactly one durable effect under duplicate delivery |

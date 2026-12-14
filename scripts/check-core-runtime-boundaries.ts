@@ -125,7 +125,8 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     currentAuthority: "planner-api",
     currentExtractionStatus: "SEALED",
     domainDefinitionKey: "planner",
-    notes: "Current Node Planner extraction is sealed; Spring Planner target migration has not begun.",
+    notes:
+      "Wave 8 Spring Planner (schema planner, V020: lossless planner_program_day/planner_task mirrors, append-only planner_sealed_day and planner_post_seal_change, bit-exact Java carryover/rest-day/reconcile/seal ports, ProgramSliceV1 over canonical-program-v1.json, backfill runner, unwired shadow consumer, operator parity CLI and local pre-authority writer fence drill W8-N; plus off-by-default planner-api platform relay and planner.get-planner-baseline) is built LOCAL / DEV only and is non-authoritative; every Spring Planner bean and the platform relay stay off by default and planner-api remains authoritative. DEV_READY(8) is PASS, CLOSED (WAVE8_CLOSURE.md) as a local qualification only (off by default, no production deployment, no stage is EXTERNAL_CERTIFIED), with post-cutover task question totals carved out under W8-OWN-1, PreparationConceptPriority carved out under W8-OWN-2, and human policy items carved out under W8-HUM-PROGRAM-CYCLE and W8-HUM-SEALED-DAY-POLICY.",
   },
   assessment: {
     label: "Assessment",
