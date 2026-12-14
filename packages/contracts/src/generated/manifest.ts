@@ -1022,6 +1022,44 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "shared/realtime-game-protocol.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/realtime-game-protocol.v1.json",
+    "kind": "shared",
+    "name": "realtimeGame.protocol",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W12-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "RealtimeGameAnswerMessage",
+      "RealtimeGameAnswerResultMessage",
+      "RealtimeGameAnswerShape",
+      "RealtimeGameAnswerVerdict",
+      "RealtimeGameCheckpoint",
+      "RealtimeGameCheckpointStatus",
+      "RealtimeGameErrorMessage",
+      "RealtimeGameFinalizeState",
+      "RealtimeGameFinalizeStatusMessage",
+      "RealtimeGameHelloMessage",
+      "RealtimeGameHelloStart",
+      "RealtimeGameLeaveMessage",
+      "RealtimeGamePingMessage",
+      "RealtimeGamePongMessage",
+      "RealtimeGameQuestionItem",
+      "RealtimeGameQuestionMessage",
+      "RealtimeGameResumeMessage",
+      "RealtimeGameServerItem",
+      "RealtimeGameTerminatedMessage",
+      "RealtimeGameTerminationOutcome",
+      "RealtimeGameWelcomeMessage"
+    ]
+  },
+  {
     "module": "commands/progress.submit-sr-review.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json",
     "kind": "command",
@@ -1291,6 +1329,29 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "GameCoreFinalizeSessionStatus",
       "GameCoreGameMode",
       "GameCoreScopeMode"
+    ]
+  },
+  {
+    "module": "commands/game-core.reserve-realtime-session.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/game-core.reserve-realtime-session.v1.json",
+    "kind": "command",
+    "name": "gameCore.reserveRealtimeSession",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W12-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "POST /v1/internal/game/realtime-sessions (game-api, W12-G) — directed internal command, service-authenticated against GAME_SERVICE_AUTH_CALLERS_JSON (caller `realtime-game` only) with forwarded user Bearer in `Authorization` (§RT14). OFF BY DEFAULT: registered only when GAME_RESERVE_COMMAND_ENABLED=1. Failure mapping: RESERVE_INVALID -> 400, INSUFFICIENT_QUESTIONS -> 400, RESERVE_CONFLICT -> 409.",
+    "retrySafety": "IDEMPOTENT. Keyed by (userId, reserveRequestId). Replay with identical mode and scope returns 200 with the stored projection; replay with different mode or scope returns 409 RESERVE_CONFLICT and writes nothing.",
+    "legacyTypes": [],
+    "defs": [
+      "GameCoreReserveRealtimeSessionAnswerKey",
+      "GameCoreReserveRealtimeSessionFailure",
+      "GameCoreReserveRealtimeSessionFailureCode",
+      "GameCoreReserveRealtimeSessionItem",
+      "GameCoreReserveRealtimeSessionRequest",
+      "GameCoreReserveRealtimeSessionResponse"
     ]
   },
   {

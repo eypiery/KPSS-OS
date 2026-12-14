@@ -105,7 +105,8 @@ describe("W6-C (a) — the four Wave 6 modules are registered, indexed, generate
     // query, so the W6-C queries still stay last: 72 -> 74.
     // W9-C (WAVE9_EXECUTION_BRIEF §4) added two shared modules, one event and one query, the query placed next to the
     // assessment exam snapshot query, so the W6-C queries still stay last: 74 -> 78.
-    expect(MODULE_ORDER).toHaveLength(78);
+    // W12-C (WAVE12_EXECUTION_BRIEF §4) added one shared module and one command (no query), so the W6-C queries still stay last: 78 -> 80.
+    expect(MODULE_ORDER).toHaveLength(80);
     for (const rel of W6C_MODULES) expect(MODULE_ORDER, rel).toContain(rel);
     expect(MODULE_ORDER.slice(-2)).toEqual(W6C_MODULES.slice(2));
   });

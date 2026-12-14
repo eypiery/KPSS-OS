@@ -2464,6 +2464,199 @@ type RecordAnswerRequest struct {
 	SelectedOptionID *string `json:"selectedOptionId"` // required, nullable
 }
 
+// Expected answer shape of a game item (matches hand-written `AnswerShape`).
+type RealtimeGameAnswerShape string
+
+const (
+	RealtimeGameAnswerShapeYil   RealtimeGameAnswerShape = "yil"
+	RealtimeGameAnswerShapeTarih RealtimeGameAnswerShape = "tarih"
+	RealtimeGameAnswerShapeSayi  RealtimeGameAnswerShape = "sayi"
+	RealtimeGameAnswerShapeMetin RealtimeGameAnswerShape = "metin"
+)
+
+// Server-computed verdict for the learner's already-locked submission (`right` | `wrong` | `timeout`). Never names the correct option.
+type RealtimeGameAnswerVerdict string
+
+const (
+	RealtimeGameAnswerVerdictRight   RealtimeGameAnswerVerdict = "right"
+	RealtimeGameAnswerVerdictWrong   RealtimeGameAnswerVerdict = "wrong"
+	RealtimeGameAnswerVerdictTimeout RealtimeGameAnswerVerdict = "timeout"
+)
+
+// Finalization progress reported to the client (§RT23): `pending_confirmation` is never reported as confirmed.
+type RealtimeGameFinalizeState string
+
+const (
+	RealtimeGameFinalizeStatePendingConfirmation RealtimeGameFinalizeState = "pending_confirmation"
+	RealtimeGameFinalizeStateConfirmed           RealtimeGameFinalizeState = "confirmed"
+	RealtimeGameFinalizeStateRejected            RealtimeGameFinalizeState = "rejected"
+)
+
+// Typed terminal outcome on session termination (D-W12-7, D-W12-8, D-W12-17, D-W12-18).
+type RealtimeGameTerminationOutcome string
+
+const (
+	RealtimeGameTerminationOutcomeFinished         RealtimeGameTerminationOutcome = "finished"
+	RealtimeGameTerminationOutcomeExpired          RealtimeGameTerminationOutcome = "expired"
+	RealtimeGameTerminationOutcomeSafeTerminated   RealtimeGameTerminationOutcome = "safe-terminated"
+	RealtimeGameTerminationOutcomeIdentityMismatch RealtimeGameTerminationOutcome = "identity-mismatch"
+	RealtimeGameTerminationOutcomeStartRejected    RealtimeGameTerminationOutcome = "start-rejected"
+	RealtimeGameTerminationOutcomeOverloaded       RealtimeGameTerminationOutcome = "overloaded"
+	RealtimeGameTerminationOutcomeDraining         RealtimeGameTerminationOutcome = "draining"
+	RealtimeGameTerminationOutcomeProtocolError    RealtimeGameTerminationOutcome = "protocol-error"
+)
+
+// Server-only live session state stored in a §RT22 Class-C checkpoint.
+type RealtimeGameCheckpointStatus string
+
+const (
+	RealtimeGameCheckpointStatusActive         RealtimeGameCheckpointStatus = "active"
+	RealtimeGameCheckpointStatusFinalizing     RealtimeGameCheckpointStatus = "finalizing"
+	RealtimeGameCheckpointStatusSafeTerminated RealtimeGameCheckpointStatus = "safe-terminated"
+	RealtimeGameCheckpointStatusFinished       RealtimeGameCheckpointStatus = "finished"
+	RealtimeGameCheckpointStatusExpired        RealtimeGameCheckpointStatus = "expired"
+)
+
+// Session start parameters inside `hello` (CLOSED). Mode and scope match Game Core (`gameCore.finalizeSession`).
+type RealtimeGameHelloStart struct {
+	Mode  GameCoreGameMode      `json:"mode"`  // required
+	Scope GameCoreFinalizeScope `json:"scope"` // required
+}
+
+// Client -> server initial handshake to start a new realtime session (D-W12-7). Bearer travels ONLY in `token`, never in the WebSocket URL.
+type RealtimeGameHelloMessage struct {
+	Type  string                 `json:"type"`  // required
+	Token string                 `json:"token"` // required
+	Start RealtimeGameHelloStart `json:"start"` // required
+}
+
+// Client -> server reconnect handshake to rebind an existing realtime session (D-W12-7, §RT22). Verified `sub` must match the checkpoint's owner.
+type RealtimeGameResumeMessage struct {
+	Type        string `json:"type"`        // required
+	Token       string `json:"token"`       // required
+	SessionID   string `json:"sessionId"`   // required
+	ResumeToken string `json:"resumeToken"` // required
+}
+
+// Client -> server submission for the current question item (D-W12-7). `choiceIndex` is `null` for a timeout.
+type RealtimeGameAnswerMessage struct {
+	Type        string `json:"type"`        // required
+	ItemID      string `json:"itemId"`      // required
+	ChoiceIndex *int64 `json:"choiceIndex"` // required, nullable
+	ClientSeq   int64  `json:"clientSeq"`   // required
+}
+
+// Client -> server explicit leave notification (D-W12-7).
+type RealtimeGameLeaveMessage struct {
+	Type string `json:"type"` // required
+}
+
+// Client -> server keepalive ping (D-W12-7).
+type RealtimeGamePingMessage struct {
+	Type string `json:"type"` // required
+}
+
+// Server -> client handshake acknowledgement (D-W12-7). Never echoes `sub`.
+type RealtimeGameWelcomeMessage struct {
+	Type        string `json:"type"`        // required
+	SessionID   string `json:"sessionId"`   // required
+	ResumeToken string `json:"resumeToken"` // required
+	ExpiresAt   string `json:"expiresAt"`   // required
+	ItemCount   int64  `json:"itemCount"`   // required
+}
+
+// Client-visible question item delivered in `question` (D-W12-7). Carries NO answer key, NO correct index, and NO explanation.
+type RealtimeGameQuestionItem struct {
+	ItemID       string                  `json:"itemId"`               // required
+	QuestionID   *string                 `json:"questionId,omitempty"` // optional
+	SubjectSlug  string                  `json:"subjectSlug"`          // required
+	SubjectLabel string                  `json:"subjectLabel"`         // required
+	TopicSlug    string                  `json:"topicSlug"`            // required
+	TopicTitle   string                  `json:"topicTitle"`           // required
+	SectionTitle string                  `json:"sectionTitle"`         // required
+	Prompt       string                  `json:"prompt"`               // required
+	Options      []string                `json:"options"`              // required
+	Shape        RealtimeGameAnswerShape `json:"shape"`                // required
+	TimeLimitMs  int64                   `json:"timeLimitMs"`          // required
+	Href         string                  `json:"href"`                 // required
+}
+
+// Server -> client question prompt (D-W12-7). `item` never carries an answer key.
+type RealtimeGameQuestionMessage struct {
+	Type  string                   `json:"type"`  // required
+	Index int64                    `json:"index"` // required
+	Item  RealtimeGameQuestionItem `json:"item"`  // required
+}
+
+// Server -> client advisory feedback for an already-accepted answer (D-W12-7). Never exposes the correct option index/id or explanation; durable score is authoritative only after Game Core finalize (§RT6/§RT23).
+type RealtimeGameAnswerResultMessage struct {
+	Type       string                    `json:"type"`       // required
+	ItemID     string                    `json:"itemId"`     // required
+	Verdict    RealtimeGameAnswerVerdict `json:"verdict"`    // required
+	Points     int64                     `json:"points"`     // required
+	ComboAfter int64                     `json:"comboAfter"` // required
+	Advisory   bool                      `json:"advisory"`   // required
+}
+
+// Server -> client finalization lifecycle update (D-W12-7, §RT23).
+type RealtimeGameFinalizeStatusMessage struct {
+	Type  string                    `json:"type"`  // required
+	State RealtimeGameFinalizeState `json:"state"` // required
+}
+
+// Server -> client session termination notice (D-W12-7).
+type RealtimeGameTerminatedMessage struct {
+	Type    string                         `json:"type"`    // required
+	Outcome RealtimeGameTerminationOutcome `json:"outcome"` // required
+}
+
+// Server -> client non-fatal or pre-termination error frame (D-W12-7).
+type RealtimeGameErrorMessage struct {
+	Type    string `json:"type"`    // required
+	Code    string `json:"code"`    // required
+	Message string `json:"message"` // required
+}
+
+// Server -> client keepalive response (D-W12-7).
+type RealtimeGamePongMessage struct {
+	Type string `json:"type"` // required
+}
+
+// SERVER-ONLY session item stored inside `RealtimeGameCheckpoint`. Exempt from the client learner key ban: carries `correctIndex` so a rebound node can compute advisory live feedback.
+type RealtimeGameServerItem struct {
+	ItemID       string                  `json:"itemId"`               // required
+	QuestionID   *string                 `json:"questionId,omitempty"` // optional
+	SubjectSlug  string                  `json:"subjectSlug"`          // required
+	SubjectLabel string                  `json:"subjectLabel"`         // required
+	TopicSlug    string                  `json:"topicSlug"`            // required
+	TopicTitle   string                  `json:"topicTitle"`           // required
+	SectionTitle string                  `json:"sectionTitle"`         // required
+	Prompt       string                  `json:"prompt"`               // required
+	Options      []string                `json:"options"`              // required
+	CorrectIndex int64                   `json:"correctIndex"`         // required
+	Shape        RealtimeGameAnswerShape `json:"shape"`                // required
+	TimeLimitMs  int64                   `json:"timeLimitMs"`          // required
+	Href         string                  `json:"href"`                 // required
+}
+
+// SERVER-ONLY (§RT22 Class C) active-session recovery checkpoint. Never sent to the client and never a durable Game Core result (§RT6). Exempt from the client learner key ban because it carries `userId`, `evidence`, and `items[].correctIndex`.
+type RealtimeGameCheckpoint struct {
+	SessionID       string                       `json:"sessionId"`       // required
+	UserID          string                       `json:"userId"`          // required
+	Mode            GameCoreGameMode             `json:"mode"`            // required
+	Scope           GameCoreFinalizeScope        `json:"scope"`           // required
+	ScopeLabel      string                       `json:"scopeLabel"`      // required
+	ResumeTokenHash string                       `json:"resumeTokenHash"` // required
+	ExpiresAt       string                       `json:"expiresAt"`       // required
+	CheckpointedAt  string                       `json:"checkpointedAt"`  // required
+	CurrentIndex    int64                        `json:"currentIndex"`    // required
+	Combo           int64                        `json:"combo"`           // required
+	Score           int64                        `json:"score"`           // required
+	Items           []RealtimeGameServerItem     `json:"items"`           // required
+	Evidence        GameCoreFinalizeEvidence     `json:"evidence"`        // required
+	Status          RealtimeGameCheckpointStatus `json:"status"`          // required
+}
+
 type SubmitSrReviewRequest struct {
 	SrItemID string         `json:"srItemId"` // required
 	Result   SrReviewResult `json:"result"`   // required
@@ -2829,6 +3022,60 @@ type GameCoreFinalizeSessionFailure struct {
 	Code          GameCoreFinalizeSessionFailureCode `json:"code"`                    // required
 	Message       string                             `json:"message"`                 // required
 	StoredVersion *int64                             `json:"storedVersion,omitempty"` // optional, nullable
+}
+
+// Closed command request to reserve a realtime-owned session. Never carries `userId` (derived from verified Authorization Bearer, §RT14).
+type GameCoreReserveRealtimeSessionRequest struct {
+	ReserveRequestID string                `json:"reserveRequestId"` // required
+	Mode             GameCoreGameMode      `json:"mode"`             // required
+	Scope            GameCoreFinalizeScope `json:"scope"`            // required
+}
+
+// SERVER-ONLY answer key projection for live advisory grading in `services/realtime-game/`. Never sent to a client; exempt from the learner key ban.
+type GameCoreReserveRealtimeSessionAnswerKey struct {
+	CorrectIndex int64 `json:"correctIndex"` // required
+}
+
+// SERVER-ONLY reserved session item returned to `realtime-game`. Answer keys appear ONLY under `serverAnswerKey` (`x-visibility: server-only`); exempt from the learner key ban.
+type GameCoreReserveRealtimeSessionItem struct {
+	ItemID          string                                  `json:"itemId"`               // required
+	QuestionID      *string                                 `json:"questionId,omitempty"` // optional
+	SubjectSlug     string                                  `json:"subjectSlug"`          // required
+	SubjectLabel    string                                  `json:"subjectLabel"`         // required
+	TopicSlug       string                                  `json:"topicSlug"`            // required
+	TopicTitle      string                                  `json:"topicTitle"`           // required
+	SectionTitle    string                                  `json:"sectionTitle"`         // required
+	Prompt          string                                  `json:"prompt"`               // required
+	Options         []string                                `json:"options"`              // required
+	Shape           RealtimeGameAnswerShape                 `json:"shape"`                // required
+	TimeLimitMs     int64                                   `json:"timeLimitMs"`          // required
+	Href            string                                  `json:"href"`                 // required
+	ServerAnswerKey GameCoreReserveRealtimeSessionAnswerKey `json:"serverAnswerKey"`      // required
+}
+
+// Session-start projection returned by Game Core on reserve (201 created or 200 idempotent replay). CLOSED.
+type GameCoreReserveRealtimeSessionResponse struct {
+	SessionID  string                               `json:"sessionId"`  // required
+	ExpiresAt  string                               `json:"expiresAt"`  // required
+	Mode       GameCoreGameMode                     `json:"mode"`       // required
+	Scope      GameCoreFinalizeScope                `json:"scope"`      // required
+	ScopeLabel string                               `json:"scopeLabel"` // required
+	Items      []GameCoreReserveRealtimeSessionItem `json:"items"`      // required
+}
+
+// `RESERVE_CONFLICT` (409) — same `(userId, reserveRequestId)` reused with a different `mode` or `scope`. `RESERVE_INVALID` (400) — malformed request or forbidden `userId` field. `INSUFFICIENT_QUESTIONS` (400) — selected scope has fewer than the required items.
+type GameCoreReserveRealtimeSessionFailureCode string
+
+const (
+	GameCoreReserveRealtimeSessionFailureCodeRESERVECONFLICT       GameCoreReserveRealtimeSessionFailureCode = "RESERVE_CONFLICT"
+	GameCoreReserveRealtimeSessionFailureCodeRESERVEINVALID        GameCoreReserveRealtimeSessionFailureCode = "RESERVE_INVALID"
+	GameCoreReserveRealtimeSessionFailureCodeINSUFFICIENTQUESTIONS GameCoreReserveRealtimeSessionFailureCode = "INSUFFICIENT_QUESTIONS"
+)
+
+// Typed failure detail for `gameCore.reserveRealtimeSession` v1. CLOSED.
+type GameCoreReserveRealtimeSessionFailure struct {
+	Code    GameCoreReserveRealtimeSessionFailureCode `json:"code"`    // required
+	Message string                                    `json:"message"` // required
 }
 
 // Query parameters. `today` defaults to the server's current date when omitted.

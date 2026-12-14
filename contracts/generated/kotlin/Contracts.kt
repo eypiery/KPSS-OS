@@ -2849,6 +2849,219 @@ data class RecordAnswerRequest(
     val selectedOptionId: String? // required, nullable
 )
 
+// Expected answer shape of a game item (matches hand-written `AnswerShape`).
+enum class RealtimeGameAnswerShape(val wireValue: String) {
+    Yil("yil"),
+    Tarih("tarih"),
+    Sayi("sayi"),
+    Metin("metin");
+
+    companion object {
+        fun fromWire(value: String): RealtimeGameAnswerShape =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown RealtimeGameAnswerShape wire value: $value")
+    }
+}
+
+// Server-computed verdict for the learner's already-locked submission (`right` | `wrong` | `timeout`). Never names the correct option.
+enum class RealtimeGameAnswerVerdict(val wireValue: String) {
+    Right("right"),
+    Wrong("wrong"),
+    Timeout("timeout");
+
+    companion object {
+        fun fromWire(value: String): RealtimeGameAnswerVerdict =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown RealtimeGameAnswerVerdict wire value: $value")
+    }
+}
+
+// Finalization progress reported to the client (§RT23): `pending_confirmation` is never reported as confirmed.
+enum class RealtimeGameFinalizeState(val wireValue: String) {
+    PendingConfirmation("pending_confirmation"),
+    Confirmed("confirmed"),
+    Rejected("rejected");
+
+    companion object {
+        fun fromWire(value: String): RealtimeGameFinalizeState =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown RealtimeGameFinalizeState wire value: $value")
+    }
+}
+
+// Typed terminal outcome on session termination (D-W12-7, D-W12-8, D-W12-17, D-W12-18).
+enum class RealtimeGameTerminationOutcome(val wireValue: String) {
+    Finished("finished"),
+    Expired("expired"),
+    SafeTerminated("safe-terminated"),
+    IdentityMismatch("identity-mismatch"),
+    StartRejected("start-rejected"),
+    Overloaded("overloaded"),
+    Draining("draining"),
+    ProtocolError("protocol-error");
+
+    companion object {
+        fun fromWire(value: String): RealtimeGameTerminationOutcome =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown RealtimeGameTerminationOutcome wire value: $value")
+    }
+}
+
+// Server-only live session state stored in a §RT22 Class-C checkpoint.
+enum class RealtimeGameCheckpointStatus(val wireValue: String) {
+    Active("active"),
+    Finalizing("finalizing"),
+    SafeTerminated("safe-terminated"),
+    Finished("finished"),
+    Expired("expired");
+
+    companion object {
+        fun fromWire(value: String): RealtimeGameCheckpointStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown RealtimeGameCheckpointStatus wire value: $value")
+    }
+}
+
+// Session start parameters inside `hello` (CLOSED). Mode and scope match Game Core (`gameCore.finalizeSession`).
+data class RealtimeGameHelloStart(
+    val mode: GameCoreGameMode, // required
+    val scope: GameCoreFinalizeScope // required
+)
+
+// Client -> server initial handshake to start a new realtime session (D-W12-7). Bearer travels ONLY in `token`, never in the WebSocket URL.
+data class RealtimeGameHelloMessage(
+    val type: String, // required
+    val token: String, // required
+    val start: RealtimeGameHelloStart // required
+)
+
+// Client -> server reconnect handshake to rebind an existing realtime session (D-W12-7, §RT22). Verified `sub` must match the checkpoint's owner.
+data class RealtimeGameResumeMessage(
+    val type: String, // required
+    val token: String, // required
+    val sessionId: String, // required
+    val resumeToken: String // required
+)
+
+// Client -> server submission for the current question item (D-W12-7). `choiceIndex` is `null` for a timeout.
+data class RealtimeGameAnswerMessage(
+    val type: String, // required
+    val itemId: String, // required
+    val choiceIndex: Long?, // required, nullable
+    val clientSeq: Long // required
+)
+
+// Client -> server explicit leave notification (D-W12-7).
+data class RealtimeGameLeaveMessage(
+    val type: String // required
+)
+
+// Client -> server keepalive ping (D-W12-7).
+data class RealtimeGamePingMessage(
+    val type: String // required
+)
+
+// Server -> client handshake acknowledgement (D-W12-7). Never echoes `sub`.
+data class RealtimeGameWelcomeMessage(
+    val type: String, // required
+    val sessionId: String, // required
+    val resumeToken: String, // required
+    val expiresAt: String, // required
+    val itemCount: Long // required
+)
+
+// Client-visible question item delivered in `question` (D-W12-7). Carries NO answer key, NO correct index, and NO explanation.
+data class RealtimeGameQuestionItem(
+    val itemId: String, // required
+    val questionId: String? = null, // optional
+    val subjectSlug: String, // required
+    val subjectLabel: String, // required
+    val topicSlug: String, // required
+    val topicTitle: String, // required
+    val sectionTitle: String, // required
+    val prompt: String, // required
+    val options: List<String>, // required
+    val shape: RealtimeGameAnswerShape, // required
+    val timeLimitMs: Long, // required
+    val href: String // required
+)
+
+// Server -> client question prompt (D-W12-7). `item` never carries an answer key.
+data class RealtimeGameQuestionMessage(
+    val type: String, // required
+    val index: Long, // required
+    val item: RealtimeGameQuestionItem // required
+)
+
+// Server -> client advisory feedback for an already-accepted answer (D-W12-7). Never exposes the correct option index/id or explanation; durable score is authoritative only after Game Core finalize (§RT6/§RT23).
+data class RealtimeGameAnswerResultMessage(
+    val type: String, // required
+    val itemId: String, // required
+    val verdict: RealtimeGameAnswerVerdict, // required
+    val points: Long, // required
+    val comboAfter: Long, // required
+    val advisory: Boolean // required
+)
+
+// Server -> client finalization lifecycle update (D-W12-7, §RT23).
+data class RealtimeGameFinalizeStatusMessage(
+    val type: String, // required
+    val state: RealtimeGameFinalizeState // required
+)
+
+// Server -> client session termination notice (D-W12-7).
+data class RealtimeGameTerminatedMessage(
+    val type: String, // required
+    val outcome: RealtimeGameTerminationOutcome // required
+)
+
+// Server -> client non-fatal or pre-termination error frame (D-W12-7).
+data class RealtimeGameErrorMessage(
+    val type: String, // required
+    val code: String, // required
+    val message: String // required
+)
+
+// Server -> client keepalive response (D-W12-7).
+data class RealtimeGamePongMessage(
+    val type: String // required
+)
+
+// SERVER-ONLY session item stored inside `RealtimeGameCheckpoint`. Exempt from the client learner key ban: carries `correctIndex` so a rebound node can compute advisory live feedback.
+data class RealtimeGameServerItem(
+    val itemId: String, // required
+    val questionId: String? = null, // optional
+    val subjectSlug: String, // required
+    val subjectLabel: String, // required
+    val topicSlug: String, // required
+    val topicTitle: String, // required
+    val sectionTitle: String, // required
+    val prompt: String, // required
+    val options: List<String>, // required
+    val correctIndex: Long, // required
+    val shape: RealtimeGameAnswerShape, // required
+    val timeLimitMs: Long, // required
+    val href: String // required
+)
+
+// SERVER-ONLY (§RT22 Class C) active-session recovery checkpoint. Never sent to the client and never a durable Game Core result (§RT6). Exempt from the client learner key ban because it carries `userId`, `evidence`, and `items[].correctIndex`.
+data class RealtimeGameCheckpoint(
+    val sessionId: String, // required
+    val userId: String, // required
+    val mode: GameCoreGameMode, // required
+    val scope: GameCoreFinalizeScope, // required
+    val scopeLabel: String, // required
+    val resumeTokenHash: String, // required
+    val expiresAt: String, // required
+    val checkpointedAt: String, // required
+    val currentIndex: Long, // required
+    val combo: Long, // required
+    val score: Long, // required
+    val items: List<RealtimeGameServerItem>, // required
+    val evidence: GameCoreFinalizeEvidence, // required
+    val status: RealtimeGameCheckpointStatus // required
+)
+
 data class SubmitSrReviewRequest(
     val srItemId: String, // required
     val result: SrReviewResult // required
@@ -3266,6 +3479,64 @@ data class GameCoreFinalizeSessionFailure(
     val code: GameCoreFinalizeSessionFailureCode, // required
     val message: String, // required
     val storedVersion: Long? = null // optional, nullable
+)
+
+// Closed command request to reserve a realtime-owned session. Never carries `userId` (derived from verified Authorization Bearer, §RT14).
+data class GameCoreReserveRealtimeSessionRequest(
+    val reserveRequestId: String, // required
+    val mode: GameCoreGameMode, // required
+    val scope: GameCoreFinalizeScope // required
+)
+
+// SERVER-ONLY answer key projection for live advisory grading in `services/realtime-game/`. Never sent to a client; exempt from the learner key ban.
+data class GameCoreReserveRealtimeSessionAnswerKey(
+    val correctIndex: Long // required
+)
+
+// SERVER-ONLY reserved session item returned to `realtime-game`. Answer keys appear ONLY under `serverAnswerKey` (`x-visibility: server-only`); exempt from the learner key ban.
+data class GameCoreReserveRealtimeSessionItem(
+    val itemId: String, // required
+    val questionId: String? = null, // optional
+    val subjectSlug: String, // required
+    val subjectLabel: String, // required
+    val topicSlug: String, // required
+    val topicTitle: String, // required
+    val sectionTitle: String, // required
+    val prompt: String, // required
+    val options: List<String>, // required
+    val shape: RealtimeGameAnswerShape, // required
+    val timeLimitMs: Long, // required
+    val href: String, // required
+    val serverAnswerKey: GameCoreReserveRealtimeSessionAnswerKey // required
+)
+
+// Session-start projection returned by Game Core on reserve (201 created or 200 idempotent replay). CLOSED.
+data class GameCoreReserveRealtimeSessionResponse(
+    val sessionId: String, // required
+    val expiresAt: String, // required
+    val mode: GameCoreGameMode, // required
+    val scope: GameCoreFinalizeScope, // required
+    val scopeLabel: String, // required
+    val items: List<GameCoreReserveRealtimeSessionItem> // required
+)
+
+// `RESERVE_CONFLICT` (409) — same `(userId, reserveRequestId)` reused with a different `mode` or `scope`. `RESERVE_INVALID` (400) — malformed request or forbidden `userId` field. `INSUFFICIENT_QUESTIONS` (400) — selected scope has fewer than the required items.
+enum class GameCoreReserveRealtimeSessionFailureCode(val wireValue: String) {
+    RESERVECONFLICT("RESERVE_CONFLICT"),
+    RESERVEINVALID("RESERVE_INVALID"),
+    INSUFFICIENTQUESTIONS("INSUFFICIENT_QUESTIONS");
+
+    companion object {
+        fun fromWire(value: String): GameCoreReserveRealtimeSessionFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GameCoreReserveRealtimeSessionFailureCode wire value: $value")
+    }
+}
+
+// Typed failure detail for `gameCore.reserveRealtimeSession` v1. CLOSED.
+data class GameCoreReserveRealtimeSessionFailure(
+    val code: GameCoreReserveRealtimeSessionFailureCode, // required
+    val message: String // required
 )
 
 // Query parameters. `today` defaults to the server's current date when omitted.

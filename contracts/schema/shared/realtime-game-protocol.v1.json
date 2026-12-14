@@ -1,0 +1,621 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/realtime-game-protocol.v1.json",
+  "title": "Realtime Game active-session WebSocket protocol (v1)",
+  "description": "W12-C (WAVE12_EXECUTION_BRIEF §2 D-W12-7, D-W12-8, D-W12-17, D-W12-18; §4 'W12-C'; PLATFORM_ARCHITECTURE §RT5, §RT14, §RT22, §RT23, §SEC28). Language-neutral protocol messages for the direct Go WebSocket active-session tier. DESIGN RULES: (1) one `$defs` entry per message, each with `type` as a `const`; (2) NO union (`oneOf`/`anyOf`/`allOf`) and no `not`/`if` anywhere in this module; (3) every object is CLOSED (`additionalProperties: false`); (4) client->server messages never carry `userId`, `user_id`, `sub`, or `channel` (§RT14) — the bearer travels only in `hello.token` / `resume.token` (never in the WebSocket URL query string); (5) every client-visible message obeys the learner answer-key ban (`QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY`) at every depth: `answer-result` exposes only `{type, itemId, verdict, points, comboAfter, advisory: true}` with no correct option index/id and no explanation; (6) `RealtimeGameCheckpoint` and `RealtimeGameServerItem` are `x-visibility: server-only` (§RT22 Class C) and exempt from the client key ban; (7) max-size bound for wire messages: 32768 UTF-8 bytes (recorded from `realtime-game.protocol.v1.max-size.golden.json`).",
+  "x-contract": {
+    "kind": "shared",
+    "name": "realtimeGame.protocol",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W12-C",
+    "source": "services/realtime-game/ (Go WebSocket active-session protocol, Wave 12; D-W12-7). No Node proxy (§RT5/§FTA25). No internal realtime_game.session_finished event in v1."
+  },
+  "$defs": {
+    "RealtimeGameAnswerShape": {
+      "title": "RealtimeGameAnswerShape",
+      "type": "string",
+      "enum": ["yil", "tarih", "sayi", "metin"],
+      "description": "Expected answer shape of a game item (matches hand-written `AnswerShape`)."
+    },
+    "RealtimeGameAnswerVerdict": {
+      "title": "RealtimeGameAnswerVerdict",
+      "type": "string",
+      "enum": ["right", "wrong", "timeout"],
+      "description": "Server-computed verdict for the learner's already-locked submission (`right` | `wrong` | `timeout`). Never names the correct option."
+    },
+    "RealtimeGameFinalizeState": {
+      "title": "RealtimeGameFinalizeState",
+      "type": "string",
+      "enum": ["pending_confirmation", "confirmed", "rejected"],
+      "description": "Finalization progress reported to the client (§RT23): `pending_confirmation` is never reported as confirmed."
+    },
+    "RealtimeGameTerminationOutcome": {
+      "title": "RealtimeGameTerminationOutcome",
+      "type": "string",
+      "enum": [
+        "finished",
+        "expired",
+        "safe-terminated",
+        "identity-mismatch",
+        "start-rejected",
+        "overloaded",
+        "draining",
+        "protocol-error"
+      ],
+      "description": "Typed terminal outcome on session termination (D-W12-7, D-W12-8, D-W12-17, D-W12-18)."
+    },
+    "RealtimeGameCheckpointStatus": {
+      "title": "RealtimeGameCheckpointStatus",
+      "type": "string",
+      "enum": ["active", "finalizing", "safe-terminated", "finished", "expired"],
+      "description": "Server-only live session state stored in a §RT22 Class-C checkpoint."
+    },
+    "RealtimeGameHelloStart": {
+      "title": "RealtimeGameHelloStart",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Session start parameters inside `hello` (CLOSED). Mode and scope match Game Core (`gameCore.finalizeSession`).",
+      "properties": {
+        "mode": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreGameMode",
+          "description": "Requested game mode (`hizli-tur`)."
+        },
+        "scope": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeScope",
+          "description": "Requested session scope (`karisik` | `ders` | `konu`)."
+        }
+      },
+      "required": ["mode", "scope"]
+    },
+    "RealtimeGameHelloMessage": {
+      "title": "RealtimeGameHelloMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Client -> server initial handshake to start a new realtime session (D-W12-7). Bearer travels ONLY in `token`, never in the WebSocket URL.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "hello",
+          "description": "Message type discriminant (`hello`)."
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "Caller bearer JWT verified locally by the Go server via JWKS (§RT14)."
+        },
+        "start": {
+          "$ref": "#/$defs/RealtimeGameHelloStart",
+          "description": "New session mode and scope."
+        }
+      },
+      "required": ["type", "token", "start"]
+    },
+    "RealtimeGameResumeMessage": {
+      "title": "RealtimeGameResumeMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Client -> server reconnect handshake to rebind an existing realtime session (D-W12-7, §RT22). Verified `sub` must match the checkpoint's owner.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "resume",
+          "description": "Message type discriminant (`resume`)."
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "Caller bearer JWT verified locally by the Go server via JWKS (§RT14)."
+        },
+        "sessionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Existing Game Core session id to rebind."
+        },
+        "resumeToken": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 512,
+          "description": "Opaque resume token issued in `welcome`."
+        }
+      },
+      "required": ["type", "token", "sessionId", "resumeToken"]
+    },
+    "RealtimeGameAnswerMessage": {
+      "title": "RealtimeGameAnswerMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Client -> server submission for the current question item (D-W12-7). `choiceIndex` is `null` for a timeout.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "answer",
+          "description": "Message type discriminant (`answer`)."
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Session item identifier."
+        },
+        "choiceIndex": {
+          "type": ["integer", "null"],
+          "minimum": -32768,
+          "maximum": 32767,
+          "description": "Zero-based chosen option index, or `null` for timeout."
+        },
+        "clientSeq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "description": "Monotonic client sequence number (>= 0)."
+        }
+      },
+      "required": ["type", "itemId", "choiceIndex", "clientSeq"]
+    },
+    "RealtimeGameLeaveMessage": {
+      "title": "RealtimeGameLeaveMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Client -> server explicit leave notification (D-W12-7).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "leave",
+          "description": "Message type discriminant (`leave`)."
+        }
+      },
+      "required": ["type"]
+    },
+    "RealtimeGamePingMessage": {
+      "title": "RealtimeGamePingMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Client -> server keepalive ping (D-W12-7).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "ping",
+          "description": "Message type discriminant (`ping`)."
+        }
+      },
+      "required": ["type"]
+    },
+    "RealtimeGameWelcomeMessage": {
+      "title": "RealtimeGameWelcomeMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Server -> client handshake acknowledgement (D-W12-7). Never echoes `sub`.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "welcome",
+          "description": "Message type discriminant (`welcome`)."
+        },
+        "sessionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Reserved Game Core session id."
+        },
+        "resumeToken": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 512,
+          "description": "Opaque token required to resume this live session."
+        },
+        "expiresAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
+          "description": "Game Core session expiry timestamp (UTC ISO-8601)."
+        },
+        "itemCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Total number of items in this session."
+        }
+      },
+      "required": ["type", "sessionId", "resumeToken", "expiresAt", "itemCount"]
+    },
+    "RealtimeGameQuestionItem": {
+      "title": "RealtimeGameQuestionItem",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Client-visible question item delivered in `question` (D-W12-7). Carries NO answer key, NO correct index, and NO explanation.",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Session item identifier."
+        },
+        "questionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional canonical question identifier."
+        },
+        "subjectSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "subjectLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "topicSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "topicTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "sectionTitle": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 11,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "tsType": "string[]",
+          "$comment": "tsType keeps the TypeScript target a plain string array."
+        },
+        "shape": {
+          "$ref": "#/$defs/RealtimeGameAnswerShape"
+        },
+        "timeLimitMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 600000
+        },
+        "href": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "itemId",
+        "subjectSlug",
+        "subjectLabel",
+        "topicSlug",
+        "topicTitle",
+        "sectionTitle",
+        "prompt",
+        "options",
+        "shape",
+        "timeLimitMs",
+        "href"
+      ]
+    },
+    "RealtimeGameQuestionMessage": {
+      "title": "RealtimeGameQuestionMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Server -> client question prompt (D-W12-7). `item` never carries an answer key.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "question",
+          "description": "Message type discriminant (`question`)."
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 199,
+          "description": "Zero-based item index within the session."
+        },
+        "item": {
+          "$ref": "#/$defs/RealtimeGameQuestionItem",
+          "description": "Sanitized learner-safe question item."
+        }
+      },
+      "required": ["type", "index", "item"]
+    },
+    "RealtimeGameAnswerResultMessage": {
+      "title": "RealtimeGameAnswerResultMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Server -> client advisory feedback for an already-accepted answer (D-W12-7). Never exposes the correct option index/id or explanation; durable score is authoritative only after Game Core finalize (§RT6/§RT23).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "answer-result",
+          "description": "Message type discriminant (`answer-result`)."
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "verdict": {
+          "$ref": "#/$defs/RealtimeGameAnswerVerdict"
+        },
+        "points": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "comboAfter": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767
+        },
+        "advisory": {
+          "type": "boolean",
+          "const": true,
+          "description": "Always `true`: Game Core recomputes authoritative results at finalize."
+        }
+      },
+      "required": ["type", "itemId", "verdict", "points", "comboAfter", "advisory"]
+    },
+    "RealtimeGameFinalizeStatusMessage": {
+      "title": "RealtimeGameFinalizeStatusMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Server -> client finalization lifecycle update (D-W12-7, §RT23).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "finalize-status",
+          "description": "Message type discriminant (`finalize-status`)."
+        },
+        "state": {
+          "$ref": "#/$defs/RealtimeGameFinalizeState"
+        }
+      },
+      "required": ["type", "state"]
+    },
+    "RealtimeGameTerminatedMessage": {
+      "title": "RealtimeGameTerminatedMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Server -> client session termination notice (D-W12-7).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "terminated",
+          "description": "Message type discriminant (`terminated`)."
+        },
+        "outcome": {
+          "$ref": "#/$defs/RealtimeGameTerminationOutcome"
+        }
+      },
+      "required": ["type", "outcome"]
+    },
+    "RealtimeGameErrorMessage": {
+      "title": "RealtimeGameErrorMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Server -> client non-fatal or pre-termination error frame (D-W12-7).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "error",
+          "description": "Message type discriminant (`error`)."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "description": "Stable machine-readable error code."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Human-readable diagnostic; never contains an answer key."
+        }
+      },
+      "required": ["type", "code", "message"]
+    },
+    "RealtimeGamePongMessage": {
+      "title": "RealtimeGamePongMessage",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Server -> client keepalive response (D-W12-7).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "pong",
+          "description": "Message type discriminant (`pong`)."
+        }
+      },
+      "required": ["type"]
+    },
+    "RealtimeGameServerItem": {
+      "title": "RealtimeGameServerItem",
+      "type": "object",
+      "additionalProperties": false,
+      "x-visibility": "server-only",
+      "description": "SERVER-ONLY session item stored inside `RealtimeGameCheckpoint`. Exempt from the client learner key ban: carries `correctIndex` so a rebound node can compute advisory live feedback.",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "questionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "subjectSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "subjectLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "topicSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "topicTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "sectionTitle": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 11,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "tsType": "string[]",
+          "$comment": "tsType keeps the TypeScript target a plain string array."
+        },
+        "correctIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10,
+          "x-visibility": "server-only",
+          "description": "SERVER-ONLY zero-based correct option index."
+        },
+        "shape": {
+          "$ref": "#/$defs/RealtimeGameAnswerShape"
+        },
+        "timeLimitMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 600000
+        },
+        "href": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "itemId",
+        "subjectSlug",
+        "subjectLabel",
+        "topicSlug",
+        "topicTitle",
+        "sectionTitle",
+        "prompt",
+        "options",
+        "correctIndex",
+        "shape",
+        "timeLimitMs",
+        "href"
+      ]
+    },
+    "RealtimeGameCheckpoint": {
+      "title": "RealtimeGameCheckpoint",
+      "type": "object",
+      "additionalProperties": false,
+      "x-visibility": "server-only",
+      "description": "SERVER-ONLY (§RT22 Class C) active-session recovery checkpoint. Never sent to the client and never a durable Game Core result (§RT6). Exempt from the client learner key ban because it carries `userId`, `evidence`, and `items[].correctIndex`.",
+      "properties": {
+        "sessionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid"
+        },
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid"
+        },
+        "mode": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreGameMode"
+        },
+        "scope": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeScope"
+        },
+        "scopeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "resumeTokenHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lower-case hex SHA-256 of the opaque resume token."
+        },
+        "expiresAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime"
+        },
+        "checkpointedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime"
+        },
+        "currentIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "combo": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/RealtimeGameServerItem"
+          },
+          "tsType": "RealtimeGameServerItem[]",
+          "$comment": "tsType keeps the TypeScript target a plain array."
+        },
+        "evidence": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeEvidence"
+        },
+        "status": {
+          "$ref": "#/$defs/RealtimeGameCheckpointStatus"
+        }
+      },
+      "required": [
+        "sessionId",
+        "userId",
+        "mode",
+        "scope",
+        "scopeLabel",
+        "resumeTokenHash",
+        "expiresAt",
+        "checkpointedAt",
+        "currentIndex",
+        "combo",
+        "score",
+        "items",
+        "evidence",
+        "status"
+      ]
+    }
+  }
+}

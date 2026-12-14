@@ -1,0 +1,159 @@
+{
+  "contract": "game-core.reserve-realtime-session",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W12-C, WAVE12_EXECUTION_BRIEF §2 D-W12-5, §4 'W12-C') for gameCore.reserveRealtimeSession v1. Synthetic identifiers and sample text only.",
+  "validRequests": [
+    {
+      "name": "karisik-reserve",
+      "request": {
+        "reserveRequestId": "00000000-0000-4000-8000-0000000c2001",
+        "mode": "hizli-tur",
+        "scope": { "mode": "karisik" }
+      }
+    },
+    {
+      "name": "ders-reserve",
+      "request": {
+        "reserveRequestId": "00000000-0000-4000-8000-0000000c2002",
+        "mode": "hizli-tur",
+        "scope": { "mode": "ders", "subjectSlug": "tarih" }
+      }
+    },
+    {
+      "name": "konu-reserve",
+      "request": {
+        "reserveRequestId": "00000000-0000-4000-8000-0000000c2003",
+        "mode": "hizli-tur",
+        "scope": { "mode": "konu", "subjectSlug": "tarih", "topicSlug": "tbmm" }
+      }
+    }
+  ],
+  "rejectedRequests": [
+    {
+      "name": "body-carries-userId",
+      "request": {
+        "reserveRequestId": "00000000-0000-4000-8000-0000000c2001",
+        "userId": "00000000-0000-4000-8000-000000001201",
+        "mode": "hizli-tur",
+        "scope": { "mode": "karisik" }
+      }
+    },
+    {
+      "name": "missing-reserveRequestId",
+      "request": {
+        "mode": "hizli-tur",
+        "scope": { "mode": "karisik" }
+      }
+    },
+    {
+      "name": "invalid-scope-karisik-with-slug",
+      "request": {
+        "reserveRequestId": "00000000-0000-4000-8000-0000000c2001",
+        "mode": "hizli-tur",
+        "scope": { "mode": "karisik", "subjectSlug": "tarih" }
+      }
+    },
+    {
+      "name": "invalid-mode",
+      "request": {
+        "reserveRequestId": "00000000-0000-4000-8000-0000000c2001",
+        "mode": "duel",
+        "scope": { "mode": "karisik" }
+      }
+    }
+  ],
+  "validResponses": [
+    {
+      "name": "reserved-single-item-projection",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1201",
+        "expiresAt": "2026-11-20T12:30:00.000Z",
+        "mode": "hizli-tur",
+        "scope": { "mode": "ders", "subjectSlug": "tarih" },
+        "scopeLabel": "TARIH Turu",
+        "items": [
+          {
+            "itemId": "hizli-tur:tarih:item-01",
+            "questionId": "q-tarih-01",
+            "subjectSlug": "tarih",
+            "subjectLabel": "Tarih",
+            "topicSlug": "tbmm",
+            "topicTitle": "I. TBMM Dönemi",
+            "sectionTitle": "Yasama Yetkisi",
+            "prompt": "Birinci TBMM hangi yıl açılmıştır?",
+            "options": ["1919", "1920", "1921", "1922"],
+            "shape": "yil",
+            "timeLimitMs": 15000,
+            "href": "/notlar/tarih/tbmm",
+            "serverAnswerKey": {
+              "correctIndex": 1
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "rejectedResponses": [
+    {
+      "name": "missing-serverAnswerKey",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1201",
+        "expiresAt": "2026-11-20T12:30:00.000Z",
+        "mode": "hizli-tur",
+        "scope": { "mode": "karisik" },
+        "scopeLabel": "Karışık Soru Turu",
+        "items": [
+          {
+            "itemId": "hizli-tur:tarih:item-01",
+            "subjectSlug": "tarih",
+            "subjectLabel": "Tarih",
+            "topicSlug": "tbmm",
+            "topicTitle": "I. TBMM Dönemi",
+            "sectionTitle": "Yasama Yetkisi",
+            "prompt": "Birinci TBMM hangi yıl açılmıştır?",
+            "options": ["1919", "1920", "1921", "1922"],
+            "shape": "yil",
+            "timeLimitMs": 15000,
+            "href": "/notlar/tarih/tbmm"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty-items",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1201",
+        "expiresAt": "2026-11-20T12:30:00.000Z",
+        "mode": "hizli-tur",
+        "scope": { "mode": "karisik" },
+        "scopeLabel": "Karışık Soru Turu",
+        "items": []
+      }
+    }
+  ],
+  "validFailures": [
+    {
+      "name": "reserve-conflict",
+      "failure": {
+        "code": "RESERVE_CONFLICT",
+        "message": "reserveRequestId was already used with a different mode or scope."
+      }
+    },
+    {
+      "name": "reserve-invalid",
+      "failure": {
+        "code": "RESERVE_INVALID",
+        "message": "Request body must not specify userId."
+      }
+    }
+  ],
+  "rejectedFailures": [
+    {
+      "name": "unknown-failure-code",
+      "failure": {
+        "code": "UNKNOWN_ERROR",
+        "message": "Something went wrong."
+      }
+    }
+  ]
+}

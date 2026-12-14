@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/game-core.reserve-realtime-session.v1.json",
+  "title": "gameCore.reserveRealtimeSession command (v1)",
+  "description": "W12-C (WAVE12_EXECUTION_BRIEF §2 D-W12-5, §4 'W12-C'). Directed, idempotent Game Core command to reserve a realtime-owned (`authority = 'realtime'`) game session. IDENTITY: caller forwards the user's Bearer token in `Authorization`; Game Core verifies it and derives `userId` from verified `sub` (§RT14). Request is closed and carries NO `userId`. IDEMPOTENCY: keyed by `(userId, reserveRequestId)` where `reserveRequestId IS NOT NULL`; first success returns 201, identical `(mode, scope)` replay returns 200 with the original projection, and conflicting `(mode, scope)` returns 409 `RESERVE_CONFLICT`. RESPONSE: session-start projection (`sessionId`, `expiresAt`, `mode`, `scope`, `scopeLabel`, ordered `items`) with answer keys only under `x-visibility: server-only` (`GameCoreReserveRealtimeSessionItem` / `serverAnswerKey`).",
+  "x-contract": {
+    "kind": "command",
+    "name": "gameCore.reserveRealtimeSession",
+    "version": 1,
+    "transport": "POST /v1/internal/game/realtime-sessions (game-api, W12-G) — directed internal command, service-authenticated against GAME_SERVICE_AUTH_CALLERS_JSON (caller `realtime-game` only) with forwarded user Bearer in `Authorization` (§RT14). OFF BY DEFAULT: registered only when GAME_RESERVE_COMMAND_ENABLED=1. Failure mapping: RESERVE_INVALID -> 400, INSUFFICIENT_QUESTIONS -> 400, RESERVE_CONFLICT -> 409.",
+    "retrySafety": "IDEMPOTENT. Keyed by (userId, reserveRequestId). Replay with identical mode and scope returns 200 with the stored projection; replay with different mode or scope returns 409 RESERVE_CONFLICT and writes nothing.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W12-C"
+  },
+  "$defs": {
+    "GameCoreReserveRealtimeSessionRequest": {
+      "title": "GameCoreReserveRealtimeSessionRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Closed command request to reserve a realtime-owned session. Never carries `userId` (derived from verified Authorization Bearer, §RT14).",
+      "properties": {
+        "reserveRequestId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Caller-generated idempotency key (UUID) reused across retries of one accepted `hello`."
+        },
+        "mode": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreGameMode",
+          "description": "Requested game mode (`hizli-tur`)."
+        },
+        "scope": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeScope",
+          "description": "Requested session scope (`karisik` | `ders` | `konu`)."
+        }
+      },
+      "required": ["reserveRequestId", "mode", "scope"]
+    },
+    "GameCoreReserveRealtimeSessionAnswerKey": {
+      "title": "GameCoreReserveRealtimeSessionAnswerKey",
+      "type": "object",
+      "additionalProperties": false,
+      "x-visibility": "server-only",
+      "description": "SERVER-ONLY answer key projection for live advisory grading in `services/realtime-game/`. Never sent to a client; exempt from the learner key ban.",
+      "properties": {
+        "correctIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10,
+          "x-visibility": "server-only",
+          "description": "Zero-based index of the correct option."
+        }
+      },
+      "required": ["correctIndex"]
+    },
+    "GameCoreReserveRealtimeSessionItem": {
+      "title": "GameCoreReserveRealtimeSessionItem",
+      "type": "object",
+      "additionalProperties": false,
+      "x-visibility": "server-only",
+      "description": "SERVER-ONLY reserved session item returned to `realtime-game`. Answer keys appear ONLY under `serverAnswerKey` (`x-visibility: server-only`); exempt from the learner key ban.",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "questionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "subjectSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "subjectLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "topicSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "topicTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "sectionTitle": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 11,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "tsType": "string[]",
+          "$comment": "tsType keeps the TypeScript target a plain string array."
+        },
+        "shape": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/realtime-game-protocol.v1.json#/$defs/RealtimeGameAnswerShape"
+        },
+        "timeLimitMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 600000
+        },
+        "href": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "serverAnswerKey": {
+          "$ref": "#/$defs/GameCoreReserveRealtimeSessionAnswerKey",
+          "description": "SERVER-ONLY answer key (target `$defs/GameCoreReserveRealtimeSessionAnswerKey` carries `x-visibility: server-only`); stripped before projecting to `RealtimeGameQuestionItem`."
+        }
+      },
+      "required": [
+        "itemId",
+        "subjectSlug",
+        "subjectLabel",
+        "topicSlug",
+        "topicTitle",
+        "sectionTitle",
+        "prompt",
+        "options",
+        "shape",
+        "timeLimitMs",
+        "href",
+        "serverAnswerKey"
+      ]
+    },
+    "GameCoreReserveRealtimeSessionResponse": {
+      "title": "GameCoreReserveRealtimeSessionResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Session-start projection returned by Game Core on reserve (201 created or 200 idempotent replay). CLOSED.",
+      "properties": {
+        "sessionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Reserved `game_sessions.id` (`authority = 'realtime'`)."
+        },
+        "expiresAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
+          "description": "Session expiry timestamp (UTC ISO-8601)."
+        },
+        "mode": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreGameMode"
+        },
+        "scope": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeScope"
+        },
+        "scopeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/GameCoreReserveRealtimeSessionItem"
+          },
+          "tsType": "GameCoreReserveRealtimeSessionItem[]",
+          "$comment": "tsType keeps the TypeScript target a plain array."
+        }
+      },
+      "required": ["sessionId", "expiresAt", "mode", "scope", "scopeLabel", "items"]
+    },
+    "GameCoreReserveRealtimeSessionFailureCode": {
+      "title": "GameCoreReserveRealtimeSessionFailureCode",
+      "type": "string",
+      "enum": ["RESERVE_CONFLICT", "RESERVE_INVALID", "INSUFFICIENT_QUESTIONS"],
+      "description": "`RESERVE_CONFLICT` (409) — same `(userId, reserveRequestId)` reused with a different `mode` or `scope`. `RESERVE_INVALID` (400) — malformed request or forbidden `userId` field. `INSUFFICIENT_QUESTIONS` (400) — selected scope has fewer than the required items."
+    },
+    "GameCoreReserveRealtimeSessionFailure": {
+      "title": "GameCoreReserveRealtimeSessionFailure",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Typed failure detail for `gameCore.reserveRealtimeSession` v1. CLOSED.",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/GameCoreReserveRealtimeSessionFailureCode"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": ["code", "message"]
+    }
+  }
+}

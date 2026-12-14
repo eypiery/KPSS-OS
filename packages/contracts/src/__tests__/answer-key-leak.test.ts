@@ -715,3 +715,57 @@ describe("W9-C — the Assessment learner views obey the scoped learner key ban 
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// W12-C (WAVE12_EXECUTION_BRIEF §4 "W12-C", test 3): client-visible Realtime Game protocol messages obey the learner
+// key ban verbatim and are closed at every level. `RealtimeGameCheckpoint` and `GameCoreReserveRealtimeSessionItem`
+// carry `x-visibility: server-only`, are EXEMPT, and the ban bites on them.
+describe("W12-C — Realtime Game protocol messages obey the learner key ban; server-only schemas bite", () => {
+  const RT_PROTO = "shared/realtime-game-protocol.v1.json";
+  const RT_RESERVE = "commands/game-core.reserve-realtime-session.v1.json";
+  const CLIENT_VISIBLE_MESSAGES = [
+    "RealtimeGameWelcomeMessage",
+    "RealtimeGameQuestionMessage",
+    "RealtimeGameAnswerResultMessage",
+    "RealtimeGameFinalizeStatusMessage",
+    "RealtimeGameTerminatedMessage",
+    "RealtimeGameErrorMessage",
+    "RealtimeGamePongMessage",
+  ] as const;
+
+  it("every client-visible message is closed at every level and has no forbidden learner key", () => {
+    for (const def of CLIENT_VISIBLE_MESSAGES) {
+      const node = docs.get(id(RT_PROTO))!.$defs[def]!;
+      expect(node["x-visibility"], def).toBeUndefined();
+      const { names, open } = walkSchema(node, id(RT_PROTO));
+      expect(open, `${def} open objects`).toEqual([]);
+      for (const n of names) expect(leaf(n), `${def}${n}`).not.toMatch(QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY);
+    }
+    expect(Object.keys(docs.get(id(RT_PROTO))!.$defs.RealtimeGameAnswerResultMessage!.properties as object)).toEqual([
+      "type",
+      "itemId",
+      "verdict",
+      "points",
+      "comboAfter",
+      "advisory",
+    ]);
+  });
+
+  it("BITE: RealtimeGameCheckpoint and GameCoreReserveRealtimeSessionItem are x-visibility: server-only and trip the ban", () => {
+    const cp = docs.get(id(RT_PROTO))!.$defs.RealtimeGameCheckpoint!;
+    expect(cp["x-visibility"]).toBe("server-only");
+    const cpWalk = walkSchema(cp, id(RT_PROTO));
+    expect(cpWalk.open).toEqual([]);
+    expect(cpWalk.names.map(leaf).filter((k) => QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY.test(k))).toEqual(
+      expect.arrayContaining(["correctIndex", "answers"]),
+    );
+
+    const resItem = docs.get(id(RT_RESERVE))!.$defs.GameCoreReserveRealtimeSessionItem!;
+    expect(resItem["x-visibility"]).toBe("server-only");
+    const resWalk = walkSchema(resItem, id(RT_RESERVE));
+    expect(resWalk.open).toEqual([]);
+    expect(resWalk.names.map(leaf).filter((k) => QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY.test(k))).toEqual([
+      "correctIndex",
+    ]);
+  });
+});

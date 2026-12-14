@@ -2309,6 +2309,47 @@ export type QuestionBankLowerUuid24 = string;
  * The deterministic per-question grade (T6): `CORRECT` iff the selected option is the keyed option, `BLANK` iff nothing was selected, else `WRONG`.
  */
 export type AssessmentAttemptOutcome = 'CORRECT' | 'WRONG' | 'BLANK';
+/**
+ * Expected answer shape of a game item (matches hand-written `AnswerShape`).
+ */
+export type RealtimeGameAnswerShape = 'yil' | 'tarih' | 'sayi' | 'metin';
+/**
+ * Server-computed verdict for the learner's already-locked submission (`right` | `wrong` | `timeout`). Never names the correct option.
+ */
+export type RealtimeGameAnswerVerdict = 'right' | 'wrong' | 'timeout';
+/**
+ * Finalization progress reported to the client (§RT23): `pending_confirmation` is never reported as confirmed.
+ */
+export type RealtimeGameFinalizeState = 'pending_confirmation' | 'confirmed' | 'rejected';
+/**
+ * Typed terminal outcome on session termination (D-W12-7, D-W12-8, D-W12-17, D-W12-18).
+ */
+export type RealtimeGameTerminationOutcome =
+  | 'finished'
+  | 'expired'
+  | 'safe-terminated'
+  | 'identity-mismatch'
+  | 'start-rejected'
+  | 'overloaded'
+  | 'draining'
+  | 'protocol-error';
+/**
+ * Server-only live session state stored in a §RT22 Class-C checkpoint.
+ */
+export type RealtimeGameCheckpointStatus = 'active' | 'finalizing' | 'safe-terminated' | 'finished' | 'expired';
+/**
+ * The game mode (the hand-written `GameMode` of @kpss/contracts game.ts).
+ */
+export type GameCoreGameMode1 = 'hizli-tur';
+/**
+ * The game mode (the hand-written `GameMode` of @kpss/contracts game.ts).
+ */
+export type GameCoreGameMode2 = 'hizli-tur';
+/**
+ * `RESERVE_CONFLICT` (409) — same `(userId, reserveRequestId)` reused with a different `mode` or `scope`. `RESERVE_INVALID` (400) — malformed request or forbidden `userId` field. `INSUFFICIENT_QUESTIONS` (400) — selected scope has fewer than the required items.
+ */
+export type GameCoreReserveRealtimeSessionFailureCode =
+  'RESERVE_CONFLICT' | 'RESERVE_INVALID' | 'INSUFFICIENT_QUESTIONS';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -2520,6 +2561,33 @@ export interface KpssNeutralContracts {
   assessmentAttemptCompletedSection: AssessmentAttemptCompletedSection;
   assessmentAttemptCompletedQuestion: AssessmentAttemptCompletedQuestion;
   historicalBaselineUser: HistoricalBaselineUser;
+  realtimeGameAnswerShape: RealtimeGameAnswerShape;
+  realtimeGameAnswerVerdict: RealtimeGameAnswerVerdict;
+  realtimeGameFinalizeState: RealtimeGameFinalizeState;
+  realtimeGameTerminationOutcome: RealtimeGameTerminationOutcome;
+  realtimeGameCheckpointStatus: RealtimeGameCheckpointStatus;
+  realtimeGameHelloStart: RealtimeGameHelloStart;
+  realtimeGameHelloMessage: RealtimeGameHelloMessage;
+  realtimeGameResumeMessage: RealtimeGameResumeMessage;
+  realtimeGameAnswerMessage: RealtimeGameAnswerMessage;
+  realtimeGameLeaveMessage: RealtimeGameLeaveMessage;
+  realtimeGamePingMessage: RealtimeGamePingMessage;
+  realtimeGameWelcomeMessage: RealtimeGameWelcomeMessage;
+  realtimeGameQuestionItem: RealtimeGameQuestionItem;
+  realtimeGameQuestionMessage: RealtimeGameQuestionMessage;
+  realtimeGameAnswerResultMessage: RealtimeGameAnswerResultMessage;
+  realtimeGameFinalizeStatusMessage: RealtimeGameFinalizeStatusMessage;
+  realtimeGameTerminatedMessage: RealtimeGameTerminatedMessage;
+  realtimeGameErrorMessage: RealtimeGameErrorMessage;
+  realtimeGamePongMessage: RealtimeGamePongMessage;
+  realtimeGameServerItem: RealtimeGameServerItem;
+  realtimeGameCheckpoint: RealtimeGameCheckpoint;
+  gameCoreReserveRealtimeSessionRequest: GameCoreReserveRealtimeSessionRequest;
+  gameCoreReserveRealtimeSessionAnswerKey: GameCoreReserveRealtimeSessionAnswerKey;
+  gameCoreReserveRealtimeSessionItem: GameCoreReserveRealtimeSessionItem;
+  gameCoreReserveRealtimeSessionResponse: GameCoreReserveRealtimeSessionResponse;
+  gameCoreReserveRealtimeSessionFailureCode: GameCoreReserveRealtimeSessionFailureCode;
+  gameCoreReserveRealtimeSessionFailure: GameCoreReserveRealtimeSessionFailure;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -6749,4 +6817,418 @@ export interface HistoricalBaselineTopicResult {
    * `blank_count` (SMALLINT, >= 0).
    */
   blankCount: number;
+}
+/**
+ * Session start parameters inside `hello` (CLOSED). Mode and scope match Game Core (`gameCore.finalizeSession`).
+ */
+export interface RealtimeGameHelloStart {
+  mode: GameCoreGameMode1;
+  scope: GameCoreFinalizeScope1;
+}
+/**
+ * The session scope, as stored on the session (`game_sessions.scope`): `karisik` carries no slug, `ders` carries `subjectSlug`, `konu` carries `subjectSlug` and `topicSlug` (the hand-written `GameScope` union). CLOSED.
+ */
+export interface GameCoreFinalizeScope1 {
+  mode: GameCoreScopeMode;
+  /**
+   * The subject slug (`ders` and `konu` only).
+   */
+  subjectSlug?: string;
+  /**
+   * The topic slug (`konu` only).
+   */
+  topicSlug?: string;
+}
+/**
+ * Client -> server initial handshake to start a new realtime session (D-W12-7). Bearer travels ONLY in `token`, never in the WebSocket URL.
+ */
+export interface RealtimeGameHelloMessage {
+  /**
+   * Message type discriminant (`hello`).
+   */
+  type: 'hello';
+  /**
+   * Caller bearer JWT verified locally by the Go server via JWKS (§RT14).
+   */
+  token: string;
+  start: RealtimeGameHelloStart1;
+}
+/**
+ * Session start parameters inside `hello` (CLOSED). Mode and scope match Game Core (`gameCore.finalizeSession`).
+ */
+export interface RealtimeGameHelloStart1 {
+  mode: GameCoreGameMode1;
+  scope: GameCoreFinalizeScope1;
+}
+/**
+ * Client -> server reconnect handshake to rebind an existing realtime session (D-W12-7, §RT22). Verified `sub` must match the checkpoint's owner.
+ */
+export interface RealtimeGameResumeMessage {
+  /**
+   * Message type discriminant (`resume`).
+   */
+  type: 'resume';
+  /**
+   * Caller bearer JWT verified locally by the Go server via JWKS (§RT14).
+   */
+  token: string;
+  /**
+   * Existing Game Core session id to rebind.
+   */
+  sessionId: string;
+  /**
+   * Opaque resume token issued in `welcome`.
+   */
+  resumeToken: string;
+}
+/**
+ * Client -> server submission for the current question item (D-W12-7). `choiceIndex` is `null` for a timeout.
+ */
+export interface RealtimeGameAnswerMessage {
+  /**
+   * Message type discriminant (`answer`).
+   */
+  type: 'answer';
+  /**
+   * Session item identifier.
+   */
+  itemId: string;
+  /**
+   * Zero-based chosen option index, or `null` for timeout.
+   */
+  choiceIndex: number | null;
+  /**
+   * Monotonic client sequence number (>= 0).
+   */
+  clientSeq: number;
+}
+/**
+ * Client -> server explicit leave notification (D-W12-7).
+ */
+export interface RealtimeGameLeaveMessage {
+  /**
+   * Message type discriminant (`leave`).
+   */
+  type: 'leave';
+}
+/**
+ * Client -> server keepalive ping (D-W12-7).
+ */
+export interface RealtimeGamePingMessage {
+  /**
+   * Message type discriminant (`ping`).
+   */
+  type: 'ping';
+}
+/**
+ * Server -> client handshake acknowledgement (D-W12-7). Never echoes `sub`.
+ */
+export interface RealtimeGameWelcomeMessage {
+  /**
+   * Message type discriminant (`welcome`).
+   */
+  type: 'welcome';
+  /**
+   * Reserved Game Core session id.
+   */
+  sessionId: string;
+  /**
+   * Opaque token required to resume this live session.
+   */
+  resumeToken: string;
+  /**
+   * Game Core session expiry timestamp (UTC ISO-8601).
+   */
+  expiresAt: string;
+  /**
+   * Total number of items in this session.
+   */
+  itemCount: number;
+}
+/**
+ * Client-visible question item delivered in `question` (D-W12-7). Carries NO answer key, NO correct index, and NO explanation.
+ */
+export interface RealtimeGameQuestionItem {
+  /**
+   * Session item identifier.
+   */
+  itemId: string;
+  /**
+   * Optional canonical question identifier.
+   */
+  questionId?: string;
+  subjectSlug: string;
+  subjectLabel: string;
+  topicSlug: string;
+  topicTitle: string;
+  sectionTitle: string;
+  prompt: string;
+  /**
+   * @minItems 2
+   * @maxItems 11
+   */
+  options: string[];
+  shape: RealtimeGameAnswerShape;
+  timeLimitMs: number;
+  href: string;
+}
+/**
+ * Server -> client question prompt (D-W12-7). `item` never carries an answer key.
+ */
+export interface RealtimeGameQuestionMessage {
+  /**
+   * Message type discriminant (`question`).
+   */
+  type: 'question';
+  /**
+   * Zero-based item index within the session.
+   */
+  index: number;
+  item: RealtimeGameQuestionItem1;
+}
+/**
+ * Client-visible question item delivered in `question` (D-W12-7). Carries NO answer key, NO correct index, and NO explanation.
+ */
+export interface RealtimeGameQuestionItem1 {
+  /**
+   * Session item identifier.
+   */
+  itemId: string;
+  /**
+   * Optional canonical question identifier.
+   */
+  questionId?: string;
+  subjectSlug: string;
+  subjectLabel: string;
+  topicSlug: string;
+  topicTitle: string;
+  sectionTitle: string;
+  prompt: string;
+  /**
+   * @minItems 2
+   * @maxItems 11
+   */
+  options: string[];
+  shape: RealtimeGameAnswerShape;
+  timeLimitMs: number;
+  href: string;
+}
+/**
+ * Server -> client advisory feedback for an already-accepted answer (D-W12-7). Never exposes the correct option index/id or explanation; durable score is authoritative only after Game Core finalize (§RT6/§RT23).
+ */
+export interface RealtimeGameAnswerResultMessage {
+  /**
+   * Message type discriminant (`answer-result`).
+   */
+  type: 'answer-result';
+  itemId: string;
+  verdict: RealtimeGameAnswerVerdict;
+  points: number;
+  comboAfter: number;
+  /**
+   * Always `true`: Game Core recomputes authoritative results at finalize.
+   */
+  advisory: true;
+}
+/**
+ * Server -> client finalization lifecycle update (D-W12-7, §RT23).
+ */
+export interface RealtimeGameFinalizeStatusMessage {
+  /**
+   * Message type discriminant (`finalize-status`).
+   */
+  type: 'finalize-status';
+  state: RealtimeGameFinalizeState;
+}
+/**
+ * Server -> client session termination notice (D-W12-7).
+ */
+export interface RealtimeGameTerminatedMessage {
+  /**
+   * Message type discriminant (`terminated`).
+   */
+  type: 'terminated';
+  outcome: RealtimeGameTerminationOutcome;
+}
+/**
+ * Server -> client non-fatal or pre-termination error frame (D-W12-7).
+ */
+export interface RealtimeGameErrorMessage {
+  /**
+   * Message type discriminant (`error`).
+   */
+  type: 'error';
+  /**
+   * Stable machine-readable error code.
+   */
+  code: string;
+  /**
+   * Human-readable diagnostic; never contains an answer key.
+   */
+  message: string;
+}
+/**
+ * Server -> client keepalive response (D-W12-7).
+ */
+export interface RealtimeGamePongMessage {
+  /**
+   * Message type discriminant (`pong`).
+   */
+  type: 'pong';
+}
+/**
+ * SERVER-ONLY session item stored inside `RealtimeGameCheckpoint`. Exempt from the client learner key ban: carries `correctIndex` so a rebound node can compute advisory live feedback.
+ */
+export interface RealtimeGameServerItem {
+  itemId: string;
+  questionId?: string;
+  subjectSlug: string;
+  subjectLabel: string;
+  topicSlug: string;
+  topicTitle: string;
+  sectionTitle: string;
+  prompt: string;
+  /**
+   * @minItems 2
+   * @maxItems 11
+   */
+  options: string[];
+  /**
+   * SERVER-ONLY zero-based correct option index.
+   */
+  correctIndex: number;
+  shape: RealtimeGameAnswerShape;
+  timeLimitMs: number;
+  href: string;
+}
+/**
+ * SERVER-ONLY (§RT22 Class C) active-session recovery checkpoint. Never sent to the client and never a durable Game Core result (§RT6). Exempt from the client learner key ban because it carries `userId`, `evidence`, and `items[].correctIndex`.
+ */
+export interface RealtimeGameCheckpoint {
+  /**
+   * RFC 4122 UUID string. Plain identifier only — never a cross-context foreign key.
+   */
+  sessionId: string;
+  /**
+   * RFC 4122 UUID string. Plain identifier only — never a cross-context foreign key.
+   */
+  userId: string;
+  mode: GameCoreGameMode;
+  scope: GameCoreFinalizeScope;
+  scopeLabel: string;
+  /**
+   * Lower-case hex SHA-256 of the opaque resume token.
+   */
+  resumeTokenHash: string;
+  /**
+   * ISO-8601 / RFC 3339 timestamp in UTC, e.g. 2026-09-07T12:00:00.000Z.
+   */
+  expiresAt: string;
+  /**
+   * ISO-8601 / RFC 3339 timestamp in UTC, e.g. 2026-09-07T12:00:00.000Z.
+   */
+  checkpointedAt: string;
+  currentIndex: number;
+  combo: number;
+  score: number;
+  /**
+   * @minItems 1
+   * @maxItems 200
+   */
+  items: RealtimeGameServerItem[];
+  evidence: GameCoreFinalizeEvidence;
+  status: RealtimeGameCheckpointStatus;
+}
+/**
+ * Closed command request to reserve a realtime-owned session. Never carries `userId` (derived from verified Authorization Bearer, §RT14).
+ */
+export interface GameCoreReserveRealtimeSessionRequest {
+  /**
+   * Caller-generated idempotency key (UUID) reused across retries of one accepted `hello`.
+   */
+  reserveRequestId: string;
+  mode: GameCoreGameMode2;
+  scope: GameCoreFinalizeScope2;
+}
+/**
+ * The session scope, as stored on the session (`game_sessions.scope`): `karisik` carries no slug, `ders` carries `subjectSlug`, `konu` carries `subjectSlug` and `topicSlug` (the hand-written `GameScope` union). CLOSED.
+ */
+export interface GameCoreFinalizeScope2 {
+  mode: GameCoreScopeMode;
+  /**
+   * The subject slug (`ders` and `konu` only).
+   */
+  subjectSlug?: string;
+  /**
+   * The topic slug (`konu` only).
+   */
+  topicSlug?: string;
+}
+/**
+ * SERVER-ONLY answer key projection for live advisory grading in `services/realtime-game/`. Never sent to a client; exempt from the learner key ban.
+ */
+export interface GameCoreReserveRealtimeSessionAnswerKey {
+  /**
+   * Zero-based index of the correct option.
+   */
+  correctIndex: number;
+}
+/**
+ * SERVER-ONLY reserved session item returned to `realtime-game`. Answer keys appear ONLY under `serverAnswerKey` (`x-visibility: server-only`); exempt from the learner key ban.
+ */
+export interface GameCoreReserveRealtimeSessionItem {
+  itemId: string;
+  questionId?: string;
+  subjectSlug: string;
+  subjectLabel: string;
+  topicSlug: string;
+  topicTitle: string;
+  sectionTitle: string;
+  prompt: string;
+  /**
+   * @minItems 2
+   * @maxItems 11
+   */
+  options: string[];
+  shape: RealtimeGameAnswerShape;
+  timeLimitMs: number;
+  href: string;
+  serverAnswerKey: GameCoreReserveRealtimeSessionAnswerKey1;
+}
+/**
+ * SERVER-ONLY answer key projection for live advisory grading in `services/realtime-game/`. Never sent to a client; exempt from the learner key ban.
+ */
+export interface GameCoreReserveRealtimeSessionAnswerKey1 {
+  /**
+   * Zero-based index of the correct option.
+   */
+  correctIndex: number;
+}
+/**
+ * Session-start projection returned by Game Core on reserve (201 created or 200 idempotent replay). CLOSED.
+ */
+export interface GameCoreReserveRealtimeSessionResponse {
+  /**
+   * Reserved `game_sessions.id` (`authority = 'realtime'`).
+   */
+  sessionId: string;
+  /**
+   * Session expiry timestamp (UTC ISO-8601).
+   */
+  expiresAt: string;
+  mode: GameCoreGameMode;
+  scope: GameCoreFinalizeScope;
+  scopeLabel: string;
+  /**
+   * @minItems 1
+   * @maxItems 200
+   */
+  items: GameCoreReserveRealtimeSessionItem[];
+}
+/**
+ * Typed failure detail for `gameCore.reserveRealtimeSession` v1. CLOSED.
+ */
+export interface GameCoreReserveRealtimeSessionFailure {
+  code: GameCoreReserveRealtimeSessionFailureCode;
+  message: string;
 }

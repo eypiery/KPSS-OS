@@ -31,6 +31,8 @@ export * from "./question-delivery.js";
 export * from "./content-delivery-contracts.js";
 export * from "./publication-read-contracts.js";
 export * from "./game-finalize-session.js";
+export * from "./realtime-game-protocol.js";
+export * from "./game-reserve-realtime-session.js";
 export * from "./game-session-completed-events.js";
 export * from "./notification-created-events.js";
 export * from "./learning-text-digest.js";

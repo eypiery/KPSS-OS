@@ -77,6 +77,8 @@ export const MODULE_ORDER = [
   // W9-C: the Exam Catalog scoring policy (W9-K) and the Assessment learner views + attempt request bodies (W9-E / W9-P).
   "shared/exam-scoring-policy.v1.json",
   "shared/assessment.v1.json",
+  // W12-C (WAVE12_EXECUTION_BRIEF §4): the union-free Go WebSocket active-session protocol and Class-C checkpoint.
+  "shared/realtime-game-protocol.v1.json",
   "commands/progress.submit-sr-review.v1.json",
   "commands/account.request-deletion.v1.json",
   "commands/account.suspend.v1.json",
@@ -91,6 +93,8 @@ export const MODULE_ORDER = [
   "commands/question-bank.publish-question.v1.json",
   // W11-C: the transactional, idempotent FinalizeGameSession command (internal route off by default; W11-G).
   "commands/game-core.finalize-session.v1.json",
+  // W12-C: the idempotent Game Core session-reserve command for realtime-owned sessions (internal route off by default; W12-G).
+  "commands/game-core.reserve-realtime-session.v1.json",
   "queries/progress.get-due-reviews-summary.v1.json",
   "queries/progress.get-study-session-snapshot.v1.json",
   "queries/planner.get-day-snapshot.v1.json",

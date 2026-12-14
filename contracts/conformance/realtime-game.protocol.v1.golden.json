@@ -1,0 +1,350 @@
+{
+  "contract": "realtime-game.protocol",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W12-C, WAVE12_EXECUTION_BRIEF §2 D-W12-7, §4 'W12-C'). Covers every client->server and server->client protocol message plus the server-only RealtimeGameCheckpoint. Synthetic identifiers and sample text only.",
+  "validMessages": [
+    {
+      "name": "hello-karisik",
+      "def": "RealtimeGameHelloMessage",
+      "direction": "client-to-server",
+      "message": {
+        "type": "hello",
+        "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDEyMDEifQ.sig",
+        "start": {
+          "mode": "hizli-tur",
+          "scope": { "mode": "karisik" }
+        }
+      }
+    },
+    {
+      "name": "hello-konu",
+      "def": "RealtimeGameHelloMessage",
+      "direction": "client-to-server",
+      "message": {
+        "type": "hello",
+        "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDEyMDEifQ.sig2",
+        "start": {
+          "mode": "hizli-tur",
+          "scope": { "mode": "konu", "subjectSlug": "tarih", "topicSlug": "inkilap-tarihi" }
+        }
+      }
+    },
+    {
+      "name": "resume-session",
+      "def": "RealtimeGameResumeMessage",
+      "direction": "client-to-server",
+      "message": {
+        "type": "resume",
+        "token": "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDEyMDEifQ.sig3",
+        "sessionId": "00000000-0000-4000-8000-0000000c1201",
+        "resumeToken": "rtok_0123456789abcdef0123456789abcdef"
+      }
+    },
+    {
+      "name": "answer-choice",
+      "def": "RealtimeGameAnswerMessage",
+      "direction": "client-to-server",
+      "message": {
+        "type": "answer",
+        "itemId": "hizli-tur:tarih:item-01",
+        "choiceIndex": 2,
+        "clientSeq": 1
+      }
+    },
+    {
+      "name": "answer-timeout",
+      "def": "RealtimeGameAnswerMessage",
+      "direction": "client-to-server",
+      "message": {
+        "type": "answer",
+        "itemId": "hizli-tur:tarih:item-02",
+        "choiceIndex": null,
+        "clientSeq": 2
+      }
+    },
+    {
+      "name": "leave",
+      "def": "RealtimeGameLeaveMessage",
+      "direction": "client-to-server",
+      "message": {
+        "type": "leave"
+      }
+    },
+    {
+      "name": "ping",
+      "def": "RealtimeGamePingMessage",
+      "direction": "client-to-server",
+      "message": {
+        "type": "ping"
+      }
+    },
+    {
+      "name": "welcome",
+      "def": "RealtimeGameWelcomeMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "welcome",
+        "sessionId": "00000000-0000-4000-8000-0000000c1201",
+        "resumeToken": "rtok_0123456789abcdef0123456789abcdef",
+        "expiresAt": "2026-11-20T12:30:00.000Z",
+        "itemCount": 10
+      }
+    },
+    {
+      "name": "question-prompt",
+      "def": "RealtimeGameQuestionMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "question",
+        "index": 0,
+        "item": {
+          "itemId": "hizli-tur:tarih:item-01",
+          "questionId": "q-tarih-01",
+          "subjectSlug": "tarih",
+          "subjectLabel": "Tarih",
+          "topicSlug": "tbmm",
+          "topicTitle": "I. TBMM Dönemi",
+          "sectionTitle": "Yasama Yetkisi",
+          "prompt": "Birinci TBMM hangi yıl açılmıştır?",
+          "options": ["1919", "1920", "1921", "1922"],
+          "shape": "yil",
+          "timeLimitMs": 15000,
+          "href": "/notlar/tarih/tbmm"
+        }
+      }
+    },
+    {
+      "name": "answer-result-right",
+      "def": "RealtimeGameAnswerResultMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "answer-result",
+        "itemId": "hizli-tur:tarih:item-01",
+        "verdict": "right",
+        "points": 125,
+        "comboAfter": 2,
+        "advisory": true
+      }
+    },
+    {
+      "name": "answer-result-timeout",
+      "def": "RealtimeGameAnswerResultMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "answer-result",
+        "itemId": "hizli-tur:tarih:item-02",
+        "verdict": "timeout",
+        "points": 0,
+        "comboAfter": 0,
+        "advisory": true
+      }
+    },
+    {
+      "name": "finalize-status-pending",
+      "def": "RealtimeGameFinalizeStatusMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "finalize-status",
+        "state": "pending_confirmation"
+      }
+    },
+    {
+      "name": "finalize-status-confirmed",
+      "def": "RealtimeGameFinalizeStatusMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "finalize-status",
+        "state": "confirmed"
+      }
+    },
+    {
+      "name": "terminated-finished",
+      "def": "RealtimeGameTerminatedMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "terminated",
+        "outcome": "finished"
+      }
+    },
+    {
+      "name": "terminated-safe-terminated",
+      "def": "RealtimeGameTerminatedMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "terminated",
+        "outcome": "safe-terminated"
+      }
+    },
+    {
+      "name": "error-duplicate-item",
+      "def": "RealtimeGameErrorMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "error",
+        "code": "DUPLICATE_ANSWER",
+        "message": "Item was already answered in this session."
+      }
+    },
+    {
+      "name": "pong",
+      "def": "RealtimeGamePongMessage",
+      "direction": "server-to-client",
+      "message": {
+        "type": "pong"
+      }
+    }
+  ],
+  "rejectedMessages": [
+    {
+      "name": "hello-with-smuggled-userId",
+      "def": "RealtimeGameHelloMessage",
+      "message": {
+        "type": "hello",
+        "token": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+        "userId": "00000000-0000-4000-8000-0000000c1201",
+        "start": { "mode": "hizli-tur", "scope": { "mode": "karisik" } }
+      }
+    },
+    {
+      "name": "hello-invalid-scope-extra-slug",
+      "def": "RealtimeGameHelloMessage",
+      "message": {
+        "type": "hello",
+        "token": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+        "start": { "mode": "hizli-tur", "scope": { "mode": "karisik", "subjectSlug": "tarih" } }
+      }
+    },
+    {
+      "name": "resume-wrong-type",
+      "def": "RealtimeGameResumeMessage",
+      "message": {
+        "type": "hello",
+        "token": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+        "sessionId": "00000000-0000-4000-8000-0000000c1201",
+        "resumeToken": "rtok_0123456789abcdef0123456789abcdef"
+      }
+    },
+    {
+      "name": "answer-negative-seq",
+      "def": "RealtimeGameAnswerMessage",
+      "message": {
+        "type": "answer",
+        "itemId": "hizli-tur:tarih:item-01",
+        "choiceIndex": 1,
+        "clientSeq": -1
+      }
+    },
+    {
+      "name": "welcome-echoing-sub",
+      "def": "RealtimeGameWelcomeMessage",
+      "message": {
+        "type": "welcome",
+        "sessionId": "00000000-0000-4000-8000-0000000c1201",
+        "resumeToken": "rtok_0123456789abcdef0123456789abcdef",
+        "expiresAt": "2026-11-20T12:30:00.000Z",
+        "itemCount": 10,
+        "sub": "00000000-0000-4000-8000-000000001201"
+      }
+    },
+    {
+      "name": "question-smuggled-correctIndex",
+      "def": "RealtimeGameQuestionMessage",
+      "message": {
+        "type": "question",
+        "index": 0,
+        "item": {
+          "itemId": "hizli-tur:tarih:item-01",
+          "subjectSlug": "tarih",
+          "subjectLabel": "Tarih",
+          "topicSlug": "tbmm",
+          "topicTitle": "I. TBMM Dönemi",
+          "sectionTitle": "Yasama Yetkisi",
+          "prompt": "Birinci TBMM hangi yıl açılmıştır?",
+          "options": ["1919", "1920", "1921", "1922"],
+          "correctIndex": 1,
+          "shape": "yil",
+          "timeLimitMs": 15000,
+          "href": "/notlar/tarih/tbmm"
+        }
+      }
+    },
+    {
+      "name": "answer-result-advisory-false",
+      "def": "RealtimeGameAnswerResultMessage",
+      "message": {
+        "type": "answer-result",
+        "itemId": "hizli-tur:tarih:item-01",
+        "verdict": "right",
+        "points": 100,
+        "comboAfter": 1,
+        "advisory": false
+      }
+    },
+    {
+      "name": "answer-result-smuggled-explanation",
+      "def": "RealtimeGameAnswerResultMessage",
+      "message": {
+        "type": "answer-result",
+        "itemId": "hizli-tur:tarih:item-01",
+        "verdict": "right",
+        "points": 100,
+        "comboAfter": 1,
+        "advisory": true,
+        "explanation": "1920 yilinda acildi."
+      }
+    },
+    {
+      "name": "terminated-unknown-outcome",
+      "def": "RealtimeGameTerminatedMessage",
+      "message": {
+        "type": "terminated",
+        "outcome": "abandoned"
+      }
+    }
+  ],
+  "validCheckpoints": [
+    {
+      "name": "active-mid-round",
+      "checkpoint": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1201",
+        "userId": "00000000-0000-4000-8000-000000001201",
+        "mode": "hizli-tur",
+        "scope": { "mode": "ders", "subjectSlug": "tarih" },
+        "scopeLabel": "TARIH Turu",
+        "resumeTokenHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expiresAt": "2026-11-20T12:30:00.000Z",
+        "checkpointedAt": "2026-11-20T12:02:15.000Z",
+        "currentIndex": 1,
+        "combo": 1,
+        "score": 100,
+        "items": [
+          {
+            "itemId": "hizli-tur:tarih:item-01",
+            "questionId": "q-tarih-01",
+            "subjectSlug": "tarih",
+            "subjectLabel": "Tarih",
+            "topicSlug": "tbmm",
+            "topicTitle": "I. TBMM Dönemi",
+            "sectionTitle": "Yasama Yetkisi",
+            "prompt": "Birinci TBMM hangi yıl açılmıştır?",
+            "options": ["1919", "1920", "1921", "1922"],
+            "correctIndex": 1,
+            "shape": "yil",
+            "timeLimitMs": 15000,
+            "href": "/notlar/tarih/tbmm"
+          }
+        ],
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 1,
+              "elapsedMs": 2400
+            }
+          ]
+        },
+        "status": "active"
+      }
+    }
+  ]
+}

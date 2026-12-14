@@ -1680,3 +1680,114 @@ export type _NegW9cSelectedOption = Expect<Equal<keyof neutral.AssessmentAttempt
 // prettier-ignore
 // @ts-expect-error — `PARTIAL` is not a v1 outcome (closed vocabulary; deterministic MCQ grading only)
 export type _NegW9cPartialOutcome = Expect<Assignable<"PARTIAL", neutral.AssessmentAttemptOutcome>>;
+
+// --- W12-C (WAVE12_EXECUTION_BRIEF §4 "W12-C"): Realtime Game protocol and Game Core reserve command -----------------
+import type {
+  REALTIME_GAME_ANSWER_SHAPES as W12cAnswerShapes,
+  REALTIME_GAME_ANSWER_VERDICTS as W12cAnswerVerdicts,
+  REALTIME_GAME_CHECKPOINT_STATUSES as W12cCheckpointStatuses,
+  REALTIME_GAME_FINALIZE_STATES as W12cFinalizeStates,
+  REALTIME_GAME_TERMINATION_OUTCOMES as W12cTerminationOutcomes,
+  RealtimeGameAnswerMessage as W12cAnswerMessage,
+  RealtimeGameAnswerResultMessage as W12cAnswerResultMessage,
+  RealtimeGameCheckpoint as W12cCheckpoint,
+  RealtimeGameErrorMessage as W12cErrorMessage,
+  RealtimeGameFinalizeStatusMessage as W12cFinalizeStatusMessage,
+  RealtimeGameHelloMessage as W12cHelloMessage,
+  RealtimeGameHelloStart as W12cHelloStart,
+  RealtimeGameLeaveMessage as W12cLeaveMessage,
+  RealtimeGamePingMessage as W12cPingMessage,
+  RealtimeGamePongMessage as W12cPongMessage,
+  RealtimeGameQuestionItem as W12cQuestionItem,
+  RealtimeGameQuestionMessage as W12cQuestionMessage,
+  RealtimeGameResumeMessage as W12cResumeMessage,
+  RealtimeGameServerItem as W12cServerItem,
+  RealtimeGameTerminatedMessage as W12cTerminatedMessage,
+  RealtimeGameWelcomeMessage as W12cWelcomeMessage,
+  isRealtimeGameAnswerMessage as W12cAnswerGuard,
+  isRealtimeGameAnswerResultMessage as W12cAnswerResultGuard,
+  isRealtimeGameCheckpoint as W12cCheckpointGuard,
+  isRealtimeGameErrorMessage as W12cErrorGuard,
+  isRealtimeGameFinalizeStatusMessage as W12cFinalizeStatusGuard,
+  isRealtimeGameHelloMessage as W12cHelloGuard,
+  isRealtimeGameLeaveMessage as W12cLeaveGuard,
+  isRealtimeGamePingMessage as W12cPingGuard,
+  isRealtimeGamePongMessage as W12cPongGuard,
+  isRealtimeGameQuestionMessage as W12cQuestionGuard,
+  isRealtimeGameResumeMessage as W12cResumeGuard,
+  isRealtimeGameTerminatedMessage as W12cTerminatedGuard,
+  isRealtimeGameWelcomeMessage as W12cWelcomeGuard,
+} from "./realtime-game-protocol.js";
+import type {
+  GAME_CORE_RESERVE_REALTIME_SESSION_FAILURE_CODES as W12cReserveFailureCodes,
+  GameCoreReserveRealtimeSessionAnswerKey as W12cReserveAnswerKey,
+  GameCoreReserveRealtimeSessionFailure as W12cReserveFailure,
+  GameCoreReserveRealtimeSessionItem as W12cReserveItem,
+  GameCoreReserveRealtimeSessionRequest as W12cReserveRequest,
+  GameCoreReserveRealtimeSessionResponse as W12cReserveResponse,
+  isGameCoreReserveRealtimeSessionFailure as W12cReserveFailureGuard,
+  isGameCoreReserveRealtimeSessionRequest as W12cReserveRequestGuard,
+  isGameCoreReserveRealtimeSessionResponse as W12cReserveResponseGuard,
+} from "./game-reserve-realtime-session.js";
+
+export type _W12cAnswerShapes = Expect<Equal<(typeof W12cAnswerShapes)[number], neutral.RealtimeGameAnswerShape>>;
+export type _W12cAnswerVerdicts = Expect<Equal<(typeof W12cAnswerVerdicts)[number], neutral.RealtimeGameAnswerVerdict>>;
+export type _W12cFinalizeStates = Expect<Equal<(typeof W12cFinalizeStates)[number], neutral.RealtimeGameFinalizeState>>;
+export type _W12cTerminationOutcomes = Expect<Equal<(typeof W12cTerminationOutcomes)[number], neutral.RealtimeGameTerminationOutcome>>;
+export type _W12cCheckpointStatuses = Expect<Equal<(typeof W12cCheckpointStatuses)[number], neutral.RealtimeGameCheckpointStatus>>;
+export type _W12cReserveFailureCodes = Expect<Equal<(typeof W12cReserveFailureCodes)[number], neutral.GameCoreReserveRealtimeSessionFailureCode>>;
+
+export type _W12cHelloStartAssignable = Expect<Assignable<W12cHelloStart, neutral.RealtimeGameHelloStart>>;
+export type _W12cHelloStartKeys = Expect<Equal<keyof W12cHelloStart, keyof neutral.RealtimeGameHelloStart>>;
+export type _W12cHelloAssignable = Expect<Assignable<W12cHelloMessage, neutral.RealtimeGameHelloMessage>>;
+export type _W12cHelloKeys = Expect<Equal<keyof W12cHelloMessage, keyof neutral.RealtimeGameHelloMessage>>;
+export type _W12cResume = Expect<Equal<W12cResumeMessage, neutral.RealtimeGameResumeMessage>>;
+export type _W12cAnswer = Expect<Equal<W12cAnswerMessage, neutral.RealtimeGameAnswerMessage>>;
+export type _W12cLeave = Expect<Equal<W12cLeaveMessage, neutral.RealtimeGameLeaveMessage>>;
+export type _W12cPing = Expect<Equal<W12cPingMessage, neutral.RealtimeGamePingMessage>>;
+export type _W12cWelcome = Expect<Equal<W12cWelcomeMessage, neutral.RealtimeGameWelcomeMessage>>;
+export type _W12cQuestionItem = Expect<Equal<W12cQuestionItem, neutral.RealtimeGameQuestionItem>>;
+export type _W12cQuestion = Expect<Equal<W12cQuestionMessage, neutral.RealtimeGameQuestionMessage>>;
+export type _W12cAnswerResult = Expect<Equal<W12cAnswerResultMessage, neutral.RealtimeGameAnswerResultMessage>>;
+export type _W12cFinalizeStatus = Expect<Equal<W12cFinalizeStatusMessage, neutral.RealtimeGameFinalizeStatusMessage>>;
+export type _W12cTerminated = Expect<Equal<W12cTerminatedMessage, neutral.RealtimeGameTerminatedMessage>>;
+export type _W12cError = Expect<Equal<W12cErrorMessage, neutral.RealtimeGameErrorMessage>>;
+export type _W12cPong = Expect<Equal<W12cPongMessage, neutral.RealtimeGamePongMessage>>;
+export type _W12cServerItem = Expect<Equal<W12cServerItem, neutral.RealtimeGameServerItem>>;
+export type _W12cCheckpointAssignable = Expect<Assignable<W12cCheckpoint, neutral.RealtimeGameCheckpoint>>;
+export type _W12cCheckpointKeys = Expect<Equal<keyof W12cCheckpoint, keyof neutral.RealtimeGameCheckpoint>>;
+
+export type _W12cReserveRequestAssignable = Expect<Assignable<W12cReserveRequest, neutral.GameCoreReserveRealtimeSessionRequest>>;
+export type _W12cReserveRequestKeys = Expect<Equal<keyof W12cReserveRequest, keyof neutral.GameCoreReserveRealtimeSessionRequest>>;
+export type _W12cReserveAnswerKey = Expect<Equal<W12cReserveAnswerKey, neutral.GameCoreReserveRealtimeSessionAnswerKey>>;
+export type _W12cReserveItem = Expect<Equal<W12cReserveItem, neutral.GameCoreReserveRealtimeSessionItem>>;
+export type _W12cReserveResponseAssignable = Expect<Assignable<W12cReserveResponse, neutral.GameCoreReserveRealtimeSessionResponse>>;
+export type _W12cReserveResponseKeys = Expect<Equal<keyof W12cReserveResponse, keyof neutral.GameCoreReserveRealtimeSessionResponse>>;
+export type _W12cReserveFailure = Expect<Equal<W12cReserveFailure, neutral.GameCoreReserveRealtimeSessionFailure>>;
+
+export type _W12cHelloGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cHelloGuard>, W12cHelloMessage>>;
+export type _W12cResumeGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cResumeGuard>, W12cResumeMessage>>;
+export type _W12cAnswerGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cAnswerGuard>, W12cAnswerMessage>>;
+export type _W12cLeaveGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cLeaveGuard>, W12cLeaveMessage>>;
+export type _W12cPingGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cPingGuard>, W12cPingMessage>>;
+export type _W12cWelcomeGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cWelcomeGuard>, W12cWelcomeMessage>>;
+export type _W12cQuestionGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cQuestionGuard>, W12cQuestionMessage>>;
+export type _W12cAnswerResultGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cAnswerResultGuard>, W12cAnswerResultMessage>>;
+export type _W12cFinalizeStatusGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cFinalizeStatusGuard>, W12cFinalizeStatusMessage>>;
+export type _W12cTerminatedGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cTerminatedGuard>, W12cTerminatedMessage>>;
+export type _W12cErrorGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cErrorGuard>, W12cErrorMessage>>;
+export type _W12cPongGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cPongGuard>, W12cPongMessage>>;
+export type _W12cCheckpointGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cCheckpointGuard>, W12cCheckpoint>>;
+export type _W12cReserveRequestGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cReserveRequestGuard>, W12cReserveRequest>>;
+export type _W12cReserveResponseGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cReserveResponseGuard>, W12cReserveResponse>>;
+export type _W12cReserveFailureGuardNarrows = Expect<Equal<W5lGuarded<typeof W12cReserveFailureGuard>, W12cReserveFailure>>;
+
+// prettier-ignore
+// @ts-expect-error — client hello never carries userId (§RT14)
+export type _NegW12cHelloUserId = Expect<Equal<keyof neutral.RealtimeGameHelloMessage, keyof neutral.RealtimeGameHelloMessage | "userId">>;
+// prettier-ignore
+// @ts-expect-error — reserve request never carries userId (§RT14)
+export type _NegW12cReserveUserId = Expect<Equal<keyof neutral.GameCoreReserveRealtimeSessionRequest, keyof neutral.GameCoreReserveRealtimeSessionRequest | "userId">>;
+// prettier-ignore
+// @ts-expect-error — answer-result never exposes correctIndex or explanation
+export type _NegW12cAnswerResultKey = Expect<Equal<keyof neutral.RealtimeGameAnswerResultMessage, keyof neutral.RealtimeGameAnswerResultMessage | "correctIndex" | "explanation">>;

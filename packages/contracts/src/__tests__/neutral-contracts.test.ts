@@ -658,6 +658,8 @@ describe("neutral contract pipeline — M5: Java/Kotlin/Go semantic gates", () =
     if (onPath("go")) {
       const res = spawnSync("go", ["vet", path.join(GEN, "go/contracts.go")], { encoding: "utf8" });
       expect(res.status, `go vet:\n${res.stderr}`).toBe(0);
+    } else if (process.env.W12_GO_REQUIRED === "1") {
+      throw new Error("go toolchain required (W12-HUM-GO)");
     }
     // No native toolchain in this environment -> the structural gates above are
     // the enforcement (Codex M5 explicitly permits this; availability is reported).
@@ -889,6 +891,8 @@ describe("neutral contract pipeline — generic enum wire emission (2nd Codex au
     if (onPath("go")) {
       const res = spawnSync("go", ["vet", path.join(dir, "go/contracts.go")], { encoding: "utf8" });
       expect(res.status, res.stderr).toBe(0);
+    } else if (process.env.W12_GO_REQUIRED === "1") {
+      throw new Error("go toolchain required (W12-HUM-GO)");
     }
     expect([...files.keys()].some((k) => k.endsWith(".java"))).toBe(true);
   });
@@ -956,7 +960,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // internal GET, caller ai-api only, off by default).
     // W9-C (WAVE9_EXECUTION_BRIEF §4): + examCatalog.scoringPolicy / assessment.learnerViews (shared) + assessment.attempt.completed
     // (event, assessment platform_outbox, relay off) + assessment.getHistoricalResultsBaseline (query, internal GET, caller platform-assessment only).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(77);
+    // W12-C (WAVE12_EXECUTION_BRIEF §4): + realtimeGame.protocol (shared) + gameCore.reserveRealtimeSession (command, internal route off by default).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(79);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -971,6 +976,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "command", // questionBank.reviewQuestion (W5-L) — four-eyes
       "command", // questionBank.publishQuestion (W5-L) — immutable QuestionVersion + secret + outbox in one tx
       "command", // gameCore.finalizeSession (W11-C) — transactional, idempotent FinalizeGameSession; internal route off by default
+      "command", // gameCore.reserveRealtimeSession (W12-C)
       "event", // study.session.completed v1 (historical Core)
       "event", // study.session.completed v2 (Progress) — one eventType, two contract majors
       "event", // study.session.changed v1 (W4-A) — a distinct semantic fact on an ordered learner stream
@@ -1035,6 +1041,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "shared", // ai.toolInvocation (W10-C) — the ai-api tool gateway's owner-Command invocation document (no transport bound)
       "shared", // examCatalog.scoringPolicy (W9-C) — the immutable Exam Catalog scoring policy (W9-K)
       "shared", // assessment.learnerViews (W9-C) — Assessment learner views + attempt request bodies (W9-E / W9-P)
+      "shared", // realtimeGame.protocol (W12-C)
     ]);
   });
 
@@ -1998,6 +2005,77 @@ describe("neutral contract pipeline — W3-A domain vocabulary (§M13, contract-
     for (const cls of ["ExamVersion", "CurriculumVersion", "Preparation", "PreparationCreatedEvent", "ExamVersionPublishedEvent", "CurriculumVersionPublishedEvent"]) {
       const src = await readFile(path.join(javaDir, `${cls}.java`), "utf8");
       expect(src, cls).toMatch(new RegExp(`class ${cls}\\b`));
+    }
+  });
+});
+
+describe("neutral contract pipeline — W12-C target generation", () => {
+  const W12C_ENUM_DEFS = [
+    "RealtimeGameAnswerShape",
+    "RealtimeGameAnswerVerdict",
+    "RealtimeGameFinalizeState",
+    "RealtimeGameTerminationOutcome",
+    "RealtimeGameCheckpointStatus",
+    "GameCoreReserveRealtimeSessionFailureCode",
+  ] as const;
+
+  const W12C_OBJECT_DEFS = [
+    "RealtimeGameHelloStart",
+    "RealtimeGameHelloMessage",
+    "RealtimeGameResumeMessage",
+    "RealtimeGameAnswerMessage",
+    "RealtimeGameLeaveMessage",
+    "RealtimeGamePingMessage",
+    "RealtimeGameWelcomeMessage",
+    "RealtimeGameQuestionItem",
+    "RealtimeGameQuestionMessage",
+    "RealtimeGameAnswerResultMessage",
+    "RealtimeGameFinalizeStatusMessage",
+    "RealtimeGameTerminatedMessage",
+    "RealtimeGameErrorMessage",
+    "RealtimeGamePongMessage",
+    "RealtimeGameServerItem",
+    "RealtimeGameCheckpoint",
+    "GameCoreReserveRealtimeSessionRequest",
+    "GameCoreReserveRealtimeSessionAnswerKey",
+    "GameCoreReserveRealtimeSessionItem",
+    "GameCoreReserveRealtimeSessionResponse",
+    "GameCoreReserveRealtimeSessionFailure",
+  ] as const;
+
+  it("all 27 W12-C $defs are emitted into TS, Go, Kotlin, and Java targets", async () => {
+    const ts = await readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
+    for (const name of W12C_ENUM_DEFS) {
+      expect(ts, `TS enum ${name}`).toMatch(new RegExp(`export type ${name}\\b`));
+    }
+    for (const name of W12C_OBJECT_DEFS) {
+      expect(ts, `TS interface ${name}`).toMatch(new RegExp(`export interface ${name}\\b`));
+    }
+
+    const go = await readFile(path.join(REPO_ROOT, "contracts/generated/go/contracts.go"), "utf8");
+    for (const name of W12C_ENUM_DEFS) {
+      expect(go, `Go enum ${name}`).toMatch(new RegExp(`type ${name} string\\b`));
+    }
+    for (const name of W12C_OBJECT_DEFS) {
+      expect(go, `Go struct ${name}`).toMatch(new RegExp(`type ${name} struct\\b`));
+    }
+
+    const kt = await readFile(path.join(REPO_ROOT, "contracts/generated/kotlin/Contracts.kt"), "utf8");
+    for (const name of W12C_ENUM_DEFS) {
+      expect(kt, `Kotlin enum ${name}`).toMatch(new RegExp(`enum class ${name}\\(`));
+    }
+    for (const name of W12C_OBJECT_DEFS) {
+      expect(kt, `Kotlin data class ${name}`).toMatch(new RegExp(`data class ${name}\\(`));
+    }
+
+    const javaDir = path.join(REPO_ROOT, "contracts/generated/java/dev/kpssos/contracts/generated");
+    for (const name of W12C_ENUM_DEFS) {
+      const src = await readFile(path.join(javaDir, `${name}.java`), "utf8");
+      expect(src, `Java enum ${name}`).toMatch(new RegExp(`public enum ${name}\\b`));
+    }
+    for (const name of W12C_OBJECT_DEFS) {
+      const src = await readFile(path.join(javaDir, `${name}.java`), "utf8");
+      expect(src, `Java class ${name}`).toMatch(new RegExp(`public final class ${name}\\b`));
     }
   });
 });
