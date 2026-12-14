@@ -57,6 +57,9 @@ class MigrationHistoryImmutabilityTest {
     PINNED.put("V019__provision_learning.sql", "05f6eac55192df61d50e850b29830bff22620d2c56e990941e8201ec080a92a0");
     // Wave 8 W8-G — Planner provisioning (W8-A), frozen before the Wave 8 evidence run
     PINNED.put("V020__provision_planner.sql", "a5ab7853826e6d7b48c5ef17b6c8c17ce362c6d7f6427cbb1d6214c4f3dfdb3f");
+    // Wave 9 W9-G — Assessment provisioning (W9-A) and Exam Catalog scoring policy (W9-K), frozen before the Wave 9 evidence run (WAVE9 T2 / T2a / §5)
+    PINNED.put("V021__provision_assessment.sql", "7a0da8742a25084e2d1b2ff31e3c2e642cd3051d1eddfbdae21e351588cd9dc6");
+    PINNED.put("V022__exam_catalog_scoring_policy.sql", "9dc83a6a7ab4a326f367e250a580e101abf875c334b8df6efa34f97e1fba709a");
   }
 
   @Test
