@@ -1,0 +1,8 @@
+import type { IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
+
+export function attachProxy(server: { on: (ev: string, fn: (req: IncomingMessage, socket: Duplex) => void) => void }) {
+  server.on("upgrade", (_req, socket) => {
+    socket.destroy();
+  });
+}

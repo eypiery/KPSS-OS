@@ -1,0 +1,3 @@
+import { codec } from "../../services/realtime-game/internal/protocol";
+
+export const x = codec;

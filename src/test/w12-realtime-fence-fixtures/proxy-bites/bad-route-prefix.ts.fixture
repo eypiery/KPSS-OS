@@ -1,0 +1,3 @@
+export function registerBadRoute(server: { get: (path: string, handler: () => void) => void }) {
+  server.get("/realtime-game/ws", () => {});
+}

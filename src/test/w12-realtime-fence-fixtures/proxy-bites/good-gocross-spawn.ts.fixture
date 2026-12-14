@@ -1,0 +1,5 @@
+import { spawn } from "node:child_process";
+
+export function startGoBinary(binPath: string) {
+  return spawn(binPath, [], { stdio: "pipe" });
+}
