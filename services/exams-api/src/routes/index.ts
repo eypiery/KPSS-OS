@@ -9,8 +9,9 @@ import {
   type LearnerStateEvidenceSource,
   type ServiceAuthPolicy,
 } from "@kpss/service-core";
-import type { IExamSnapshotSource, IExamsRepository } from "../domain/types.js";
+import type { IExamSnapshotSource, IExamsRepository, IHistoricalResultsBaselineSource } from "../domain/types.js";
 import { registerExamSnapshotRoute } from "./exam-snapshot.js";
+import { registerHistoricalResultsBaselineRoute } from "./historical-results-baseline.js";
 import { registerHealthRoutes } from "./health.js";
 import { registerMetaRoutes } from "./meta.js";
 import { registerExamsRoutes } from "./exams.js";
@@ -26,6 +27,12 @@ function asExamSnapshotSource(repository: IExamsRepository): IExamSnapshotSource
 function asLearnerStateEvidenceSource(repository: IExamsRepository): LearnerStateEvidenceSource | undefined {
   const candidate = repository as IExamsRepository & Partial<LearnerStateEvidenceSource>;
   return typeof candidate.listLearnerStateEvidence === "function" ? (candidate as LearnerStateEvidenceSource) : undefined;
+}
+
+/** W9-B — only a repository with the PostgreSQL historical-results-baseline capability serves the baseline route. */
+function asHistoricalResultsBaselineSource(repository: IExamsRepository): IHistoricalResultsBaselineSource | undefined {
+  const candidate = repository as IExamsRepository & Partial<IHistoricalResultsBaselineSource>;
+  return typeof candidate.listHistoricalResultsBaseline === "function" ? (candidate as IHistoricalResultsBaselineSource) : undefined;
 }
 
 export function registerRoutes(
@@ -48,5 +55,10 @@ export function registerRoutes(
   const evidenceSource = asLearnerStateEvidenceSource(repository);
   if (evidenceSource) {
     registerLearnerStateEvidenceRoute(server, "assessment", evidenceSource, serviceAuthPolicy);
+  }
+  // W9-B — `assessment.get-historical-results-baseline` v1 (caller `platform-assessment` only); PostgreSQL only.
+  const historicalBaselineSource = asHistoricalResultsBaselineSource(repository);
+  if (historicalBaselineSource) {
+    registerHistoricalResultsBaselineRoute(server, historicalBaselineSource, serviceAuthPolicy);
   }
 }

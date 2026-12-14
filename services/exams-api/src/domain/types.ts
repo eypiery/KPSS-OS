@@ -15,6 +15,7 @@ import type {
   ExamsTrendInputsResponse,
   UpdateExamRequest,
   CausalWriteRecorder,
+  GetHistoricalResultsBaselineResponseV1,
   LearnerHomeSourceName,
 } from "@kpss/contracts";
 import type { ExamsEventContext } from "../events/event-write-context.js";
@@ -47,6 +48,15 @@ export interface ExamsMutationOptions {
  */
 export interface IExamSnapshotSource {
   getExamSnapshot(request: AssessmentExamSnapshotRequest): Promise<AssessmentExamSnapshotResponse>;
+}
+
+/**
+ * W9-B — the HISTORICAL RESULTS BASELINE capability (`assessment.get-historical-results-baseline` v1; WAVE9 T7 / T8).
+ * Optional and read-only: only the PostgreSQL adapter provides it (one REPEATABLE READ READ ONLY transaction per page
+ * over `exams.user_id ∪ exams_stream.user_id`); the in-memory adapter does not, so the route is not registered there.
+ */
+export interface IHistoricalResultsBaselineSource {
+  listHistoricalResultsBaseline(afterUserId: string | null, limit: number): Promise<GetHistoricalResultsBaselineResponseV1>;
 }
 
 export interface IExamsRepository {

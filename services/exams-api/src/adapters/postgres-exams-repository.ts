@@ -21,6 +21,7 @@ import {
   type ExamsImportRequest,
   type ExamsImportResponse,
   type ExamsTrendInputsResponse,
+  type GetHistoricalResultsBaselineResponseV1,
   type UpdateExamRequest,
 } from "@kpss/contracts";
 import type { ExamsMutationOptions, IExamSnapshotSource, IExamsRepository } from "../domain/types.js";
@@ -43,6 +44,7 @@ import {
 import { readExamsStreamSequence } from "../events/exams-stream.js";
 import type { LearnerStateEvidenceRow } from "@kpss/service-core";
 import { createExamsLearnerStateEvidenceSource } from "./learner-state-evidence.js";
+import { createHistoricalResultsBaselineSource } from "./historical-results-baseline-source.js";
 
 function toIso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : String(value);
@@ -59,6 +61,11 @@ export class PostgresExamsRepository implements IExamsRepository, IExamSnapshotS
   /** W3-N1 — learner-state evidence (`migration.getLegacyLearnerStateEvidence` v1, owner `assessment`). Labels only. */
   listLearnerStateEvidence(afterUserId: string | null, limit: number): Promise<readonly LearnerStateEvidenceRow[]> {
     return createExamsLearnerStateEvidenceSource(this.sql).listLearnerStateEvidence(afterUserId, limit);
+  }
+
+  /** W9-B — historical results baseline (`assessment.get-historical-results-baseline` v1). Read-only; separate adapter. */
+  listHistoricalResultsBaseline(afterUserId: string | null, limit: number): Promise<GetHistoricalResultsBaselineResponseV1> {
+    return createHistoricalResultsBaselineSource(this.sql).listHistoricalResultsBaseline(afterUserId, limit);
   }
 
   /**

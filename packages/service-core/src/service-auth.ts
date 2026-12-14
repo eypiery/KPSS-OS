@@ -302,6 +302,22 @@ export function isPlannerBaselineOnlyCaller(callerId: string): boolean {
   return PLANNER_BASELINE_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
 }
 
+/**
+ * W9-B - workloads whose ONLY legitimate access to the Exams owner is the
+ * HISTORICAL RESULTS BASELINE route (`assessment.get-historical-results-baseline`
+ * v1): the Spring Assessment backfill and parity (`platform-assessment`). They
+ * hold an Exams pair credential solely for that route; the same credential must
+ * not unlock any other internal route of the owner (SEC10 permission ceiling,
+ * SEC12 confused deputy). Exact caller ids, owner-controlled code, same rules as
+ * the four ceilings above.
+ */
+export const ASSESSMENT_BASELINE_ONLY_CALLER_IDS: readonly string[] = Object.freeze(["platform-assessment"]);
+
+/** True when `callerId` is an assessment-baseline-only workload (exact match). */
+export function isAssessmentBaselineOnlyCaller(callerId: string): boolean {
+  return ASSESSMENT_BASELINE_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
+}
+
 export interface ServiceAuthOptions {
   /**
    * Explicit, per-call-site opt-in that lets a projection-read-only caller
@@ -328,6 +344,12 @@ export interface ServiceAuthOptions {
    * pass it. Only the literal `true` opts in.
    */
   readonly allowPlannerBaselineCaller?: boolean;
+  /**
+   * W9-B - explicit, per-call-site opt-in that lets an assessment-baseline-only
+   * caller authenticate. Only the Exams historical-results-baseline caller
+   * policy may pass it. Only the literal `true` opts in.
+   */
+  readonly allowAssessmentBaselineCaller?: boolean;
 }
 
 function authenticateWorkload(
@@ -365,6 +387,9 @@ export function authenticateServiceCaller(
     return false;
   }
   if (isPlannerBaselineOnlyCaller(principal.callerId) && options.allowPlannerBaselineCaller !== true) {
+    return false;
+  }
+  if (isAssessmentBaselineOnlyCaller(principal.callerId) && options.allowAssessmentBaselineCaller !== true) {
     return false;
   }
   return principal;
