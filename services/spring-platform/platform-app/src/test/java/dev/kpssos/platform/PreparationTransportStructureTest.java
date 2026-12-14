@@ -46,6 +46,8 @@ class PreparationTransportStructureTest {
     assertThat(controllers)
         .containsExactly(
             "dev.kpssos.platform.app.account.MaterializationEligibilityController",
+            "dev.kpssos.platform.app.assessment.transport.AssessmentResultsController",
+            "dev.kpssos.platform.app.assessment.transport.AttemptController",
             "dev.kpssos.platform.app.knowledgeengine.ContentVersionDeliveryController",
             "dev.kpssos.platform.app.preparation.MigratedBaselinePreparationController",
             "dev.kpssos.platform.app.preparation.SelectedPreparationController",
