@@ -58,9 +58,16 @@ export type SaveAnswerOutcome = "saved" | "duplicate" | "closed";
 /** Session statuses that still accept answers (mirrors `assertCanAnswerSession`). */
 export const ANSWERABLE_SESSION_STATUSES: readonly SessionStatus[] = ["created", "active"];
 
+/** W12-G — atomic outcome of reserving a realtime session keyed by `(userId, reserveRequestId)`. */
+export type ReserveSessionOutcome =
+  | { kind: "created"; session: ServerGameSession }
+  | { kind: "existing"; session: ServerGameSession };
+
 export interface GameSessionRepository {
   create(session: ServerGameSession): Promise<void>;
   findById(sessionId: string): Promise<ServerGameSession | null>;
+  findByReserveRequestId(userId: string, reserveRequestId: string): Promise<ServerGameSession | null>;
+  reserveSession(session: ServerGameSession): Promise<ReserveSessionOutcome>;
   saveAnswer(
     sessionId: string,
     answer: ServerGameAnswer,
@@ -115,6 +122,7 @@ export class InMemoryGameSessionRepository implements GameSessionRepository {
       ...session,
       answers: new Map(session.answers),
       idempotencyKeys: new Set(session.idempotencyKeys),
+      authority: session.authority ?? "user",
     });
   }
 
@@ -125,6 +133,54 @@ export class InMemoryGameSessionRepository implements GameSessionRepository {
       ...session,
       answers: new Map(session.answers),
       idempotencyKeys: new Set(session.idempotencyKeys),
+    };
+  }
+
+  public async findByReserveRequestId(
+    userId: string,
+    reserveRequestId: string
+  ): Promise<ServerGameSession | null> {
+    for (const session of this.sessions.values()) {
+      if (session.userId === userId && session.reserveRequestId === reserveRequestId) {
+        return {
+          ...session,
+          answers: new Map(session.answers),
+          idempotencyKeys: new Set(session.idempotencyKeys),
+        };
+      }
+    }
+    return null;
+  }
+
+  public async reserveSession(session: ServerGameSession): Promise<ReserveSessionOutcome> {
+    if (session.reserveRequestId) {
+      for (const existing of this.sessions.values()) {
+        if (existing.userId === session.userId && existing.reserveRequestId === session.reserveRequestId) {
+          return {
+            kind: "existing",
+            session: {
+              ...existing,
+              answers: new Map(existing.answers),
+              idempotencyKeys: new Set(existing.idempotencyKeys),
+            },
+          };
+        }
+      }
+    }
+    const stored: ServerGameSession = {
+      ...session,
+      answers: new Map(session.answers),
+      idempotencyKeys: new Set(session.idempotencyKeys),
+      authority: session.authority ?? "realtime",
+    };
+    this.sessions.set(stored.id, stored);
+    return {
+      kind: "created",
+      session: {
+        ...stored,
+        answers: new Map(stored.answers),
+        idempotencyKeys: new Set(stored.idempotencyKeys),
+      },
     };
   }
 

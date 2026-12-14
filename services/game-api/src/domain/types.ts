@@ -40,6 +40,9 @@ export interface ServerGameAnswer {
   idempotencyKey?: string;
 }
 
+/** W12-G — single authoritative owner per session (D-W12-4). Absent ≡ "user". */
+export type SessionAuthority = "user" | "realtime";
+
 export interface ServerGameSession {
   id: string;
   userId: string;
@@ -53,6 +56,10 @@ export interface ServerGameSession {
   expiresAt: Date;
   completedAt?: Date;
   idempotencyKeys: Set<string>;
+  /** W12-G — optional for backward compatibility with W11 fixtures; absent ≡ "user". */
+  authority?: SessionAuthority;
+  /** W12-G — idempotency key for realtime session reservation (D-W12-5). */
+  reserveRequestId?: string;
 }
 
 export interface ServerGameResultSummary {

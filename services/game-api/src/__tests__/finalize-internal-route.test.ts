@@ -50,6 +50,7 @@ function session(status: ServerGameSession["status"] = "active"): ServerGameSess
     createdAt: now,
     expiresAt: new Date(now.getTime() + 30 * 60 * 1000),
     idempotencyKeys: new Set(),
+    authority: "realtime",
   };
 }
 

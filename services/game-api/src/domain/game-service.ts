@@ -51,6 +51,12 @@ import {
   type FinalizeGameSessionResponse,
   type ScoredEvidence,
 } from "./finalize.js";
+import type { GameCoreReserveRealtimeSessionRequest } from "../../../../packages/contracts/src/game-reserve-realtime-session.js";
+import {
+  REALTIME_GAME_CALLER_ID,
+  reserveRealtimeSession as reserveRealtimeSessionDomain,
+  type ReserveRealtimeSessionOutcome,
+} from "./reserve.js";
 import { FinalizeMetrics } from "./finalize-metrics.js";
 import {
   buildGameOutboxRow,
@@ -96,6 +102,7 @@ interface FinalizeAttempt {
   sessionId: string;
   finalizationVersion: number;
   source: FinalizationSource;
+  callerId?: string;
   /** The digest the caller's evidence hashes to (compared against a committed finalization). */
   evidenceDigest: string;
   /** Scores the locked session state; may throw `EVIDENCE_INVALID`. Returns the evidence actually committed. */
@@ -173,6 +180,7 @@ export class GameDomainService {
       createdAt: now,
       expiresAt,
       idempotencyKeys: new Set(),
+      authority: "user",
     };
 
     if (request.idempotencyKey) {
@@ -211,6 +219,50 @@ export class GameDomainService {
   }
 
   /**
+   * W12-G — route-level and domain-level single-owner guard (D-W12-4):
+   * rejects user `/answers` and `/finish` on a `realtime`-owned session with 409 `SESSION_NOT_FINALIZABLE`
+   * before any write or finalization logic executes.
+   */
+  public async assertUserRouteAllowed(
+    userId: string,
+    sessionId: string,
+    requestId?: string
+  ): Promise<void> {
+    const session = await this.sessionRepo.findById(sessionId);
+    if (!session) {
+      throw createNotFoundError(`Game session '${sessionId}' not found`, requestId);
+    }
+    if (session.userId !== userId) {
+      throw createForbiddenError("Cannot access another user's session", requestId);
+    }
+    if ((session.authority ?? "user") === "realtime") {
+      throw new FinalizationError({
+        finalizeCode: "SESSION_NOT_FINALIZABLE",
+        message: "Realtime-owned session cannot be modified or finished via user routes.",
+        requestId,
+      });
+    }
+  }
+
+  /**
+   * W12-G — `game-core.reserve-realtime-session` v1 (D-W12-5).
+   */
+  public async reserveRealtimeSession(
+    userId: string,
+    request: GameCoreReserveRealtimeSessionRequest,
+    requestId?: string
+  ): Promise<ReserveRealtimeSessionOutcome> {
+    return reserveRealtimeSessionDomain({
+      userId,
+      request,
+      sessionRepo: this.sessionRepo,
+      questionProvider: this.questionProvider,
+      clock: this.clock,
+      requestId,
+    });
+  }
+
+  /**
    * Submits an answer for a specific question in a session.
    * Server calculates correctness and awards score.
    */
@@ -227,6 +279,13 @@ export class GameDomainService {
 
     if (session.userId !== userId) {
       throw createForbiddenError("Cannot submit answer to another user's session", requestId);
+    }
+    if ((session.authority ?? "user") === "realtime") {
+      throw new FinalizationError({
+        finalizeCode: "SESSION_NOT_FINALIZABLE",
+        message: "Realtime-owned session cannot accept answers via user routes.",
+        requestId,
+      });
     }
 
     // Idempotency: If this item was already answered, return existing answer record
@@ -318,6 +377,13 @@ export class GameDomainService {
     if (session.userId !== userId) {
       throw createForbiddenError("Cannot finish another user's session", requestId);
     }
+    if ((session.authority ?? "user") === "realtime") {
+      throw new FinalizationError({
+        finalizeCode: "SESSION_NOT_FINALIZABLE",
+        message: "Realtime-owned session cannot be finished via user routes.",
+        requestId,
+      });
+    }
 
     const outcome = await this.finalize({
       sessionId,
@@ -345,13 +411,15 @@ export class GameDomainService {
   public async finalizeSessionCommand(
     request: FinalizeGameSessionRequest,
     requestId?: string,
-    lineage?: GameEventLineage
+    lineage?: GameEventLineage,
+    callerId: string = REALTIME_GAME_CALLER_ID
   ): Promise<FinalizeGameSessionResponse> {
     const evidenceDigest = computeEvidenceDigest(request.evidence);
     const outcome = await this.finalize({
       sessionId: request.sessionId,
       finalizationVersion: request.finalizationVersion,
       source: request.source,
+      callerId,
       evidenceDigest,
       score: (locked, committedAt) => ({
         evidence: request.evidence,
@@ -385,6 +453,20 @@ export class GameDomainService {
     const plan = (session: ServerGameSession): FinalizationPlan => {
       if (!FINALIZABLE_STATUSES.has(session.status)) {
         throw sessionNotFinalizable(session.status, attempt.requestId);
+      }
+      const authority = session.authority ?? "user";
+      if (attempt.source === "realtime-game") {
+        if (authority !== "realtime") {
+          throw sessionNotFinalizable(`authority:${authority}`, attempt.requestId);
+        }
+        if (attempt.callerId !== REALTIME_GAME_CALLER_ID) {
+          throw createForbiddenError(
+            "Only realtime-game caller may finalize a realtime session.",
+            attempt.requestId
+          );
+        }
+      } else if (authority !== "user") {
+        throw sessionNotFinalizable(`authority:${authority}`, attempt.requestId);
       }
       const committedAt = this.clock();
       const { evidence, scored } = attempt.score(session, committedAt);

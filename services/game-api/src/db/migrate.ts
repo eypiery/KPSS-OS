@@ -111,6 +111,26 @@ export async function runGameMigrations(sql: postgres.Sql): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_game_outbox_unpublished ON game_outbox(created_at, id) WHERE published_at IS NULL;
     `;
     // --- 0002_finalization_and_outbox END ---
+
+    // --- 0003_realtime_ownership BEGIN (W12-G; mirrors db/migrations/0003_realtime_ownership.sql,
+    // statement for statement — authority-ddl-parity.test.ts diffs the two) ---
+    await tx`
+      ALTER TABLE game_sessions
+          ADD COLUMN IF NOT EXISTS authority TEXT NOT NULL DEFAULT 'user'
+          CONSTRAINT chk_game_sessions_authority CHECK (authority IN ('user', 'realtime'));
+    `;
+
+    await tx`
+      ALTER TABLE game_sessions
+          ADD COLUMN IF NOT EXISTS reserve_request_id UUID NULL;
+    `;
+
+    await tx`
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_game_sessions_user_reserve_request
+          ON game_sessions(user_id, reserve_request_id)
+          WHERE reserve_request_id IS NOT NULL;
+    `;
+    // --- 0003_realtime_ownership END ---
   });
 }
 

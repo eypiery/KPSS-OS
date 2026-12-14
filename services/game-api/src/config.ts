@@ -19,6 +19,8 @@ export interface GameApiConfig {
   serviceAuthCallersJson?: string;
   /** W11-G — `GAME_FINALIZE_COMMAND_ENABLED=1` registers the internal finalize route. Off by default. */
   finalizeCommandEnabled: boolean;
+  /** W12-G — `GAME_RESERVE_COMMAND_ENABLED=1` registers the internal reserve route. Off by default. */
+  reserveCommandEnabled: boolean;
 }
 
 export function loadConfig(): GameApiConfig {
@@ -46,5 +48,7 @@ export function loadConfig(): GameApiConfig {
     serviceAuthCallersJson: process.env.GAME_SERVICE_AUTH_CALLERS_JSON,
     // Exactly "1" enables; anything else (unset, "true", "0") keeps the command route unregistered.
     finalizeCommandEnabled: process.env.GAME_FINALIZE_COMMAND_ENABLED === "1",
+    // Exactly "1" enables; anything else keeps POST /v1/internal/game/realtime-sessions unregistered (404).
+    reserveCommandEnabled: process.env.GAME_RESERVE_COMMAND_ENABLED === "1",
   };
 }

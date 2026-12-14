@@ -36,7 +36,11 @@ import {
 
 const USER = "7a000000-0000-4000-8000-000000000001";
 
-function makeSession(status: SessionStatus = "active", id: string = randomUUID()): ServerGameSession {
+function makeSession(
+  status: SessionStatus = "active",
+  id: string = randomUUID(),
+  authority: ServerGameSession["authority"] = "realtime"
+): ServerGameSession {
   const now = new Date();
   return {
     id,
@@ -50,6 +54,7 @@ function makeSession(status: SessionStatus = "active", id: string = randomUUID()
     createdAt: now,
     expiresAt: new Date(now.getTime() + 30 * 60 * 1000),
     idempotencyKeys: new Set(),
+    authority,
   };
 }
 
@@ -265,7 +270,7 @@ describe("W11-G FinalizeGameSession — in-memory adapters", () => {
   });
 
   it("pre-0002 result row (no finalization): user → stored result, service → 409 storedVersion null; nothing written", async () => {
-    const session = makeSession("completed");
+    const session = makeSession("completed", randomUUID(), "user");
     await sessionRepo.create(session);
     const legacy = {
       sessionId: session.id,

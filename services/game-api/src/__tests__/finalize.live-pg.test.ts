@@ -22,9 +22,18 @@ import {
 } from "../db/postgres-repository.js";
 import {
   W11_LIVE_PG_REQUIRED,
-  createGameScratchDatabase,
+  W11_LIVE_PG_URL,
+  createGameScratchDatabase as createW11GameScratchDatabase,
   type GameScratchDatabase,
 } from "./support/w11-live-pg.js";
+import {
+  W12_LIVE_PG_REQUIRED,
+  W12_LIVE_PG_URL,
+  createGameScratchDatabase as createW12GameScratchDatabase,
+} from "./support/w12-live-pg.js";
+
+const LIVE_PG_REQUIRED = W11_LIVE_PG_REQUIRED || W12_LIVE_PG_REQUIRED;
+const LIVE_PG_URL = W12_LIVE_PG_URL ?? W11_LIVE_PG_URL;
 
 const USER = "7e000000-0000-4000-8000-000000000001";
 const ITEM = (i: number) => SAMPLE_GAME_QUESTIONS[i]!.id;
@@ -43,6 +52,7 @@ function session(): ServerGameSession {
     createdAt: now,
     expiresAt: new Date(now.getTime() + 30 * 60 * 1000),
     idempotencyKeys: new Set(),
+    authority: "realtime",
   };
 }
 
@@ -56,7 +66,7 @@ function command(sessionId: string, answers: Array<[string, number | null]>): Fi
   };
 }
 
-describe.skipIf(!W11_LIVE_PG_REQUIRED)("W11-G FinalizeGameSession — live PostgreSQL 17", () => {
+describe.skipIf(!LIVE_PG_REQUIRED)("W11-G FinalizeGameSession — live PostgreSQL 17", () => {
   let db: GameScratchDatabase;
   let sessionRepo: PostgresGameSessionRepository;
   let resultRepo: PostgresGameResultRepository;
@@ -73,7 +83,14 @@ describe.skipIf(!W11_LIVE_PG_REQUIRED)("W11-G FinalizeGameSession — live Postg
   }
 
   beforeAll(async () => {
-    db = await createGameScratchDatabase();
+    if (!LIVE_PG_URL) {
+      throw new Error(
+        "W11_LIVE_PG_REQUIRED=1 or W12_LIVE_PG_REQUIRED=1 but neither W12_LIVE_PG_URL nor W11_LIVE_PG_URL is set"
+      );
+    }
+    db = W12_LIVE_PG_URL
+      ? await createW12GameScratchDatabase("w11g_game")
+      : await createW11GameScratchDatabase();
     sessionRepo = new PostgresGameSessionRepository(db.sql);
     resultRepo = new PostgresGameResultRepository(db.sql);
     service = new GameDomainService(sessionRepo, resultRepo, new MockQuestionProvider(SAMPLE_GAME_QUESTIONS));

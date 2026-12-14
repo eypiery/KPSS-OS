@@ -8,6 +8,7 @@ import { registerMetaRoutes } from "./meta.js";
 import { registerSessionRoutes } from "./session.js";
 import { registerSessionApiRoutes } from "./sessions.js";
 import { registerInternalFinalizeRoutes } from "./internal-finalize.js";
+import { registerInternalReserveRoutes } from "./internal-reserve.js";
 import type { GameApiConfig } from "../config.js";
 import type { GameDomainService } from "../domain/game-service.js";
 
@@ -24,4 +25,5 @@ export function registerRoutes(
   registerSessionRoutes(server);
   registerSessionApiRoutes(server, gameService);
   registerInternalFinalizeRoutes(server, config, gameService);
+  registerInternalReserveRoutes(server, config, gameService);
 }

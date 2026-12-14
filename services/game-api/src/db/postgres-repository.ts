@@ -12,11 +12,13 @@ import type {
   ServerGameAnswer,
   ServerGameResult,
   ServerGameItem,
+  SessionAuthority,
 } from "../domain/types.js";
 import {
   ANSWERABLE_SESSION_STATUSES,
   type CommitFinalizationInput,
   type CommitFinalizationOutcome,
+  type ReserveSessionOutcome,
   type GameSessionRepository,
   type GameResultRepository,
   type SaveAnswerOutcome,
@@ -71,7 +73,9 @@ export class PostgresGameSessionRepository implements GameSessionRepository {
         items,
         created_at,
         expires_at,
-        completed_at
+        completed_at,
+        authority,
+        reserve_request_id
       ) VALUES (
         ${session.id},
         ${session.userId},
@@ -82,13 +86,55 @@ export class PostgresGameSessionRepository implements GameSessionRepository {
         ${this.sql.json(session.items as unknown as postgres.JSONValue)},
         ${session.createdAt},
         ${session.expiresAt},
-        ${session.completedAt ?? null}
+        ${session.completedAt ?? null},
+        ${session.authority ?? "user"},
+        ${session.reserveRequestId ?? null}
       )
     `;
   }
 
   public async findById(sessionId: string): Promise<ServerGameSession | null> {
     return this.loadSession(this.sql, sessionId, false);
+  }
+
+  public async findByReserveRequestId(
+    userId: string,
+    reserveRequestId: string
+  ): Promise<ServerGameSession | null> {
+    const rows = await this.sql<Array<{ id: string }>>`
+      SELECT id
+      FROM game_sessions
+      WHERE user_id = ${userId} AND reserve_request_id = ${reserveRequestId}
+      LIMIT 1
+    `;
+    if (rows.length === 0) return null;
+    return this.findById(rows[0]!.id);
+  }
+
+  public async reserveSession(session: ServerGameSession): Promise<ReserveSessionOutcome> {
+    const candidate: ServerGameSession = {
+      ...session,
+      authority: session.authority ?? "realtime",
+    };
+    try {
+      await this.create(candidate);
+      return { kind: "created", session: candidate };
+    } catch (err) {
+      const pgCode =
+        err !== null && typeof err === "object" && "code" in err
+          ? (err as { code?: unknown }).code
+          : undefined;
+      if (pgCode === "23505" && candidate.reserveRequestId) {
+        const existing = await this.findByReserveRequestId(
+          candidate.userId,
+          candidate.reserveRequestId
+        );
+        if (existing) {
+          return { kind: "existing", session: existing };
+        }
+      }
+      throw err;
+    }
   }
 
   /** Loads a session; with `forUpdate` the session row is locked (`SELECT … FOR UPDATE`) on `db`'s transaction. */
@@ -99,24 +145,13 @@ export class PostgresGameSessionRepository implements GameSessionRepository {
   ): Promise<ServerGameSession | null> {
     const sessionRows = forUpdate
       ? await db<SessionRow[]>`
-      SELECT id, user_id, mode, scope, scope_label, status, items, created_at, expires_at, completed_at
+      SELECT id, user_id, mode, scope, scope_label, status, items, created_at, expires_at, completed_at, authority, reserve_request_id
       FROM game_sessions
       WHERE id = ${sessionId}
       FOR UPDATE
     `
       : await db<
-      Array<{
-        id: string;
-        user_id: string;
-        mode: GameMode;
-        scope: GameScope;
-        scope_label: string;
-        status: SessionStatus;
-        items: ServerGameItem[];
-        created_at: Date;
-        expires_at: Date;
-        completed_at: Date | null;
-      }>
+      SessionRow[]
     >`
       SELECT
         id,
@@ -128,7 +163,9 @@ export class PostgresGameSessionRepository implements GameSessionRepository {
         items,
         created_at,
         expires_at,
-        completed_at
+        completed_at,
+        authority,
+        reserve_request_id
       FROM game_sessions
       WHERE id = ${sessionId}
       LIMIT 1
@@ -195,6 +232,8 @@ export class PostgresGameSessionRepository implements GameSessionRepository {
       expiresAt: new Date(row.expires_at),
       completedAt: row.completed_at ? new Date(row.completed_at) : undefined,
       idempotencyKeys,
+      authority: row.authority,
+      reserveRequestId: row.reserve_request_id ?? undefined,
     };
   }
 
@@ -339,6 +378,8 @@ interface SessionRow {
   created_at: Date;
   expires_at: Date;
   completed_at: Date | null;
+  authority: SessionAuthority;
+  reserve_request_id: string | null;
 }
 
 interface ResultRow {

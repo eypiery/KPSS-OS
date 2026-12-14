@@ -35,12 +35,17 @@ export function registerInternalFinalizeRoutes(
   });
 
   server.post(INTERNAL_FINALIZE_ROUTE, async (ctx: RequestContext): Promise<FinalizeGameSessionResponse> => {
-    requireServiceAuth(ctx, finalizeServiceAuthPolicy);
+    const principal = requireServiceAuth(ctx, finalizeServiceAuthPolicy);
     const pathSessionId = ctx.params?.id ?? "";
     const request = parseFinalizeCommand(ctx.body, pathSessionId, ctx.requestId);
-    return gameService.finalizeSessionCommand(request, ctx.requestId, {
-      correlationId: ctx.lineage?.correlationId,
-      causationId: ctx.lineage?.causationId,
-    });
+    return gameService.finalizeSessionCommand(
+      request,
+      ctx.requestId,
+      {
+        correlationId: ctx.lineage?.correlationId,
+        causationId: ctx.lineage?.causationId,
+      },
+      principal.callerId
+    );
   });
 }

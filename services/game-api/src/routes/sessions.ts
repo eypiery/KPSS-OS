@@ -55,6 +55,7 @@ export function registerSessionApiRoutes(
       throw createBadRequestError("Missing required field 'itemId'", ctx.requestId);
     }
 
+    await gameService.assertUserRouteAllowed(userId, sessionId, ctx.requestId);
     return await gameService.submitAnswer(userId, sessionId, body, ctx.requestId);
   });
 
@@ -69,6 +70,7 @@ export function registerSessionApiRoutes(
       throw createBadRequestError("Missing session ID in URL", ctx.requestId);
     }
 
+    await gameService.assertUserRouteAllowed(userId, sessionId, ctx.requestId);
     // W11-G: delegates to FinalizeGameSession (source "user-finish", version 1); same response shape and score.
     return await gameService.finishSession(userId, sessionId, ctx.requestId, {
       correlationId: ctx.lineage?.correlationId,
