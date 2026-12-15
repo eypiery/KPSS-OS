@@ -380,6 +380,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         "ANALYTICS_DATABASE_URL",
         "DATABASE_READ_URL",
         "DATABASE_URL",
+        "EVENT_BACKBONE_DATABASE_URL",
         "EXAMS_DATABASE_URL",
         "GAME_DATABASE_URL",
         "NOTIFICATIONS_DATABASE_URL",
@@ -1454,6 +1455,17 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       const violations = auditDbConnectionAccess(
         "src/actions/planner.ts",
         "const { PROGRESS_DATABASE_URL: customDbUrl } = process.env;\nexport const x = customDbUrl;",
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0].category).toBe("CROSS_CONTEXT_DB_ENV");
+      expect(violations[0].owner).toBe("progress");
+      expect(violations[0].identifier).toBe("PROGRESS_DATABASE_URL");
+    });
+
+    it("E2. W13-RA: injected env object reads (env.X) are audited", () => {
+      const violations = auditDbConnectionAccess(
+        "services/analytics-api/src/x.ts",
+        "export const foreignUrl = env.PROGRESS_DATABASE_URL;",
       );
       expect(violations).toHaveLength(1);
       expect(violations[0].category).toBe("CROSS_CONTEXT_DB_ENV");

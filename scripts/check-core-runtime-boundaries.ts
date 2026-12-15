@@ -493,6 +493,8 @@ export const allServiceDbUrls = [
   "TEST_NOTIFICATIONS_DATABASE_URL",
   // W5-E — the platform event backbone the KE authoring-fact relay publishes into.
   "PLATFORM_EVENT_BACKBONE_DATABASE_URL",
+  // W5-F23 / W6-F15 / W13-RA (D-W13-15) — the Node event backbone DB (`event_backbone.messages`).
+  "EVENT_BACKBONE_DATABASE_URL",
   // W4-B — the Read API & Operational Projections capability's OWN L4 operational read store.
   "READ_API_DATABASE_URL",
   "TEST_READ_API_DATABASE_URL",
@@ -607,6 +609,20 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
       "services/notifications-api/src/backbone/consumer-config.ts",
     ],
   },
+  {
+    // W5-F23 / W6-F15 / W13-RA (D-W13-15): the accepted Node event-backbone transport DB (`event_backbone.messages`).
+    // Only the 4 service relay configs and read-api's config read it (via injected `env`); no other route/service may.
+    ownerKey: "node-event-backbone",
+    label: "Node event backbone database (M9.3, `event_backbone.messages`)",
+    envVars: ["EVENT_BACKBONE_DATABASE_URL"],
+    allowedPathPrefixes: [
+      "services/analytics-api/src/events/relay-config.ts",
+      "services/exams-api/src/events/relay-config.ts",
+      "services/planner-api/src/events/relay-config.ts",
+      "services/progress-api/src/events/relay-config.ts",
+      "services/read-api/src/config.ts",
+    ],
+  },
 ];
 
 export const dbConnectionAccessExceptions: DbConnectionAccessException[] = [
@@ -677,13 +693,20 @@ function normalizeProjectPath(filePath: string): string {
   return filePath.replace(/\\/g, "/").replace(/^\.\/+/, "");
 }
 
-function findDbOwnerByEnvVar(envVar: string): DbConnectionOwner | undefined {
-  return dbConnectionOwnership.find((owner) => owner.envVars.includes(envVar));
+function findDbOwnerByEnvVar(
+  envVar: string,
+  ownership: readonly DbConnectionOwner[] = dbConnectionOwnership,
+): DbConnectionOwner | undefined {
+  return ownership.find((owner) => owner.envVars.includes(envVar));
 }
 
-function isDbAccessAllowed(filePath: string, ownerKey: string): boolean {
+function isDbAccessAllowed(
+  filePath: string,
+  ownerKey: string,
+  ownership: readonly DbConnectionOwner[] = dbConnectionOwnership,
+): boolean {
   const normalized = normalizeProjectPath(filePath);
-  const owner = dbConnectionOwnership.find((entry) => entry.ownerKey === ownerKey);
+  const owner = ownership.find((entry) => entry.ownerKey === ownerKey);
   if (owner?.allowedPathPrefixes.some((prefix) => normalized.startsWith(prefix))) {
     return true;
   }
@@ -731,19 +754,138 @@ function isProcessEnvExpression(expr: ts.Expression): boolean {
   );
 }
 
+function isInjectedEnvExpression(expr: ts.Expression): boolean {
+  if (isProcessEnvExpression(expr)) return false;
+  if (ts.isIdentifier(expr)) {
+    return expr.text === "env" || expr.text.endsWith("Env");
+  }
+  if (ts.isPropertyAccessExpression(expr)) {
+    return expr.name.text === "env" || expr.name.text.endsWith("Env");
+  }
+  return false;
+}
+
+function extractBindingPropNames(pattern: ts.ObjectBindingPattern, sourceFile: ts.SourceFile): string[] {
+  const names: string[] = [];
+  for (const element of pattern.elements) {
+    if (element.propertyName) {
+      const propName =
+        ts.isIdentifier(element.propertyName) || ts.isStringLiteral(element.propertyName)
+          ? element.propertyName.text
+          : element.propertyName.getText(sourceFile).replace(/["']/g, "");
+      if (propName) names.push(propName);
+    } else if (ts.isIdentifier(element.name)) {
+      names.push(element.name.text);
+    }
+  }
+  return names;
+}
+
+function extractAssignmentPropNames(left: ts.ObjectLiteralExpression, sourceFile: ts.SourceFile): string[] {
+  const names: string[] = [];
+  for (const prop of left.properties) {
+    if (ts.isShorthandPropertyAssignment(prop)) {
+      names.push(prop.name.text);
+    } else if (ts.isPropertyAssignment(prop)) {
+      const propName =
+        ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)
+          ? prop.name.text
+          : prop.name.getText(sourceFile).replace(/["']/g, "");
+      if (propName) names.push(propName);
+    }
+  }
+  return names;
+}
+
+export interface InjectedDbEnvHit {
+  file: string;
+  line: number;
+  identifier: string;
+  owner: string;
+  form: "property" | "element" | "destructuring" | "assignment-destructuring";
+}
+
+function collectInjectedDbEnvReads(
+  normalizedFile: string,
+  sourceFile: ts.SourceFile,
+  ownership: readonly DbConnectionOwner[],
+): InjectedDbEnvHit[] {
+  const hits: InjectedDbEnvHit[] = [];
+
+  function record(node: ts.Node, identifier: string, form: InjectedDbEnvHit["form"]) {
+    if (!identifier.endsWith("DATABASE_URL") && !findDbOwnerByEnvVar(identifier, ownership)) return;
+    const owner = findDbOwnerByEnvVar(identifier, ownership)?.ownerKey ?? "unknown";
+    const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+    hits.push({ file: normalizedFile, line, identifier, owner, form });
+  }
+
+  function visit(node: ts.Node) {
+    if (ts.isPropertyAccessExpression(node) && isInjectedEnvExpression(node.expression)) {
+      record(node, node.name.text, "property");
+    } else if (
+      ts.isElementAccessExpression(node) &&
+      isInjectedEnvExpression(node.expression) &&
+      (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
+    ) {
+      record(node, node.argumentExpression.text, "element");
+    } else if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      isInjectedEnvExpression(node.initializer) &&
+      ts.isObjectBindingPattern(node.name)
+    ) {
+      for (const propName of extractBindingPropNames(node.name, sourceFile)) {
+        record(node, propName, "destructuring");
+      }
+    } else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      isInjectedEnvExpression(node.right) &&
+      ts.isObjectLiteralExpression(node.left)
+    ) {
+      for (const propName of extractAssignmentPropNames(node.left, sourceFile)) {
+        record(node, propName, "assignment-destructuring");
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sourceFile);
+  return hits;
+}
+
+export function findInjectedDbEnvReads(
+  filePath: string,
+  content: string,
+  ownership: readonly DbConnectionOwner[] = dbConnectionOwnership,
+): InjectedDbEnvHit[] {
+  const normalizedFile = normalizeProjectPath(filePath);
+  let sourceFile: ts.SourceFile;
+  try {
+    sourceFile = ts.createSourceFile(normalizedFile, content, ts.ScriptTarget.Latest, true);
+  } catch {
+    return [];
+  }
+  return collectInjectedDbEnvReads(normalizedFile, sourceFile, ownership);
+}
+
 function isAllowedDynamicEnv(normalizedFile: string, argText: string): boolean {
   return dynamicEnvAccessExceptions.some(
     (ex) => ex.path === normalizedFile && (ex.expression === argText || argText.includes(ex.expression)),
   );
 }
 
-export function auditDbConnectionAccess(filePath: string, content: string): DbConnectionViolation[] {
+export function auditDbConnectionAccess(
+  filePath: string,
+  content: string,
+  ownership: readonly DbConnectionOwner[] = dbConnectionOwnership,
+): DbConnectionViolation[] {
   const normalizedFile = normalizeProjectPath(filePath);
   const violations: DbConnectionViolation[] = [];
 
   function checkEnvVar(envVar: string) {
     if (!envVar.endsWith("DATABASE_URL")) return;
-    const owner = findDbOwnerByEnvVar(envVar);
+    const owner = findDbOwnerByEnvVar(envVar, ownership);
     if (!owner) {
       violations.push({
         file: normalizedFile,
@@ -756,7 +898,7 @@ export function auditDbConnectionAccess(filePath: string, content: string): DbCo
       return;
     }
 
-    if (!isDbAccessAllowed(normalizedFile, owner.ownerKey)) {
+    if (!isDbAccessAllowed(normalizedFile, owner.ownerKey, ownership)) {
       violations.push({
         file: normalizedFile,
         category: "CROSS_CONTEXT_DB_ENV",
@@ -772,7 +914,7 @@ export function auditDbConnectionAccess(filePath: string, content: string): DbCo
     const owner = dbOwnerFromImport(normalizedFile, source);
     if (!owner) return;
 
-    if (!isDbAccessAllowed(normalizedFile, owner.ownerKey)) {
+    if (!isDbAccessAllowed(normalizedFile, owner.ownerKey, ownership)) {
       violations.push({
         file: normalizedFile,
         category: "CROSS_CONTEXT_DB_IMPORT",
@@ -894,10 +1036,13 @@ export function auditDbConnectionAccess(filePath: string, content: string): DbCo
   }
 
   visit(sourceFile);
+  for (const hit of collectInjectedDbEnvReads(normalizedFile, sourceFile, ownership)) {
+    checkEnvVar(hit.identifier);
+  }
   return violations;
 }
 
-function getDbAuditFiles(root: string): string[] {
+export function getDbAuditFiles(root: string = path.resolve(__dirname, "..")): string[] {
   const candidateRoots = [
     path.join(root, "src/actions"),
     path.join(root, "src/app"),

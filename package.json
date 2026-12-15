@@ -21,7 +21,7 @@
     "social:db:migrate": "tsx services/social-api/src/db/migrate.ts",
     "content:dev": "tsx watch services/content-api/src/index.ts",
     "content:build": "tsc -p services/content-api/tsconfig.json",
-    "content:start": "node services/content-api/dist/index.js",
+    "content:start": "node services/content-api/dist/services/content-api/src/index.js",
     "progress:dev": "tsx watch services/progress-api/src/index.ts",
     "progress:build": "tsc -p services/progress-api/tsconfig.json",
     "progress:start": "node services/progress-api/dist/index.js",

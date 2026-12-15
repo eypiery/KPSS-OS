@@ -41,14 +41,16 @@ import { exportKeAuthoringSnapshotToDirectory } from "../../scripts/ke/export-au
 import { KE_PASSWORD_ENV, resolveKeJavaRuntime, runKeParity } from "../../scripts/ke/run-parity";
 import { ACTORS, ID, runScenario, seed, seedRoles, type ScenarioDeps } from "./w5-ke-shadow-e2e/scenario";
 import { SpringDriver, dockerAvailable, type DriverReady } from "./w5-ke-shadow-e2e/spring-driver";
+import { w5KeShadowE2ePrecondition } from "./w5-ke-shadow-e2e/required-mode";
 
 // NOTE: nothing imported statically may load `@/db/client` / `@/lib/env` — the shared pool is built AFTER
 // `DATABASE_URL` points at this file's throwaway Core database (beforeAll).
 
 const KE_EVENT_TYPE = "knowledge_engine.legacy.mutation_recorded";
 const runtime = resolveKeJavaRuntime();
-const skipReason = "missing" in runtime ? runtime.missing : dockerAvailable() ? null : "no Docker engine answers (the Spring half needs PostgreSQL 17 via Testcontainers)";
-if (skipReason !== null) console.warn(`[w5-ke-shadow-e2e] SKIPPED: ${skipReason}`);
+const precondition = w5KeShadowE2ePrecondition(runtime, dockerAvailable(), process.env);
+if (precondition.kind === "skip") console.warn(`[w5-ke-shadow-e2e] SKIPPED: ${precondition.reason}`);
+const suiteDescribe = precondition.kind === "skip" ? describe.skipIf(true) : describe;
 
 type ParityFinding = { category: string; table: string; key: string; detail: string };
 type ParityJson = {
@@ -101,8 +103,11 @@ async function reconcile(dir: string): Promise<{ verdict: string; artifactSha256
   return r as unknown as { verdict: string; artifactSha256: string; report: ParityJson };
 }
 
-describe.skipIf(skipReason !== null)("W5-I Knowledge Engine cross-runtime shadow e2e (Core op → fact → relay → backbone → Spring shadow → parity)", () => {
+suiteDescribe("W5-I Knowledge Engine cross-runtime shadow e2e (Core op → fact → relay → backbone → Spring shadow → parity)", () => {
   beforeAll(async () => {
+    if (precondition.kind === "fail") {
+      throw new Error(`W5_KE_SHADOW_E2E_REQUIRED=1: ${precondition.reason}`);
+    }
     if ("missing" in runtime) return;
     workDir = fs.mkdtempSync(path.join(os.tmpdir(), "w5i-ke-e2e-"));
     driver = await SpringDriver.start(runtime);
