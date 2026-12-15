@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
+import { ArrowLeft } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Stepper } from "@/components/ui/stepper";
@@ -164,129 +166,203 @@ export function ExamFormClient({
   }
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <h1 className="text-lg font-medium">{existingExam ? "Denemeyi Düzenle" : "Deneme Ekle"}</h1>
+    <div className="app-page flex flex-col gap-7">
+      <header className="flex flex-col gap-4 border-b border-[var(--app-line)] pb-7">
+        <Link
+          href="/denemeler"
+          className={`${buttonVariants({ variant: "ghost", size: "sm" })} -ml-2 w-fit min-h-10 gap-1.5 text-muted-foreground`}
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Denemelere dön
+        </Link>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="app-eyebrow">Deneme girişi</p>
+            <h1 className="app-page-heading mt-2">
+              {existingExam ? "Denemeyi Düzenle" : "Deneme Ekle"}
+            </h1>
+          </div>
+          <div className="rounded-xl border border-[var(--app-soft-line)] bg-[var(--app-surface)] px-4 py-2.5 sm:text-right">
+            <span className="block text-xs text-muted-foreground">Canlı Toplam Net</span>
+            <strong className="text-2xl font-semibold text-[var(--section-accent)] tabular-nums">
+              {totalNet.toFixed(2)}
+            </strong>
+          </div>
+        </div>
+      </header>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="exam-name">Ad</Label>
-          <Input id="exam-name" value={name} onChange={(e) => setName(e.target.value)} />
+      <section
+        aria-labelledby="exam-meta-heading"
+        className="flex flex-col gap-4 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-5"
+      >
+        <h2 id="exam-meta-heading" className="font-heading text-base font-semibold text-foreground">
+          Deneme Bilgileri
+        </h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="exam-name">Ad</Label>
+            <Input id="exam-name" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="exam-publisher">Yayınevi (opsiyonel)</Label>
+            <Input id="exam-publisher" value={publisher} onChange={(e) => setPublisher(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="exam-date">Tarih</Label>
+            <Input id="exam-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="exam-type">Tip</Label>
+            <select
+              id="exam-type"
+              value={type}
+              onChange={(e) => setType(e.target.value as ExamType)}
+              className="select-native min-h-10"
+            >
+              {(Object.keys(EXAM_TYPE_LABELS) as ExamType[]).map((t) => (
+                <option key={t} value={t}>
+                  {EXAM_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="exam-duration">Süre (dk, opsiyonel)</Label>
+            <Input
+              id="exam-duration"
+              type="number"
+              min={1}
+              value={durationMin}
+              onChange={(e) => setDurationMin(e.target.value)}
+            />
+          </div>
         </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="exam-publisher">Yayınevi (opsiyonel)</Label>
-          <Input id="exam-publisher" value={publisher} onChange={(e) => setPublisher(e.target.value)} />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="exam-date">Tarih</Label>
-          <Input id="exam-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="exam-type">Tip</Label>
-          <select
-            id="exam-type"
-            value={type}
-            onChange={(e) => setType(e.target.value as ExamType)}
-            className="select-native"
-          >
-            {(Object.keys(EXAM_TYPE_LABELS) as ExamType[]).map((t) => (
-              <option key={t} value={t}>
-                {EXAM_TYPE_LABELS[t]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="exam-duration">Süre (dk, opsiyonel)</Label>
-          <Input
-            id="exam-duration"
-            type="number"
-            min={1}
-            value={durationMin}
-            onChange={(e) => setDurationMin(e.target.value)}
-          />
-        </div>
-      </div>
+      </section>
 
-      <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-muted-foreground">Ders Sonuçları</h2>
-          <span className="text-lg font-semibold tabular-nums">Toplam Net: {totalNet.toFixed(2)}</span>
+      <section
+        aria-labelledby="exam-subjects-heading"
+        className="flex flex-col gap-4 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--app-soft-line)] pb-3">
+          <h2 id="exam-subjects-heading" className="font-heading text-base font-semibold text-foreground">
+            Ders Sonuçları
+          </h2>
+          <span className="text-base font-semibold text-foreground tabular-nums">
+            Toplam Net: {totalNet.toFixed(2)}
+          </span>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {subjects.map((s) => {
             const row = subjectRows[s.id];
             return (
-              <div key={s.id} className="flex flex-col gap-2 rounded-md border border-border p-3">
-                <span className="text-sm font-medium">{s.name}</span>
+              <div
+                key={s.id}
+                className="flex flex-col gap-3 rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface-strong)] p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-foreground">{s.name}</span>
+                  <span className="text-xs font-semibold text-[var(--section-accent)] tabular-nums">
+                    {calculateNet(row.correct, row.wrong).toFixed(2)} net
+                  </span>
+                </div>
                 <div className="flex justify-between gap-1">
                   <Stepper size="sm" label="D" value={row.correct} onChange={(v) => updateSubjectRow(s.id, "correct", v)} />
                   <Stepper size="sm" label="Y" value={row.wrong} onChange={(v) => updateSubjectRow(s.id, "wrong", v)} />
                   <Stepper size="sm" label="B" value={row.blank} onChange={(v) => updateSubjectRow(s.id, "blank", v)} />
                 </div>
-                <span className="text-xs text-muted-foreground">
-                  Net: {calculateNet(row.correct, row.wrong).toFixed(2)}
-                </span>
               </div>
             );
           })}
         </div>
-      </div>
+      </section>
 
       {subjectsWithResults.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
-          <h2 className="text-sm font-medium text-muted-foreground">
+        <section
+          aria-labelledby="exam-topics-heading"
+          className="flex flex-col gap-4 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-5"
+        >
+          <h2 id="exam-topics-heading" className="font-heading text-base font-semibold text-foreground">
             Konu Kırılımı (opsiyonel — doğru + yanlış)
           </h2>
-          {subjectsWithResults.map((s) => {
-            const subjectTopics = topics.filter((t) => t.subjectId === s.id);
-            if (subjectTopics.length === 0) return null;
-            return (
-              <div key={s.id} className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">{s.name}</span>
-                {subjectTopics.map((t) => {
-                  const row = topicRows[t.id] ?? { correct: 0, wrong: 0 };
-                  return (
-                    <div key={t.id} className="flex items-center gap-2 text-sm">
-                      <span className="flex-1 truncate">{t.name}</span>
-                      <Input
-                        type="number"
-                        min={0}
-                        aria-label={`${t.name} doğru`}
-                        value={row.correct}
-                        onChange={(e) => updateTopicRow(t.id, "correct", Math.max(0, Number(e.target.value)))}
-                        className="h-8 w-16"
-                      />
-                      <Input
-                        type="number"
-                        min={0}
-                        aria-label={`${t.name} yanlış`}
-                        value={row.wrong}
-                        onChange={(e) => updateTopicRow(t.id, "wrong", Math.max(0, Number(e.target.value)))}
-                        className="h-8 w-16"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
+          <div className="flex flex-col gap-4">
+            {subjectsWithResults.map((s) => {
+              const subjectTopics = topics.filter((t) => t.subjectId === s.id);
+              if (subjectTopics.length === 0) return null;
+              return (
+                <div key={s.id} className="flex flex-col gap-2">
+                  <h3 className="border-b border-[var(--app-soft-line)] pb-1 text-xs font-semibold text-muted-foreground">
+                    {s.name}
+                  </h3>
+                  <div className="flex flex-col gap-2">
+                    {subjectTopics.map((t) => {
+                      const row = topicRows[t.id] ?? { correct: 0, wrong: 0 };
+                      return (
+                        <div key={t.id} className="flex items-center gap-2 text-sm">
+                          <span className="min-w-0 flex-1 break-words text-foreground">{t.name}</span>
+                          <Input
+                            type="number"
+                            min={0}
+                            aria-label={`${t.name} doğru`}
+                            value={row.correct}
+                            onChange={(e) => updateTopicRow(t.id, "correct", Math.max(0, Number(e.target.value)))}
+                            className="h-10 w-18 text-base tabular-nums sm:h-9 sm:w-16 sm:text-sm"
+                          />
+                          <Input
+                            type="number"
+                            min={0}
+                            aria-label={`${t.name} yanlış`}
+                            value={row.wrong}
+                            onChange={(e) => updateTopicRow(t.id, "wrong", Math.max(0, Number(e.target.value)))}
+                            className="h-10 w-18 text-base tabular-nums sm:h-9 sm:w-16 sm:text-sm"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="exam-note">Not (opsiyonel)</Label>
-        <Textarea id="exam-note" value={note} onChange={(e) => setNote(e.target.value)} />
-      </div>
+      <section
+        aria-labelledby="exam-note-heading"
+        className="flex flex-col gap-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-5"
+      >
+        <h2 id="exam-note-heading" className="font-heading text-base font-semibold text-foreground">
+          Deneme Notu
+        </h2>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="exam-note">Not (opsiyonel)</Label>
+          <Textarea id="exam-note" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+      </section>
 
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="rounded-lg border border-[var(--danger)]/35 bg-[var(--danger)]/10 px-4 py-3 text-sm font-medium text-[var(--danger)]">
           {error}
         </p>
       ) : null}
 
-      <Button type="button" disabled={isPending} onClick={handleSubmit} className="w-fit">
-        {isPending ? "Kaydediliyor…" : "Kaydet"}
-      </Button>
+      <div className="flex items-center gap-3">
+        <Button
+          type="button"
+          size="lg"
+          data-primary-action
+          disabled={isPending}
+          onClick={handleSubmit}
+          className="min-h-11 px-6"
+        >
+          {isPending ? "Kaydediliyor…" : "Kaydet"}
+        </Button>
+        <Link
+          href="/denemeler"
+          className={`${buttonVariants({ variant: "outline", size: "lg" })} min-h-11`}
+        >
+          Vazgeç
+        </Link>
+      </div>
     </div>
   );
 }

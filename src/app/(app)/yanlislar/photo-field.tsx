@@ -91,20 +91,32 @@ export function PhotoField({
       <Label>Foto (opsiyonel)</Label>
       {previewUrl && (
         // eslint-disable-next-line @next/next/no-img-element -- private bucket signed URL, next/image optimizer'a uygun değil
-        <img src={previewUrl} alt="Yanlış sorusu fotoğrafı" className="h-24 w-24 rounded-md object-cover" />
+        <img
+          src={previewUrl}
+          alt="Yanlış sorusu fotoğrafı"
+          className="h-24 w-24 rounded-lg border border-[var(--app-line)] object-cover"
+        />
       )}
       <div className="flex items-center gap-2">
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size="default"
           disabled={isBusy}
           onClick={() => fileInputRef.current?.click()}
+          className="min-h-10 sm:min-h-9"
         >
           {isCompressing ? "Sıkıştırılıyor…" : uploadMutation.isPending ? "Yükleniyor…" : "Foto Seç"}
         </Button>
         {photoPath && (
-          <Button type="button" variant="outline" size="sm" disabled={isBusy} onClick={handleRemove}>
+          <Button
+            type="button"
+            variant="outline"
+            size="default"
+            disabled={isBusy}
+            onClick={handleRemove}
+            className="min-h-10 sm:min-h-9"
+          >
             Kaldır
           </Button>
         )}

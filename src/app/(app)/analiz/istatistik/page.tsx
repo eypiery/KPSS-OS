@@ -84,70 +84,101 @@ export default async function IstatistikPage() {
 
   return (
     <div className="app-page flex flex-col gap-7">
-      <header className="border-b border-[var(--app-line)] pb-7"><p className="app-eyebrow">Stratejik analiz</p><h1 className="app-page-heading mt-3">Veri, sıradaki kararı netleştirsin.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Trendleri, yoğunluğu ve hata örüntülerini aynı karar yüzeyinde oku.</p></header>
+      <header className="border-b border-[var(--app-line)] pb-7">
+        <p className="app-eyebrow">Stratejik analiz</p>
+        <h1 className="app-page-heading mt-3">Veri, sıradaki kararı netleştirsin.</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
+          Trendleri, yoğunluğu ve hata örüntülerini aynı karar yüzeyinde oku.
+        </p>
+      </header>
       {data.subjects.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Henüz veri yok.</p>
+        <div className="border-l-2 border-[var(--section-accent)] bg-[var(--app-surface)] px-5 py-6">
+          <p className="font-medium text-foreground">Henüz istatistik oluşturacak veri yok.</p>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Soru ve deneme kayıtları biriktikçe altı karar grafiği otomatik oluşur.
+          </p>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card className="border-t-2 border-[var(--spectrum-blue)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
-            <CardHeader>
-              <CardTitle>Deneme Net Trendi</CardTitle>
+          <Card className="border-t-2 border-t-[var(--chart-1)] bg-[var(--app-surface)]">
+            <CardHeader className="border-b border-[var(--app-soft-line)]">
+              <CardTitle>
+                <h2>Deneme Net Trendi</h2>
+              </CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+            <CardContent className="flex flex-col gap-3">
               <ExamNetTrendChart data={data.examNetTrend} subjects={data.subjects} />
-              <p className="text-xs text-muted-foreground">{examNetTrendComment(data.examNetTrend.length)}</p>
+              <p className="border-t border-[var(--app-soft-line)] pt-2.5 text-xs text-muted-foreground tabular-nums">
+                {examNetTrendComment(data.examNetTrend.length)}
+              </p>
             </CardContent>
           </Card>
 
-          <Card className="border-t-2 border-[var(--spectrum-cyan)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
-            <CardHeader>
-              <CardTitle>Günlük Soru Hacmi</CardTitle>
+          <Card className="border-t-2 border-t-[var(--spectrum-cyan)] bg-[var(--app-surface)]">
+            <CardHeader className="border-b border-[var(--app-soft-line)]">
+              <CardTitle>
+                <h2>Günlük Soru Hacmi</h2>
+              </CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+            <CardContent className="flex flex-col gap-3">
               <DailyVolumeChart data={data.dailyVolume} subjects={data.subjects} />
-              <p className="text-xs text-muted-foreground">{dailyVolumeComment(data.dailyVolume)}</p>
+              <p className="border-t border-[var(--app-soft-line)] pt-2.5 text-xs text-muted-foreground tabular-nums">
+                {dailyVolumeComment(data.dailyVolume)}
+              </p>
             </CardContent>
           </Card>
 
-          <Card className="border-t-2 border-[var(--spectrum-indigo)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
-            <CardHeader>
-              <CardTitle>Ders Doğruluk Karşılaştırma (son 14 vs önceki 14)</CardTitle>
+          <Card className="border-t-2 border-t-[var(--chart-5)] bg-[var(--app-surface)]">
+            <CardHeader className="border-b border-[var(--app-soft-line)]">
+              <CardTitle>
+                <h2>Ders Doğruluk Karşılaştırma (son 14 vs önceki 14)</h2>
+              </CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+            <CardContent className="flex flex-col gap-3">
               <AccuracyComparisonChart data={data.accuracyComparison} subjects={data.subjects} />
-              <p className="text-xs text-muted-foreground">
+              <p className="border-t border-[var(--app-soft-line)] pt-2.5 text-xs text-muted-foreground tabular-nums">
                 {accuracyComparisonComment(data.accuracyComparison, nameById)}
               </p>
             </CardContent>
           </Card>
 
-          <Card className="border-t-2 border-[var(--spectrum-emerald)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
-            <CardHeader>
-              <CardTitle>Çalışma Isı Takvimi</CardTitle>
+          <Card className="border-t-2 border-t-[var(--chart-2)] bg-[var(--app-surface)]">
+            <CardHeader className="border-b border-[var(--app-soft-line)]">
+              <CardTitle>
+                <h2>Çalışma Isı Takvimi</h2>
+              </CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+            <CardContent className="flex flex-col gap-3">
               <StudyHeatmap data={data.heatmap} />
-              <p className="text-xs text-muted-foreground">{heatmapComment(data.heatmap)}</p>
+              <p className="border-t border-[var(--app-soft-line)] pt-2.5 text-xs text-muted-foreground tabular-nums">
+                {heatmapComment(data.heatmap)}
+              </p>
             </CardContent>
           </Card>
 
-          <Card className="border-t-2 border-[var(--spectrum-coral)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
-            <CardHeader>
-              <CardTitle>Hata Nedeni Dağılımı</CardTitle>
+          <Card className="border-t-2 border-t-[var(--chart-4)] bg-[var(--app-surface)]">
+            <CardHeader className="border-b border-[var(--app-soft-line)]">
+              <CardTitle>
+                <h2>Hata Nedeni Dağılımı</h2>
+              </CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+            <CardContent className="flex flex-col gap-3">
               <MistakeReasonPieChart data={data.mistakeReasons} />
-              <p className="text-xs text-muted-foreground">{mistakeReasonComment(data.mistakeReasons)}</p>
+              <p className="border-t border-[var(--app-soft-line)] pt-2.5 text-xs text-muted-foreground tabular-nums">
+                {mistakeReasonComment(data.mistakeReasons)}
+              </p>
             </CardContent>
           </Card>
 
-          <Card className="border-t-2 border-[var(--spectrum-amber)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
-            <CardHeader>
-              <CardTitle>Ağırlık Uyumu (plan-kümülatife karşı)</CardTitle>
+          <Card className="border-t-2 border-t-[var(--chart-3)] bg-[var(--app-surface)]">
+            <CardHeader className="border-b border-[var(--app-soft-line)]">
+              <CardTitle>
+                <h2>Ağırlık Uyumu (plan-kümülatife karşı)</h2>
+              </CardTitle>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2">
+            <CardContent className="flex flex-col gap-3">
               <WeightComplianceChart data={data.weightCompliance} subjects={data.subjects} />
-              <p className="text-xs text-muted-foreground">
+              <p className="border-t border-[var(--app-soft-line)] pt-2.5 text-xs text-muted-foreground tabular-nums">
                 {weightComplianceComment(data.weightCompliance, nameById)}
               </p>
             </CardContent>

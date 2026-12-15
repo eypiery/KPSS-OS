@@ -16,11 +16,22 @@ export function CompleteTopicButton({ topicId, isCompleted }: { topicId: string;
   }
 
   if (completed) {
-    return <Button type="button" disabled variant="outline">Konu Tamamlandı</Button>;
+    return (
+      <Button type="button" disabled variant="outline" size="lg" className="min-h-11">
+        Konu Tamamlandı
+      </Button>
+    );
   }
 
   return (
-    <Button type="button" disabled={mutation.isPending} onClick={handleClick}>
+    <Button
+      type="button"
+      size="lg"
+      data-primary-action
+      disabled={mutation.isPending}
+      onClick={handleClick}
+      className="min-h-11"
+    >
       {mutation.isPending ? "İşleniyor…" : "Konuyu Tamamla"}
     </Button>
   );
