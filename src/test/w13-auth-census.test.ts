@@ -53,7 +53,7 @@ describe("W13-CG auth-census baseline ratchet", () => {
     expect(validateAuthCensusBaseline(baseline, validM27RowIds)).toEqual([]);
   });
 
-  it("6. pins CG baseline counts (LIT_SERVICE_AUTH=4, LIT_SERVICE_ROLE=5, LIT_USER_ID=1, SYM_SERVICE_AUTH=41)", () => {
+  it("6. pins CG baseline counts (LIT_SERVICE_AUTH=4, LIT_SERVICE_ROLE=6, LIT_USER_ID=1, SYM_SERVICE_AUTH=41)", () => {
     const baseline = loadBaseline();
     const { census } = runAuthCensusWithBaseline(DEFAULT_REPO_ROOT, baseline);
 
@@ -66,13 +66,13 @@ describe("W13-CG auth-census baseline ratchet", () => {
 
     expect(baselineCounts).toEqual({
       LIT_SERVICE_AUTH: 4,
-      LIT_SERVICE_ROLE: 5,
+      LIT_SERVICE_ROLE: 6,
       LIT_USER_ID: 1,
       SYM_SERVICE_AUTH: 41,
     });
 
     expect(census.summary.LIT_SERVICE_AUTH).toBe(4);
-    expect(census.summary.LIT_SERVICE_ROLE).toBe(5);
+    expect(census.summary.LIT_SERVICE_ROLE).toBe(6);
     expect(census.summary.LIT_USER_ID).toBe(1);
     expect(census.summary.SYM_SERVICE_AUTH).toBe(41);
     // RPT_USERID_DELEGATION is report-only (never ratcheted)

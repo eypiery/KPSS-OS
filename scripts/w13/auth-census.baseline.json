@@ -43,6 +43,14 @@
     },
     {
       "rule": "LIT_SERVICE_ROLE",
+      "file": "scripts/final/identity-stub.ts",
+      "count": 7,
+      "reason": "FP-A2 local identity stub enforces service_role authorization on /auth/v1/admin/* endpoints under KPSS_FINAL_LOCAL=1 (D-FP-1, D-FP-17).",
+      "m27Row": "R-04",
+      "class": "FIXTURE"
+    },
+    {
+      "rule": "LIT_SERVICE_ROLE",
       "file": "services/spring-platform/scripts/generate-ke-op-fixture-corpus.ts",
       "count": 2,
       "reason": "Synthetic KE fixture corpus generator naming service_role test actor.",
