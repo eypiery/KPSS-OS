@@ -1,0 +1,235 @@
+{
+  "version": 1,
+  "edges": [
+    {
+      "from": "src/actions/social/bookmarks.ts",
+      "to": "src/application/social/bookmarks.ts",
+      "names": [
+        "BookmarkedPost",
+        "BookmarkedPostPage"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/comments.ts",
+      "to": "src/application/social/comments.ts",
+      "names": [
+        "CommentPage",
+        "SafeComment"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/converter.ts",
+      "to": "src/application/social/comments.ts",
+      "names": [
+        "SafeComment"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/converter.ts",
+      "to": "src/application/social/notifications.ts",
+      "names": [
+        "NotificationType",
+        "SafeNotification"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/converter.ts",
+      "to": "src/application/social/posts.ts",
+      "names": [
+        "PostType",
+        "SocialPost"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/converter.ts",
+      "to": "src/application/social/profile.ts",
+      "names": [
+        "SocialProfile"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/discovery.ts",
+      "to": "src/application/social/discovery.ts",
+      "names": [
+        "DiscoverStudyPostsFilters",
+        "DiscoveryItem",
+        "MAX_SUGGESTIONS_LIMIT",
+        "SearchResultItem",
+        "SuggestedSocialProfile",
+        "SuggestedSocialProfilesOptions"
+      ],
+      "typeOnly": false
+    },
+    {
+      "from": "src/actions/social/discovery.ts",
+      "to": "src/application/social/pagination.ts",
+      "names": [
+        "ListPage"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/discovery.ts",
+      "to": "src/application/social/posts.ts",
+      "names": [
+        "SocialPost"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/feed.ts",
+      "to": "src/application/social/feed.ts",
+      "names": [
+        "FeedPage"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/mentions.ts",
+      "to": "src/application/social/mentions.ts",
+      "names": [
+        "SafeMentionProfile"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/notifications.ts",
+      "to": "src/application/social/notifications.ts",
+      "names": [
+        "NotificationPage",
+        "NotificationTarget",
+        "NotificationType",
+        "SafeNotification"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/posts.ts",
+      "to": "src/application/social/posts.ts",
+      "names": [
+        "CreateManualPostInput",
+        "PostPage",
+        "PostVisibility",
+        "ShareOptions",
+        "SocialPost"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/profile-posts.ts",
+      "to": "src/application/social/posts.ts",
+      "names": [
+        "PostType",
+        "SocialPost"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/profile-posts.ts",
+      "to": "src/application/social/profile-posts.ts",
+      "names": [
+        "ProfilePostPage",
+        "ProfilePostsOptions"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/social/profile.ts",
+      "to": "src/application/social/profile.ts",
+      "names": [
+        "PublicSocialProfile",
+        "SocialProfile",
+        "UpdateSocialProfileInput",
+        "updateSocialProfileSchema"
+      ],
+      "typeOnly": false
+    },
+    {
+      "from": "src/actions/social/relationships.ts",
+      "to": "src/application/social/relationships.ts",
+      "names": [
+        "FollowState",
+        "ListPage",
+        "PendingDirection",
+        "RelationListItem"
+      ],
+      "typeOnly": true
+    },
+    {
+      "from": "src/actions/study-sessions.ts",
+      "to": "src/application/study-sessions.ts",
+      "names": [
+        "QuickLogInput",
+        "StudySessionSummary",
+        "UpdateQuickLogInput",
+        "quickLogSchema",
+        "updateQuickLogSchema"
+      ],
+      "typeOnly": false
+    },
+    {
+      "from": "src/actions/tasks.ts",
+      "to": "src/application/task-schemas.ts",
+      "names": [
+        "SetTaskStatusInput",
+        "setTaskStatusSchema"
+      ],
+      "typeOnly": false
+    },
+    {
+      "from": "src/application/social/discovery.ts",
+      "to": "src/application/social/pagination.ts",
+      "names": [
+        "ListPage",
+        "clampLimit",
+        "decodeCreatedAtIdCursor",
+        "paginateByCreatedAtId"
+      ],
+      "typeOnly": false
+    },
+    {
+      "from": "src/application/social/discovery.ts",
+      "to": "src/application/social/posts.ts",
+      "names": [
+        "PostType",
+        "SocialPost",
+        "buildPostSelectColumns",
+        "toSocialPost"
+      ],
+      "typeOnly": false
+    },
+    {
+      "from": "src/application/social/posts.ts",
+      "to": "src/application/social/mentions.ts",
+      "names": [
+        "persistSocialMentionsCore"
+      ],
+      "typeOnly": false
+    },
+    {
+      "from": "src/application/social/posts.ts",
+      "to": "src/application/social/pagination.ts",
+      "names": [
+        "ListPage",
+        "clampLimit",
+        "decodeCreatedAtIdCursor",
+        "paginateByCreatedAtId"
+      ],
+      "typeOnly": false
+    },
+    {
+      "from": "src/application/study-sessions.ts",
+      "to": "src/application/legacy-resnapshot-inputs.ts",
+      "names": [
+        "legacyResnapshotInputProvider"
+      ],
+      "typeOnly": false
+    }
+  ]
+}
