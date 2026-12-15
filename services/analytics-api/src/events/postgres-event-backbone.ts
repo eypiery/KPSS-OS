@@ -68,6 +68,8 @@ export class PostgresEventBackbone implements EventBackbone {
     const signal = options?.signal;
     if (signal?.aborted) throw new PublishAbortedError("publish aborted before start");
 
+    // W13-J1 / F-JSONB (WAVE13_EXECUTION_BRIEF §2 D-W13-7): `sql.json(...)` encodes once, so real PostgreSQL stores a
+    // jsonb OBJECT (mirroring W7-T `progress-api/src/events/postgres-event-backbone.ts`). Readers tolerate both forms.
     const inserted = await this.runCancellable<{ event_id: string }[]>(
       this.sql`
         INSERT INTO event_backbone.messages (
@@ -75,7 +77,7 @@ export class PostgresEventBackbone implements EventBackbone {
         ) VALUES (
           ${shaped.eventId}::uuid, ${shaped.type}, ${shaped.version}, ${shaped.producer},
           ${shaped.aggregateType ?? null}, ${shaped.aggregateId ?? null},
-          ${JSON.stringify(event)}::jsonb, ${hash}
+          ${this.sql.json(event as never)}::jsonb, ${hash}
         )
         ON CONFLICT (event_id) DO NOTHING
         RETURNING event_id
