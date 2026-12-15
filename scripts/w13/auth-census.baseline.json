@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "rule": "LIT_SERVICE_AUTH",
+      "file": "packages/service-core/src/logging.ts",
+      "count": 1,
+      "reason": "Structured log header redaction list containing x-service-auth.",
+      "m27Row": "R-03",
+      "class": "REDACTION_LIST"
+    },
+    {
+      "rule": "LIT_SERVICE_AUTH",
+      "file": "packages/service-core/src/service-auth.ts",
+      "count": 1,
+      "reason": "Canonical defining module for SERVICE_AUTH_HEADER ('x-service-auth').",
+      "m27Row": "R-03",
+      "class": "AUTH_LIBRARY"
+    },
+    {
+      "rule": "LIT_SERVICE_AUTH",
+      "file": "scripts/check-core-runtime-boundaries.ts",
+      "count": 1,
+      "reason": "Architecture boundary scanner checking service-auth compliance.",
+      "m27Row": "R-03",
+      "class": "GOVERNANCE_TOOLING"
+    },
+    {
+      "rule": "LIT_SERVICE_AUTH",
+      "file": "services/ai-api/src/sources/owner-http.ts",
+      "count": 1,
+      "reason": "PROTECTED_REQUEST_HEADERS denylist preventing caller-supplied x-service-auth override.",
+      "m27Row": "R-03",
+      "class": "REDACTION_LIST"
+    },
+    {
+      "rule": "LIT_SERVICE_ROLE",
+      "file": "packages/service-core/src/logging.ts",
+      "count": 1,
+      "reason": "Structured log field redaction list containing service_role.",
+      "m27Row": "R-04",
+      "class": "REDACTION_LIST"
+    },
+    {
+      "rule": "LIT_SERVICE_ROLE",
+      "file": "services/spring-platform/scripts/generate-ke-op-fixture-corpus.ts",
+      "count": 2,
+      "reason": "Synthetic KE fixture corpus generator naming service_role test actor.",
+      "m27Row": "R-04",
+      "class": "FIXTURE"
+    },
+    {
+      "rule": "LIT_SERVICE_ROLE",
+      "file": "src/lib/env.ts",
+      "count": 1,
+      "reason": "Core server env schema declaring SUPABASE_SERVICE_ROLE.",
+      "m27Row": "R-04",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "LIT_SERVICE_ROLE",
+      "file": "src/lib/migration/audit/redaction.ts",
+      "count": 1,
+      "reason": "Migration audit redaction pattern list matching service_role secrets.",
+      "m27Row": "R-04",
+      "class": "REDACTION_LIST"
+    },
+    {
+      "rule": "LIT_SERVICE_ROLE",
+      "file": "src/lib/supabase/admin.ts",
+      "count": 1,
+      "reason": "Core Supabase admin client using SUPABASE_SERVICE_ROLE for account lifecycle operations.",
+      "m27Row": "R-04",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "LIT_USER_ID",
+      "file": "services/ai-api/src/sources/owner-http.ts",
+      "count": 1,
+      "reason": "PROTECTED_REQUEST_HEADERS denylist blocking caller-supplied x-user-id header.",
+      "m27Row": "R-05",
+      "class": "REDACTION_LIST"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "packages/service-core/src/learner-state-evidence.ts",
+      "count": 2,
+      "reason": "Shared W3-N1 legacy learner-state evidence transport guarded by requireServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/ai-api/src/routes/index.ts",
+      "count": 2,
+      "reason": "ai-api router wiring service-auth policy for internal endpoints.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/ai-api/src/routes/internal-ai.ts",
+      "count": 10,
+      "reason": "ai-api internal AI routes guarded by requireServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/ai-api/src/routes/internal-coach.ts",
+      "count": 2,
+      "reason": "ai-api internal coach orchestration route guarded by requireServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/ai-api/src/sources/owner-http.ts",
+      "count": 3,
+      "reason": "ai-api outbound owner HTTP helper attaching Stage-1 headers via createServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/analytics-api/src/routes/index.ts",
+      "count": 2,
+      "reason": "analytics-api router wiring service-auth policy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/analytics-api/src/routes/internal-insights.ts",
+      "count": 3,
+      "reason": "analytics-api internal insights route guarded by hasValidServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/analytics-api/src/routes/snapshot-caller-policy.ts",
+      "count": 2,
+      "reason": "analytics-api snapshot route Stage-1 caller policy via createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/content-api/src/materializer/published-version-http-client.ts",
+      "count": 2,
+      "reason": "content-api materializer outbound HTTP client signing Stage-1 calls to Spring KE/QB.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/content-api/src/routes/internal-game.ts",
+      "count": 4,
+      "reason": "content-api internal game question-serving route guarded by requireServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/exams-api/src/app.ts",
+      "count": 2,
+      "reason": "exams-api app wiring Stage-1 service-auth policy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/exams-api/src/routes/historical-results-baseline-caller-policy.ts",
+      "count": 2,
+      "reason": "exams-api historical results baseline caller policy via createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/exams-api/src/routes/internal-exams.ts",
+      "count": 3,
+      "reason": "exams-api internal routes guarded by hasValidServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/exams-api/src/routes/snapshot-caller-policy.ts",
+      "count": 2,
+      "reason": "exams-api snapshot caller policy via createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/game-api/src/adapters/content-question-provider.ts",
+      "count": 2,
+      "reason": "game-api outbound question provider authenticating to content-api via createServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/game-api/src/routes/internal-finalize.ts",
+      "count": 4,
+      "reason": "game-api internal finalize route guarded by requireServiceAuth / createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/game-api/src/routes/internal-reserve.ts",
+      "count": 4,
+      "reason": "game-api internal reserve route guarded by requireServiceAuth / createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/planner-api/src/adapters/providers.ts",
+      "count": 2,
+      "reason": "planner-api outbound adapter authenticating via createServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/planner-api/src/routes/index.ts",
+      "count": 2,
+      "reason": "planner-api router wiring Stage-1 service-auth policy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/planner-api/src/routes/planner-baseline-caller-policy.ts",
+      "count": 2,
+      "reason": "planner-api baseline caller policy via createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/planner-api/src/routes/planner.ts",
+      "count": 4,
+      "reason": "planner-api internal routes guarded by hasValidServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/planner-api/src/routes/snapshot-caller-policy.ts",
+      "count": 2,
+      "reason": "planner-api snapshot caller policy via createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/progress-api/src/routes/index.ts",
+      "count": 2,
+      "reason": "progress-api router wiring Stage-1 service-auth policy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/progress-api/src/routes/internal.ts",
+      "count": 3,
+      "reason": "progress-api internal routes guarded by hasValidServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/progress-api/src/routes/learning-baseline-caller-policy.ts",
+      "count": 2,
+      "reason": "progress-api learning baseline caller policy via createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/progress-api/src/routes/snapshot-caller-policy.ts",
+      "count": 2,
+      "reason": "progress-api snapshot caller policy via createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/read-api/src/server/ai-learner-context-route.ts",
+      "count": 2,
+      "reason": "read-api AI learner context route guarded by requireServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/read-api/src/server/learner-home-route.ts",
+      "count": 2,
+      "reason": "read-api learner home route guarded by requireServiceAuth.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/read-api/src/server/read-api-server.ts",
+      "count": 2,
+      "reason": "read-api server wiring Stage-1 service-auth policy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/read-api/src/sources/http-source-client.ts",
+      "count": 3,
+      "reason": "read-api outbound owner source client attaching Stage-1 headers via createServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "services/settings-api/src/routes/internal.ts",
+      "count": 8,
+      "reason": "settings-api internal routes guarded by requireServiceAuth / createServiceAuthPolicy.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/api-edge/ai-client.ts",
+      "count": 11,
+      "reason": "Core BFF edge client for ai-api using createCoreServiceAuthHeaders / SERVICE_AUTH_HEADER.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/api-edge/analytics-client.ts",
+      "count": 2,
+      "reason": "Core BFF edge client for analytics-api using createCoreServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/api-edge/content-client.ts",
+      "count": 2,
+      "reason": "Core BFF edge client for content-api using createCoreServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/api-edge/exams-client.ts",
+      "count": 2,
+      "reason": "Core BFF edge client for exams-api using createCoreServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/api-edge/planner-client.ts",
+      "count": 2,
+      "reason": "Core BFF edge client for planner-api using createCoreServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/api-edge/progress-client.ts",
+      "count": 2,
+      "reason": "Core BFF edge client for progress-api using createCoreServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/api-edge/read-api-client.ts",
+      "count": 2,
+      "reason": "Core BFF edge client for read-api using createCoreServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/api-edge/service-credentials.ts",
+      "count": 2,
+      "reason": "Core BFF service-auth helper module importing createServiceAuthHeaders from @kpss/service-core.",
+      "m27Row": "R-03",
+      "class": "AUTH_LIBRARY"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/api-edge/settings-client.ts",
+      "count": 2,
+      "reason": "Core BFF edge client for settings-api using createCoreServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    },
+    {
+      "rule": "SYM_SERVICE_AUTH",
+      "file": "src/lib/preparation/selected-preparation.ts",
+      "count": 2,
+      "reason": "Core BFF selected-preparation adapter authenticating to Spring Preparation via createCoreServiceAuthHeaders.",
+      "m27Row": "R-03",
+      "class": "RUNTIME"
+    }
+  ]
+}
