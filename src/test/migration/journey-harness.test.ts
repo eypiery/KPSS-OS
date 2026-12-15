@@ -18,18 +18,26 @@
  */
 
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import {
   CANONICAL_M38_JOURNEY_NAMES,
   CRITICAL_JOURNEYS,
+  PINNED_JOURNEY_STATUS_COUNTS,
   assertWaveCutoverReadiness,
   evaluateCriticalJourneyExecution,
+  getApiIntegrationJourneys,
   getFutureContextJourneys,
   getJourneyByCanonicalM38Name,
   getRunnableJourneys,
+  mergeJourneyExecutionEvidence,
   parsePlaywrightJsonReport,
+  parseVitestJsonReport,
   validateJourneyManifest,
 } from "./e2e";
 import type { JourneyExecutionEvidence } from "./e2e";
+
+const REPO_ROOT = path.resolve(__dirname, "../../..");
 
 const RUNNABLE_GATE_IDS = [
   "CJ-AUTH-LOGIN",
@@ -41,6 +49,9 @@ const RUNNABLE_GATE_IDS = [
   "CJ-LEARN-DASHBOARD",
   "CJ-CONTENT-LESSON-READ",
   "CJ-CONTENT-PRACTICE-QUESTION",
+  "CJ-ASSESS-START",
+  "CJ-ASSESS-SUBMIT",
+  "CJ-ASSESS-GRADING",
   "CJ-AI-TUTOR",
   "CJ-SOCIAL-FEED",
   "CJ-GAME-SESSION",
@@ -52,21 +63,24 @@ const FUTURE_CANONICAL_NAMES = [
   "create Preparation",
   "switch Preparation",
   "historical Preparation read",
-  "start Assessment",
-  "submit Assessment",
-  "grading",
   "AI-authorized tool mutation",
   "Notification",
   "account suspension",
   "reactivation",
 ] as const;
 
-/** Synthetic "everything passed" evidence for the 14 runnable gates. */
+/** Synthetic "everything passed" evidence for all runnable gates under real auth. */
 function allPassEvidence(): JourneyExecutionEvidence {
   return Object.fromEntries(
     RUNNABLE_GATE_IDS.map((id) => [
       id,
-      { gateId: id, outcome: "passed" as const, durationMs: 1234, sourceTitle: `[${id}] synthetic` },
+      {
+        gateId: id,
+        outcome: "passed" as const,
+        durationMs: 1234,
+        sourceTitle: `[${id}] synthetic`,
+        authEnvironment: "REAL_SUPABASE_TEST" as const,
+      },
     ]),
   );
 }
@@ -121,9 +135,12 @@ describe("W0-G3: Explicit Separation of Distinct Gates (No Collapsing)", () => {
     const submitAssess = getJourneyByCanonicalM38Name("submit Assessment");
     const grading = getJourneyByCanonicalM38Name("grading");
     expect(new Set([startAssess!.id, submitAssess!.id, grading!.id]).size).toBe(3);
-    expect(startAssess!.status).toBe("FUTURE_CONTEXT_REQUIRED");
-    expect(submitAssess!.status).toBe("FUTURE_CONTEXT_REQUIRED");
-    expect(grading!.status).toBe("FUTURE_CONTEXT_REQUIRED");
+    expect(startAssess!.status).toBe("CURRENTLY_RUNNABLE");
+    expect(submitAssess!.status).toBe("CURRENTLY_RUNNABLE");
+    expect(grading!.status).toBe("CURRENTLY_RUNNABLE");
+    expect(startAssess!.verificationMode).toBe("api_integration");
+    expect(submitAssess!.verificationMode).toBe("api_integration");
+    expect(grading!.verificationMode).toBe("api_integration");
   });
 
   it("account suspension != reactivation != deletion", () => {
@@ -162,13 +179,17 @@ describe("W0-G3: Explicit Separation of Distinct Gates (No Collapsing)", () => {
 });
 
 describe("W0-G3 / W0-X3 HIGH-1: MANIFEST validation is structural only", () => {
-  it("the registry manifest is structurally valid (24 = 14 runnable + 10 future, all mapped)", () => {
+  it("the registry manifest is structurally valid and pinned runnable/future pair equals registry counts", () => {
     const m = validateJourneyManifest();
     expect(m.valid).toBe(true);
     expect(m.issues).toEqual([]);
-    expect(m.totalJourneys).toBe(24);
-    expect(m.runnableJourneys).toBe(14);
-    expect(m.futureContextJourneys).toBe(10);
+    expect(m.totalJourneys).toBe(PINNED_JOURNEY_STATUS_COUNTS.total);
+    expect(m.runnableJourneys).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable);
+    expect(m.futureContextJourneys).toBe(PINNED_JOURNEY_STATUS_COUNTS.future);
+    expect(getRunnableJourneys()).toHaveLength(PINNED_JOURNEY_STATUS_COUNTS.runnable);
+    expect(getFutureContextJourneys()).toHaveLength(PINNED_JOURNEY_STATUS_COUNTS.future);
+    expect(RUNNABLE_GATE_IDS).toHaveLength(PINNED_JOURNEY_STATUS_COUNTS.runnable);
+    expect(FUTURE_CANONICAL_NAMES).toHaveLength(PINNED_JOURNEY_STATUS_COUNTS.future);
     expect(m.everyRunnableHasExecutableEntry).toBe(true);
     expect(m.everyRunnableHasRoutePath).toBe(true);
     expect(m.everyFutureHasBlockerReason).toBe(true);
@@ -185,11 +206,13 @@ describe("W0-G3 / W0-X3 HIGH-1: MANIFEST validation is structural only", () => {
     expect(JSON.stringify(m)).not.toMatch(/"(PASS|FAIL)"/);
   });
 
-  it("every runnable entry points to a real executable test and valid route", () => {
+  it("every runnable entry points to an existing executable test on disk and a valid route", () => {
     for (const journey of getRunnableJourneys()) {
       expect(typeof journey.executableTestEntry).toBe("string");
       expect(journey.executableTestEntry).not.toBeNull();
       expect(journey.routePath).toMatch(/^\//);
+      const absEntry = path.resolve(REPO_ROOT, journey.executableTestEntry!);
+      expect(fs.existsSync(absEntry), `missing executableTestEntry on disk: ${journey.executableTestEntry}`).toBe(true);
     }
   });
 
@@ -208,15 +231,15 @@ describe("W0-X3 HIGH-1: EXECUTION evaluation cannot fabricate a PASS", () => {
 
     expect(summary.executionEvidenceProvided).toBe(false);
     expect(summary.passed).toBe(0);
-    expect(summary.notExecuted).toBe(14);
+    expect(summary.notExecuted).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable);
     expect(summary.failed).toBe(0);
-    expect(summary.gatesPending).toBe(10);
+    expect(summary.gatesPending).toBe(PINNED_JOURNEY_STATUS_COUNTS.future);
     expect(summary.allRunnableJourneysProven).toBe(false);
 
     const runnableResults = summary.results.filter((r) =>
       RUNNABLE_GATE_IDS.includes(r.journeyId as (typeof RUNNABLE_GATE_IDS)[number]),
     );
-    expect(runnableResults).toHaveLength(14);
+    expect(runnableResults).toHaveLength(PINNED_JOURNEY_STATUS_COUNTS.runnable);
     for (const r of runnableResults) {
       expect(r.status).toBe("NOT_EXECUTED");
       expect(r.executed).toBe(false);
@@ -229,17 +252,17 @@ describe("W0-X3 HIGH-1: EXECUTION evaluation cannot fabricate a PASS", () => {
     const summary = evaluateCriticalJourneyExecution({});
     expect(summary.executionEvidenceProvided).toBe(false);
     expect(summary.passed).toBe(0);
-    expect(summary.notExecuted).toBe(14);
+    expect(summary.notExecuted).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable);
   });
 
-  it("with real all-pass evidence, the 14 runnable journeys are PASS and 10 future stay GATE_PENDING", () => {
+  it("with real all-pass evidence, all runnable journeys are PASS and future journeys stay GATE_PENDING", () => {
     const summary = evaluateCriticalJourneyExecution(allPassEvidence());
 
     expect(summary.executionEvidenceProvided).toBe(true);
-    expect(summary.passed).toBe(14);
+    expect(summary.passed).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable);
     expect(summary.failed).toBe(0);
     expect(summary.notExecuted).toBe(0);
-    expect(summary.gatesPending).toBe(10);
+    expect(summary.gatesPending).toBe(PINNED_JOURNEY_STATUS_COUNTS.future);
     expect(summary.allRunnableJourneysProven).toBe(true);
 
     for (const r of summary.results) {
@@ -261,7 +284,7 @@ describe("W0-X3 HIGH-1: EXECUTION evaluation cannot fabricate a PASS", () => {
     };
     const summary = evaluateCriticalJourneyExecution(evidence);
 
-    expect(summary.passed).toBe(13);
+    expect(summary.passed).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable - 1);
     expect(summary.failed).toBe(1);
     expect(summary.allRunnableJourneysProven).toBe(false);
 
@@ -280,7 +303,7 @@ describe("W0-X3 HIGH-1: EXECUTION evaluation cannot fabricate a PASS", () => {
     };
     const summary = evaluateCriticalJourneyExecution(evidence);
 
-    expect(summary.passed).toBe(13);
+    expect(summary.passed).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable - 1);
     expect(summary.skippedCredentialsAbsent).toBe(1);
     expect(summary.allRunnableJourneysProven).toBe(false);
     expect(summary.results.find((r) => r.journeyId === "CJ-AI-TUTOR")?.status).toBe(
@@ -300,12 +323,12 @@ describe("W0-X3 HIGH-1: EXECUTION evaluation cannot fabricate a PASS", () => {
     };
     const summary = evaluateCriticalJourneyExecution(evidence);
 
-    expect(summary.gatesPending).toBe(10);
+    expect(summary.gatesPending).toBe(PINNED_JOURNEY_STATUS_COUNTS.future);
     const prep = summary.results.find((r) => r.journeyId === "CJ-PREP-CREATE");
     expect(prep?.status).toBe("GATE_PENDING");
     expect(prep?.blockerReason).toBeDefined();
-    // still only the 14 real runnable gates passed
-    expect(summary.passed).toBe(14);
+    // still only the real runnable gates passed
+    expect(summary.passed).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable);
   });
 
   it("FUTURE_CONTEXT_REQUIRED journeys are all GATE_PENDING with a blocker reason", () => {
@@ -313,10 +336,35 @@ describe("W0-X3 HIGH-1: EXECUTION evaluation cannot fabricate a PASS", () => {
     const futureResults = summary.results.filter((r) =>
       FUTURE_CANONICAL_NAMES.includes(r.canonicalM38Name as (typeof FUTURE_CANONICAL_NAMES)[number]),
     );
-    expect(futureResults).toHaveLength(10);
+    expect(futureResults).toHaveLength(PINNED_JOURNEY_STATUS_COUNTS.future);
     for (const res of futureResults) {
       expect(res.status).toBe("GATE_PENDING");
       expect(res.blockerReason).toBeDefined();
+    }
+  });
+
+  it("a LOCAL_IDENTITY_STUB result never maps above PARTIAL_LOCAL and never satisfies allRunnableJourneysProven", () => {
+    const stubEvidence: JourneyExecutionEvidence = Object.fromEntries(
+      RUNNABLE_GATE_IDS.map((id) => [
+        id,
+        {
+          gateId: id,
+          outcome: "passed" as const,
+          durationMs: 100,
+          sourceTitle: `[${id}] stub-mode`,
+          authEnvironment: "LOCAL_IDENTITY_STUB" as const,
+        },
+      ]),
+    );
+    const summary = evaluateCriticalJourneyExecution(stubEvidence);
+    expect(summary.passed).toBe(0);
+    expect(summary.partialLocal).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable);
+    expect(summary.allRunnableJourneysProven).toBe(false);
+    for (const r of summary.results) {
+      if (RUNNABLE_GATE_IDS.includes(r.journeyId as (typeof RUNNABLE_GATE_IDS)[number])) {
+        expect(r.status).toBe("PARTIAL_LOCAL");
+        expect(r.authEnvironment).toBe("LOCAL_IDENTITY_STUB");
+      }
     }
   });
 });
@@ -359,21 +407,47 @@ describe("W0-X3 HIGH-1: Playwright JSON report -> execution evidence", () => {
   });
 
   it("a fully-passing report round-trips into an all-runnable-proven evaluation", () => {
-    const report = {
+    const browserIds = getRunnableJourneys()
+      .filter((j) => j.verificationMode === "e2e_browser")
+      .map((j) => j.id);
+    const pwReport = {
       suites: [
         {
           title: "e2e/migration-critical-journeys.spec.ts",
-          specs: RUNNABLE_GATE_IDS.map((id) => ({
+          specs: browserIds.map((id) => ({
             title: `[${id}] semantic proof`,
             ok: true,
-            tests: [{ status: "expected", results: [{ status: "passed" }] }],
+            tests: [
+              {
+                status: "expected",
+                annotations: [{ type: "authEnvironment", description: "REAL_SUPABASE_TEST" }],
+                results: [{ status: "passed" }],
+              },
+            ],
           })),
         },
       ],
     };
-    const summary = evaluateCriticalJourneyExecution(parsePlaywrightJsonReport(report));
-    expect(summary.passed).toBe(14);
-    expect(summary.gatesPending).toBe(10);
+    const vitestReport = {
+      testResults: [
+        {
+          name: "/repo/src/test/final/journeys/assess.test.ts",
+          status: "passed",
+          assertionResults: [
+            { title: "static W9-P contract check", status: "passed", duration: 10 },
+            { title: "live stack probe (start, answer, submit, grading)", status: "passed", duration: 250 },
+          ],
+        },
+      ],
+    };
+
+    const evidence = mergeJourneyExecutionEvidence(
+      parsePlaywrightJsonReport(pwReport),
+      parseVitestJsonReport(vitestReport, { authEnvironment: "REAL_SUPABASE_TEST" }),
+    );
+    const summary = evaluateCriticalJourneyExecution(evidence);
+    expect(summary.passed).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable);
+    expect(summary.gatesPending).toBe(PINNED_JOURNEY_STATUS_COUNTS.future);
     expect(summary.allRunnableJourneysProven).toBe(true);
   });
 
@@ -381,9 +455,75 @@ describe("W0-X3 HIGH-1: Playwright JSON report -> execution evidence", () => {
     expect(parsePlaywrightJsonReport(null)).toEqual({});
     expect(parsePlaywrightJsonReport({})).toEqual({});
     expect(parsePlaywrightJsonReport({ suites: [] })).toEqual({});
+    expect(parseVitestJsonReport(null)).toEqual({});
+    expect(parseVitestJsonReport({})).toEqual({});
     const summary = evaluateCriticalJourneyExecution(parsePlaywrightJsonReport({}));
     expect(summary.passed).toBe(0);
-    expect(summary.notExecuted).toBe(14);
+    expect(summary.notExecuted).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable);
+  });
+});
+
+describe("FP-JR: Vitest JSON report -> api_integration execution evidence", () => {
+  it("every api_integration entry maps to a Vitest result and respects LOCAL_IDENTITY_STUB cap", () => {
+    const apiJourneys = getApiIntegrationJourneys();
+    expect(apiJourneys.map((j) => j.id)).toEqual([
+      "CJ-ASSESS-START",
+      "CJ-ASSESS-SUBMIT",
+      "CJ-ASSESS-GRADING",
+    ]);
+
+    const vitestReport = {
+      testResults: [
+        {
+          name: "C:/Projects/KPSS-OS/src/test/final/journeys/assess.test.ts",
+          status: "passed",
+          assertionResults: [
+            { title: "static check", status: "passed", duration: 12 },
+            { title: "live stack probe", status: "passed", duration: 300 },
+          ],
+        },
+      ],
+    };
+    const evidence = parseVitestJsonReport(vitestReport);
+    for (const j of apiJourneys) {
+      expect(evidence[j.id]?.outcome).toBe("passed");
+      expect(evidence[j.id]?.authEnvironment).toBe("LOCAL_IDENTITY_STUB");
+    }
+
+    const summary = evaluateCriticalJourneyExecution(evidence);
+    expect(summary.passed).toBe(0);
+    expect(summary.partialLocal).toBe(apiJourneys.length);
+    expect(summary.notExecuted).toBe(PINNED_JOURNEY_STATUS_COUNTS.runnable - apiJourneys.length);
+    expect(summary.allRunnableJourneysProven).toBe(false);
+  });
+
+  it("a skipped or missing api_integration Vitest result maps to NOT_EXECUTED, never PASS", () => {
+    const skippedVitestReport = {
+      testResults: [
+        {
+          name: "C:/Projects/KPSS-OS/src/test/final/journeys/assess.test.ts",
+          status: "passed",
+          assertionResults: [
+            { title: "static check", status: "passed", duration: 5 },
+            { title: "live stack probe", status: "pending", duration: 0 },
+          ],
+        },
+      ],
+    };
+    const skippedSummary = evaluateCriticalJourneyExecution(
+      parseVitestJsonReport(skippedVitestReport, { authEnvironment: "REAL_SUPABASE_TEST" }),
+    );
+    for (const id of ["CJ-ASSESS-START", "CJ-ASSESS-SUBMIT", "CJ-ASSESS-GRADING"]) {
+      const res = skippedSummary.results.find((r) => r.journeyId === id);
+      expect(res?.status).toBe("NOT_EXECUTED");
+      expect(res?.executed).toBe(false);
+    }
+
+    const missingSummary = evaluateCriticalJourneyExecution(parseVitestJsonReport({ testResults: [] }));
+    for (const id of ["CJ-ASSESS-START", "CJ-ASSESS-SUBMIT", "CJ-ASSESS-GRADING"]) {
+      expect(missingSummary.results.find((r) => r.journeyId === id)?.status).toBe("NOT_EXECUTED");
+    }
+    expect(missingSummary.passed).toBe(0);
   });
 });
 
@@ -409,11 +549,7 @@ describe("W0-G3: Wave cutover capability readiness (manifest-level, not an execu
     ]);
 
     const wave9 = assertWaveCutoverReadiness("Wave 9 - Assessment");
-    expect(wave9.capabilitiesBuilt).toBe(false);
-    expect(wave9.unbuiltJourneys.map((j) => j.canonicalM38Name)).toEqual([
-      "start Assessment",
-      "submit Assessment",
-      "grading",
-    ]);
+    expect(wave9.capabilitiesBuilt).toBe(true);
+    expect(wave9.unbuiltJourneys).toEqual([]);
   });
 });

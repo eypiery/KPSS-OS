@@ -5,14 +5,16 @@
  * strictly apart. It cannot fabricate a PASS:
  *
  *   - {@link validateJourneyManifest} proves the registry SHAPE (24 gates,
- *     14 runnable + 10 future, every runnable maps to an execution definition,
- *     every future has a blocker). It never emits a per-journey PASS.
+ *     runnable + future matching PINNED_JOURNEY_STATUS_COUNTS, every runnable
+ *     maps to an execution definition, every future has a blocker). It never
+ *     emits a per-journey PASS.
  *
  *   - {@link evaluateCriticalJourneyExecution} consumes real
  *     {@link JourneyExecutionEvidence} (from {@link parsePlaywrightJsonReport}).
  *     A CURRENTLY_RUNNABLE journey is `PASS` only when the evidence says it
  *     actually executed and passed; with no evidence it is `NOT_EXECUTED`.
- *     FUTURE_CONTEXT_REQUIRED journeys are always `GATE_PENDING`.
+ *     `LOCAL_IDENTITY_STUB` results never map above `PARTIAL_LOCAL`.
+ *     `FUTURE_CONTEXT_REQUIRED` journeys are always `GATE_PENDING`.
  */
 
 import {
@@ -20,10 +22,12 @@ import {
   CANONICAL_M38_JOURNEY_NAMES,
   getFutureContextJourneys,
   getRunnableJourneys,
+  PINNED_JOURNEY_STATUS_COUNTS,
 } from "./journey-registry";
 import type {
   CriticalJourneyDescriptor,
   CriticalJourneyRunSummary,
+  JourneyAuthEnvironment,
   JourneyExecutionEvidence,
   JourneyExecutionRecord,
   JourneyExecutionResult,
@@ -48,14 +52,20 @@ export function validateJourneyManifest(): JourneyManifestValidation {
   const runnable = getRunnableJourneys();
   const future = getFutureContextJourneys();
 
-  if (CRITICAL_JOURNEYS.length !== 24) {
-    issues.push(`registry has ${CRITICAL_JOURNEYS.length} journeys, expected exactly 24`);
+  if (CRITICAL_JOURNEYS.length !== PINNED_JOURNEY_STATUS_COUNTS.total) {
+    issues.push(
+      `registry has ${CRITICAL_JOURNEYS.length} journeys, expected exactly ${PINNED_JOURNEY_STATUS_COUNTS.total}`,
+    );
   }
-  if (runnable.length !== 14) {
-    issues.push(`registry has ${runnable.length} CURRENTLY_RUNNABLE journeys, expected 14`);
+  if (runnable.length !== PINNED_JOURNEY_STATUS_COUNTS.runnable) {
+    issues.push(
+      `registry has ${runnable.length} CURRENTLY_RUNNABLE journeys, expected ${PINNED_JOURNEY_STATUS_COUNTS.runnable}`,
+    );
   }
-  if (future.length !== 10) {
-    issues.push(`registry has ${future.length} FUTURE_CONTEXT_REQUIRED journeys, expected 10`);
+  if (future.length !== PINNED_JOURNEY_STATUS_COUNTS.future) {
+    issues.push(
+      `registry has ${future.length} FUTURE_CONTEXT_REQUIRED journeys, expected ${PINNED_JOURNEY_STATUS_COUNTS.future}`,
+    );
   }
 
   // Duplicate ids
@@ -84,6 +94,14 @@ export function validateJourneyManifest(): JourneyManifestValidation {
   if (runnableMissingRoute.length > 0) {
     issues.push(`runnable journeys with no routePath: ${runnableMissingRoute.join(", ")}`);
   }
+  const runnableBadMode = runnable
+    .filter((j) => j.verificationMode !== "e2e_browser" && j.verificationMode !== "api_integration")
+    .map((j) => j.id);
+  if (runnableBadMode.length > 0) {
+    issues.push(
+      `runnable journeys must use e2e_browser or api_integration verificationMode: ${runnableBadMode.join(", ")}`,
+    );
+  }
 
   // Every future gate must carry a substantive blocker reason
   const futureMissingBlocker = future
@@ -96,6 +114,12 @@ export function validateJourneyManifest(): JourneyManifestValidation {
   const futureWithEntry = future.filter((j) => j.executableTestEntry || j.routePath).map((j) => j.id);
   if (futureWithEntry.length > 0) {
     issues.push(`future journeys must not name an executable entry / route: ${futureWithEntry.join(", ")}`);
+  }
+  const futureBadMode = future
+    .filter((j) => j.verificationMode !== "future_gate")
+    .map((j) => j.id);
+  if (futureBadMode.length > 0) {
+    issues.push(`future journeys must use future_gate verificationMode: ${futureBadMode.join(", ")}`);
   }
 
   return {
@@ -126,14 +150,14 @@ export interface EvaluateOptions {
  * Evaluates the critical-journey set against REAL execution evidence.
  *
  *   - FUTURE_CONTEXT_REQUIRED            -> GATE_PENDING (always; evidence ignored)
- *   - CURRENTLY_RUNNABLE + evidence pass -> PASS
+ *   - CURRENTLY_RUNNABLE + evidence pass -> PASS (or PARTIAL_LOCAL under LOCAL_IDENTITY_STUB)
  *   - CURRENTLY_RUNNABLE + evidence fail -> FAIL
- *   - CURRENTLY_RUNNABLE + evidence skip -> SKIPPED_CREDENTIALS_ABSENT
+ *   - CURRENTLY_RUNNABLE + evidence skip -> NOT_EXECUTED (api_integration) / SKIPPED_CREDENTIALS_ABSENT (e2e_browser)
  *   - CURRENTLY_RUNNABLE + NO evidence   -> NOT_EXECUTED   (NEVER PASS)
  *
  * `evidence` is a map keyed by canonical gate id (`CJ-*`). Pass `null` (or an
  * empty map) to model "the manifest gate ran but no browser execution happened":
- * the result then has 0 PASS and 14 NOT_EXECUTED.
+ * the result then has 0 PASS and all runnable journeys marked NOT_EXECUTED.
  */
 export function evaluateCriticalJourneyExecution(
   evidence: JourneyExecutionEvidence | null | undefined,
@@ -148,17 +172,36 @@ export function evaluateCriticalJourneyExecution(
 
   for (const journey of getRunnableJourneys()) {
     const record: JourneyExecutionRecord | undefined = ev[journey.id];
+    const defaultAuthEnv: JourneyAuthEnvironment =
+      journey.verificationMode === "api_integration" ? "NO_AUTH_REQUIRED" : "REAL_SUPABASE_TEST";
+    const authEnvironment: JourneyAuthEnvironment = record
+      ? (record.authEnvironment ?? defaultAuthEnv)
+      : "N/A";
 
     let status: JourneyExecutionResult["status"];
     let error: string | undefined;
+    let executed = Boolean(record);
+
     if (!record) {
       status = "NOT_EXECUTED";
+      executed = false;
       error = `No execution evidence for runnable journey ${journey.id} — not marked PASS.`;
     } else if (record.outcome === "passed") {
-      status = "PASS";
+      if (authEnvironment === "LOCAL_IDENTITY_STUB") {
+        status = "PARTIAL_LOCAL";
+        error = `Executed ${journey.id} under LOCAL_IDENTITY_STUB — capped at PARTIAL_LOCAL (never PASS).`;
+      } else {
+        status = "PASS";
+      }
     } else if (record.outcome === "skipped") {
-      status = "SKIPPED_CREDENTIALS_ABSENT";
-      error = `Executor skipped ${journey.id} (${record.sourceTitle ?? "no title"}).`;
+      if (journey.verificationMode === "api_integration") {
+        status = "NOT_EXECUTED";
+        executed = false;
+        error = `Vitest skipped api_integration suite for ${journey.id} (${record.sourceTitle ?? "no title"}) — mapped to NOT_EXECUTED, never PASS.`;
+      } else {
+        status = "SKIPPED_CREDENTIALS_ABSENT";
+        error = `Executor skipped ${journey.id} (${record.sourceTitle ?? "no title"}).`;
+      }
     } else {
       status = "FAIL";
       error = `Executor reported ${journey.id} as ${record.outcome}.`;
@@ -169,9 +212,11 @@ export function evaluateCriticalJourneyExecution(
       canonicalM38Name: journey.canonicalM38Name,
       name: journey.name,
       status,
+      verificationMode: journey.verificationMode,
+      authEnvironment,
       durationMs: record?.durationMs ?? 0,
       evaluatedAt: now(),
-      executed: Boolean(record),
+      executed,
       error,
       sourceTitle: record?.sourceTitle,
     });
@@ -185,6 +230,8 @@ export function evaluateCriticalJourneyExecution(
       canonicalM38Name: journey.canonicalM38Name,
       name: journey.name,
       status: "GATE_PENDING",
+      verificationMode: journey.verificationMode,
+      authEnvironment: "N/A",
       durationMs: 0,
       evaluatedAt: now(),
       executed: false,
@@ -205,6 +252,7 @@ export function evaluateCriticalJourneyExecution(
     futureContextJourneys: futureTotal,
     executionEvidenceProvided: evidenceProvided,
     passed,
+    partialLocal: count("PARTIAL_LOCAL"),
     failed: count("FAIL"),
     notExecuted: count("NOT_EXECUTED"),
     gatesPending: count("GATE_PENDING"),
@@ -223,12 +271,18 @@ export function evaluateCriticalJourneyExecution(
 
 const GATE_ID_IN_TITLE = /\b(CJ-[A-Z]+-[A-Z0-9-]+)\b/;
 
+interface PwAnnotation {
+  type?: string;
+  description?: string;
+}
 interface PwTestResult {
   status?: string; // "passed" | "failed" | "timedOut" | "skipped" | "interrupted"
+  duration?: number;
 }
 interface PwTest {
   results?: PwTestResult[];
   status?: string; // outcome: "expected" | "unexpected" | "flaky" | "skipped"
+  annotations?: PwAnnotation[];
 }
 interface PwSpec {
   title?: string;
@@ -242,6 +296,10 @@ interface PwSuite {
 }
 interface PwJsonReport {
   suites?: PwSuite[];
+}
+
+export interface ParsePlaywrightOptions {
+  readonly defaultAuthEnvironment?: JourneyAuthEnvironment;
 }
 
 function collectSpecs(suite: PwSuite, out: PwSpec[]): void {
@@ -271,6 +329,30 @@ function specOutcome(spec: PwSpec): "passed" | "failed" | "skipped" {
   return "skipped";
 }
 
+function specAuthEnvironment(
+  spec: PwSpec,
+  fallback?: JourneyAuthEnvironment,
+): JourneyAuthEnvironment | undefined {
+  const annotations = (spec.tests ?? []).flatMap((t) => t.annotations ?? []);
+  const authAnn = annotations.find((a) => a.type === "authEnvironment")?.description;
+  if (
+    authAnn === "REAL_SUPABASE_TEST" ||
+    authAnn === "LOCAL_IDENTITY_STUB" ||
+    authAnn === "NO_AUTH_REQUIRED"
+  ) {
+    return authAnn;
+  }
+  return fallback;
+}
+
+function specDurationMs(spec: PwSpec): number | undefined {
+  const durations = (spec.tests ?? [])
+    .flatMap((t) => t.results ?? [])
+    .map((r) => r.duration)
+    .filter((d): d is number => typeof d === "number");
+  return durations.length > 0 ? durations.reduce((sum, d) => sum + d, 0) : undefined;
+}
+
 /**
  * Parses the output of `playwright test --reporter=json` into
  * {@link JourneyExecutionEvidence}, keyed by the canonical gate id embedded in
@@ -281,7 +363,10 @@ function specOutcome(spec: PwSpec): "passed" | "failed" | "skipped" {
  * (failed > skipped > passed) — a gate is only PASS when every spec proving it
  * passed.
  */
-export function parsePlaywrightJsonReport(report: unknown): JourneyExecutionEvidence {
+export function parsePlaywrightJsonReport(
+  report: unknown,
+  options: ParsePlaywrightOptions = {},
+): JourneyExecutionEvidence {
   const parsed = report as PwJsonReport | null;
   const specs: PwSpec[] = [];
   for (const suite of parsed?.suites ?? []) collectSpecs(suite, specs);
@@ -295,14 +380,227 @@ export function parsePlaywrightJsonReport(report: unknown): JourneyExecutionEvid
     if (!match) continue;
     const gateId = match[1];
     const outcome = specOutcome(spec);
+    const authEnv = specAuthEnvironment(spec, options.defaultAuthEnvironment);
+    const durationMs = specDurationMs(spec);
 
     const existing = evidence[gateId];
+    const mergedAuthEnv =
+      existing?.authEnvironment === "LOCAL_IDENTITY_STUB" || authEnv === "LOCAL_IDENTITY_STUB"
+        ? "LOCAL_IDENTITY_STUB"
+        : (authEnv ?? existing?.authEnvironment);
+
     if (!existing || rank[outcome] > rank[existing.outcome]) {
-      evidence[gateId] = { gateId, outcome, sourceTitle: title };
+      evidence[gateId] = {
+        gateId,
+        outcome,
+        sourceTitle: title,
+        verificationMode: "e2e_browser",
+        ...(mergedAuthEnv ? { authEnvironment: mergedAuthEnv } : {}),
+        ...(durationMs !== undefined ? { durationMs } : {}),
+      };
+    } else if (mergedAuthEnv && existing.authEnvironment !== mergedAuthEnv) {
+      evidence[gateId] = { ...existing, authEnvironment: mergedAuthEnv };
     }
   }
 
   return evidence;
+}
+
+// ===========================================================================
+// Vitest JSON report -> api_integration execution evidence (FP-JR)
+// ===========================================================================
+
+interface VitestAssertionResult {
+  title?: string;
+  fullName?: string;
+  status?: string;
+  duration?: number;
+}
+interface VitestSuiteResult {
+  name?: string;
+  status?: string;
+  assertionResults?: VitestAssertionResult[];
+}
+interface VitestJsonReport {
+  success?: boolean;
+  authEnvironment?: JourneyAuthEnvironment;
+  testResults?: VitestSuiteResult[];
+}
+
+export interface ParseVitestOptions {
+  readonly authEnvironment?: JourneyAuthEnvironment;
+}
+
+const VITEST_SKIPPED_STATUSES = new Set(["skipped", "pending", "todo", "disabled"]);
+
+function normalizePosixPath(p: string): string {
+  return p.replace(/\\/g, "/");
+}
+
+function classifyVitestAssertionStatus(status: string | undefined): "passed" | "skipped" | "failed" {
+  if (status === "passed") return "passed";
+  if (status && VITEST_SKIPPED_STATUSES.has(status)) return "skipped";
+  return "failed";
+}
+
+function resolveVitestAuthEnv(
+  report: VitestJsonReport,
+  suiteName: string,
+  options: ParseVitestOptions,
+): JourneyAuthEnvironment {
+  if (options.authEnvironment) return options.authEnvironment;
+  if (report.authEnvironment) return report.authEnvironment;
+  const norm = normalizePosixPath(suiteName);
+  if (norm.includes("src/test/final/")) return "LOCAL_IDENTITY_STUB";
+  return "NO_AUTH_REQUIRED";
+}
+
+/**
+ * Parses the output of `vitest run --reporter=json` into
+ * {@link JourneyExecutionEvidence} for `api_integration` journeys.
+ *
+ * - Explicit `[CJ-*]` tokens in assertion titles map directly per gate.
+ * - Otherwise, each `api_integration` journey matches Vitest suite files ending
+ *   with its `executableTestEntry` path.
+ * - Any skipped/pending/todo assertion or empty suite yields `skipped` (which
+ *   {@link evaluateCriticalJourneyExecution} maps to `NOT_EXECUTED`, never PASS).
+ */
+export function parseVitestJsonReport(
+  report: unknown,
+  options: ParseVitestOptions = {},
+): JourneyExecutionEvidence {
+  const parsed = report as VitestJsonReport | null;
+  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.testResults)) {
+    return {};
+  }
+
+  const rank = { passed: 0, skipped: 1, failed: 2 } as const;
+  const evidence: Record<string, JourneyExecutionRecord> = {};
+
+  // Pass 1: explicit [CJ-*] tokens in assertion titles
+  for (const suite of parsed.testResults) {
+    const suiteName = suite.name ?? "";
+    const authEnv = resolveVitestAuthEnv(parsed, suiteName, options);
+    for (const assertion of suite.assertionResults ?? []) {
+      const title = assertion.fullName ?? assertion.title ?? "";
+      const match = GATE_ID_IN_TITLE.exec(title) ?? GATE_ID_IN_TITLE.exec(assertion.title ?? "");
+      if (!match) continue;
+      const gateId = match[1];
+      const outcome = classifyVitestAssertionStatus(assertion.status);
+      const existing = evidence[gateId];
+      const mergedAuthEnv =
+        existing?.authEnvironment === "LOCAL_IDENTITY_STUB" || authEnv === "LOCAL_IDENTITY_STUB"
+          ? "LOCAL_IDENTITY_STUB"
+          : authEnv;
+      if (!existing || rank[outcome] > rank[existing.outcome]) {
+        evidence[gateId] = {
+          gateId,
+          outcome,
+          sourceTitle: title,
+          verificationMode: "api_integration",
+          authEnvironment: mergedAuthEnv,
+          ...(typeof assertion.duration === "number" ? { durationMs: assertion.duration } : {}),
+        };
+      }
+    }
+  }
+
+  // Pass 2: file-path match for api_integration journeys using their executableTestEntry
+  const apiJourneys = getRunnableJourneys().filter((j) => j.verificationMode === "api_integration");
+  for (const journey of apiJourneys) {
+    if (evidence[journey.id] || !journey.executableTestEntry) continue;
+    const entryNorm = normalizePosixPath(journey.executableTestEntry);
+    const matchingSuites = parsed.testResults.filter((suite) => {
+      const suiteNorm = normalizePosixPath(suite.name ?? "");
+      return suiteNorm === entryNorm || suiteNorm.endsWith(`/${entryNorm}`);
+    });
+    if (matchingSuites.length === 0) continue;
+
+    let aggregateOutcome: "passed" | "skipped" | "failed" = "passed";
+    let totalAssertions = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    let totalDurationMs = 0;
+    let authEnv: JourneyAuthEnvironment = resolveVitestAuthEnv(
+      parsed,
+      matchingSuites[0]?.name ?? "",
+      options,
+    );
+
+    for (const suite of matchingSuites) {
+      const suiteAuth = resolveVitestAuthEnv(parsed, suite.name ?? "", options);
+      if (suiteAuth === "LOCAL_IDENTITY_STUB") authEnv = "LOCAL_IDENTITY_STUB";
+      const assertions = suite.assertionResults ?? [];
+      totalAssertions += assertions.length;
+      if (suite.status === "failed") {
+        failedCount += 1;
+        aggregateOutcome = "failed";
+      }
+      for (const assertion of assertions) {
+        if (typeof assertion.duration === "number") totalDurationMs += assertion.duration;
+        const outcome = classifyVitestAssertionStatus(assertion.status);
+        if (outcome === "failed") {
+          failedCount += 1;
+          aggregateOutcome = "failed";
+        } else if (outcome === "skipped") {
+          skippedCount += 1;
+          if (rank[outcome] > rank[aggregateOutcome]) aggregateOutcome = outcome;
+        }
+      }
+    }
+
+    if (totalAssertions === 0 && aggregateOutcome === "passed") {
+      aggregateOutcome = "skipped";
+      skippedCount = 1;
+    }
+
+    evidence[journey.id] = {
+      gateId: journey.id,
+      outcome: aggregateOutcome,
+      sourceTitle: `${entryNorm} (${totalAssertions} assertions, skipped=${skippedCount}, failed=${failedCount})`,
+      verificationMode: "api_integration",
+      authEnvironment: authEnv,
+      skippedCount,
+      failedCount,
+      ...(totalDurationMs > 0 ? { durationMs: totalDurationMs } : {}),
+    };
+  }
+
+  return evidence;
+}
+
+/**
+ * Merges multiple {@link JourneyExecutionEvidence} maps using worst-outcome wins
+ * (`failed > skipped > passed`) and preserving `LOCAL_IDENTITY_STUB` tagging.
+ */
+export function mergeJourneyExecutionEvidence(
+  ...sources: readonly (JourneyExecutionEvidence | null | undefined)[]
+): JourneyExecutionEvidence {
+  const rank = { passed: 0, skipped: 1, failed: 2 } as const;
+  const merged: Record<string, JourneyExecutionRecord> = {};
+
+  for (const source of sources) {
+    if (!source) continue;
+    for (const [gateId, rec] of Object.entries(source)) {
+      const existing = merged[gateId];
+      if (!existing) {
+        merged[gateId] = rec;
+        continue;
+      }
+      const mergedAuth =
+        existing.authEnvironment === "LOCAL_IDENTITY_STUB" ||
+        rec.authEnvironment === "LOCAL_IDENTITY_STUB"
+          ? "LOCAL_IDENTITY_STUB"
+          : (rec.authEnvironment ?? existing.authEnvironment);
+      if (rank[rec.outcome] > rank[existing.outcome]) {
+        merged[gateId] = { ...rec, ...(mergedAuth ? { authEnvironment: mergedAuth } : {}) };
+      } else if (mergedAuth && existing.authEnvironment !== mergedAuth) {
+        merged[gateId] = { ...existing, authEnvironment: mergedAuth };
+      }
+    }
+  }
+
+  return merged;
 }
 
 // ===========================================================================

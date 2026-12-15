@@ -46,6 +46,12 @@ export const CANONICAL_M38_JOURNEY_NAMES = [
 
 export type CanonicalM38JourneyName = (typeof CANONICAL_M38_JOURNEY_NAMES)[number];
 
+export const PINNED_JOURNEY_STATUS_COUNTS = Object.freeze({
+  total: 24,
+  runnable: 17,
+  future: 7,
+} as const);
+
 export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.freeze([
   // -------------------------------------------------------------------------
   // 1. login
@@ -78,8 +84,8 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "The Preparation aggregate, preparation creation flow, and preparation_id entity key do not exist in legacy. " +
-      "Current repository is single-user, single-preparation KPSS only (OWNER_USER_ID).",
+      "Spring Preparation exposes GET-only internal routes (/v1/internal/preparation/migrated-baseline and /v1/internal/preparation/selected). " +
+      "No create Preparation HTTP endpoint or BFF command exists in platform-app or Core (pinned in src/test/final/journeys/prep.test.ts).",
   },
 
   // -------------------------------------------------------------------------
@@ -97,8 +103,8 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Active preparation switching does not exist in legacy schema. " +
-      "All operational queries implicitly assume a single global preparation state per user.",
+      "Spring Preparation exposes GET-only internal routes (/v1/internal/preparation/migrated-baseline and /v1/internal/preparation/selected). " +
+      "No switch Preparation HTTP endpoint or BFF command exists in platform-app or Core (pinned in src/test/final/journeys/prep.test.ts).",
   },
 
   // -------------------------------------------------------------------------
@@ -116,8 +122,9 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Completed Preparation snapshots and historical multi-preparation reading do not exist in legacy. " +
-      "Historical Preparation records will be established upon Wave 3/7 data migration.",
+      "Spring Preparation exposes GET-only internal routes (/v1/internal/preparation/migrated-baseline for read-api workload and " +
+      "/v1/internal/preparation/selected for selected-pointer routing); neither endpoint nor Core (src/lib/preparation/) implements " +
+      "completed-Preparation snapshots or historical completed-Preparation report reads (pinned in src/test/final/journeys/prep.test.ts).",
   },
 
   // -------------------------------------------------------------------------
@@ -257,14 +264,11 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     name: "Timed Assessment Attempt Initialization & Token Provisioning",
     owningContext: "Assessment",
     targetRuntime: "Spring Boot",
-    status: "FUTURE_CONTEXT_REQUIRED",
+    status: "CURRENTLY_RUNNABLE",
     cutoverGate: "Wave 9 - Assessment",
-    executableTestEntry: null,
-    routePath: null,
-    verificationMode: "future_gate",
-    blockerReason:
-      "Interactive assessment attempt engine with attempt token issuance does not exist in legacy. " +
-      "Legacy product only supports post-hoc manual exam record entry (/denemeler/yeni).",
+    executableTestEntry: "src/test/final/journeys/assess.test.ts",
+    routePath: "/v1/internal/assessment/attempts",
+    verificationMode: "api_integration",
   },
 
   // -------------------------------------------------------------------------
@@ -276,13 +280,11 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     name: "Assessment Attempt Question Response Submission",
     owningContext: "Assessment",
     targetRuntime: "Spring Boot",
-    status: "FUTURE_CONTEXT_REQUIRED",
+    status: "CURRENTLY_RUNNABLE",
     cutoverGate: "Wave 9 - Assessment",
-    executableTestEntry: null,
-    routePath: null,
-    verificationMode: "future_gate",
-    blockerReason:
-      "Assessment submission protocol (handling full response vectors and anti-tamper client verification) does not exist in legacy.",
+    executableTestEntry: "src/test/final/journeys/assess.test.ts",
+    routePath: "/v1/internal/assessment/attempts/{id}/submit",
+    verificationMode: "api_integration",
   },
 
   // -------------------------------------------------------------------------
@@ -294,14 +296,11 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     name: "Automated Server-Side Assessment Grading Against Sealed Key",
     owningContext: "Assessment",
     targetRuntime: "Spring Boot",
-    status: "FUTURE_CONTEXT_REQUIRED",
+    status: "CURRENTLY_RUNNABLE",
     cutoverGate: "Wave 9 - Assessment",
-    executableTestEntry: null,
-    routePath: null,
-    verificationMode: "future_gate",
-    blockerReason:
-      "Automated question-level server grading against sealed answer keys with official KPSS penalty formula does not exist in legacy. " +
-      "Legacy denemeler store user-entered aggregate correct/wrong counts.",
+    executableTestEntry: "src/test/final/journeys/assess.test.ts",
+    routePath: "/v1/internal/assessment/attempts/{id}/submit",
+    verificationMode: "api_integration",
   },
 
   // -------------------------------------------------------------------------
@@ -335,8 +334,9 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Authorized AI tool mutation (where AI coach executes transactional plan/study mutations through scoped tool authorization) is not implemented in legacy. " +
-      "Current AI coach provides advisory conversation only.",
+      "W10-T tool gateway exists in services/ai-api/src/tools/, but SHIPPED_TOOL_DEFINITIONS is empty (D-W10-10) and no owner mutation " +
+      "tool or tool HTTP route is registered; proposals refuse with TOOLS_DISABLED and ai-api chat remains advisory-only " +
+      "(pinned in src/test/final/journeys/ai-tool.test.ts).",
   },
 
   // -------------------------------------------------------------------------
@@ -370,8 +370,10 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Notifications context, outbox consumer, and delivery worker exist locally (mock push/email channels, off by default); " +
-      "no production delivery exists, Social inbox remains in social-api (W11-OWN-1), and CRITICAL_JOURNEYS has no local-only status.",
+      "notifications-api, its platform-backbone consumer (NOTIFICATIONS_CONSUMER_ENABLED), and mock-channel delivery worker " +
+      "(NOTIFICATIONS_DELIVERY_WORKER_ENABLED) exist locally and are off by default; no production delivery is active, " +
+      "Social inbox remains in social-api (W11-OWN-1), notifications-api exposes /health/* and /v1/meta only with no user or read-status routes (D-W11-3), " +
+      "and CRITICAL_JOURNEYS has no local-only status (pinned in src/test/final/journeys/notification.test.ts).",
   },
 
   // -------------------------------------------------------------------------
@@ -405,8 +407,9 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Account standing state machine (active, suspended, pending_deletion, terminated) does not exist in legacy. " +
-      "Legacy profiles have only a binary role without suspension semantics.",
+      "Account standing (active/suspended/pending_deletion/terminated) is enforced only inside Spring platform-account " +
+      "(MaterializationEligibilityController GET only); Core middleware (src/lib/supabase/middleware.ts) and Node service-core " +
+      "(auth-verifier.ts) do not enforce standing and still serve suspended principals, and no suspension HTTP endpoint exists (pinned in src/test/final/journeys/account.test.ts).",
   },
 
   // -------------------------------------------------------------------------
@@ -424,7 +427,8 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Account reactivation flow requires the Account Lifecycle standing state machine, which is unbuilt in legacy.",
+      "Suspended account reactivation HTTP endpoint does not exist in Spring platform-account (only materialization-eligibility GET exists), " +
+      "and Core middleware / Node service-core do not enforce account standing (pinned in src/test/final/journeys/account.test.ts).",
   },
 
   // -------------------------------------------------------------------------
@@ -469,6 +473,16 @@ export function getRunnableJourneys(): readonly CriticalJourneyDescriptor[] {
 
 export function getFutureContextJourneys(): readonly CriticalJourneyDescriptor[] {
   return CRITICAL_JOURNEYS.filter((j) => j.status === "FUTURE_CONTEXT_REQUIRED");
+}
+
+export function getBrowserRunnableJourneys(): readonly CriticalJourneyDescriptor[] {
+  return CRITICAL_JOURNEYS.filter(
+    (j) => j.status === "CURRENTLY_RUNNABLE" && j.verificationMode === "e2e_browser",
+  );
+}
+
+export function getApiIntegrationJourneys(): readonly CriticalJourneyDescriptor[] {
+  return CRITICAL_JOURNEYS.filter((j) => j.verificationMode === "api_integration");
 }
 
 /**

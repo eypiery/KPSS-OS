@@ -10,9 +10,10 @@
  * W0-X3 HIGH-1 — TWO concepts are kept strictly separate here:
  *
  *   A. MANIFEST validation ({@link JourneyManifestValidation}): a structural check
- *      that the registry has exactly 24 gates, 14 runnable + 10 future, that every
- *      runnable gate maps to an execution definition, and every future gate carries
- *      a blocker. It proves NOTHING about whether a journey actually passed.
+ *      that the registry has exactly 24 gates matching the pinned runnable + future
+ *      counts, that every runnable gate maps to an execution definition, and every
+ *      future gate carries a blocker. It proves NOTHING about whether a journey
+ *      actually passed.
  *
  *   B. EXECUTION evaluation ({@link CriticalJourneyRunSummary}): consumes
  *      {@link JourneyExecutionEvidence} from a real executor (Playwright / API).
@@ -101,6 +102,13 @@ export interface JourneyManifestValidation {
 // B. EXECUTION EVIDENCE + EVALUATION  (real executor output -> verdicts)
 // ---------------------------------------------------------------------------
 
+/** Auth environment under which a critical journey execution was recorded. */
+export type JourneyAuthEnvironment =
+  | "REAL_SUPABASE_TEST"
+  | "LOCAL_IDENTITY_STUB"
+  | "NO_AUTH_REQUIRED"
+  | "N/A";
+
 /** One canonical gate's ACTUAL outcome, as reported by a real executor. */
 export type JourneyExecutionOutcome = "passed" | "failed" | "skipped";
 
@@ -110,6 +118,10 @@ export interface JourneyExecutionRecord {
   readonly outcome: JourneyExecutionOutcome;
   readonly durationMs?: number;
   readonly sourceTitle?: string; // originating executor test title
+  readonly verificationMode?: VerificationMode;
+  readonly authEnvironment?: JourneyAuthEnvironment;
+  readonly skippedCount?: number;
+  readonly failedCount?: number;
 }
 
 /**
@@ -121,6 +133,7 @@ export type JourneyExecutionEvidence = Readonly<Record<string, JourneyExecutionR
 
 export type JourneyExecutionResultStatus =
   | "PASS" // actually executed by a real executor AND passed
+  | "PARTIAL_LOCAL" // passed under LOCAL_IDENTITY_STUB (never promoted to PASS per D-FP-1 Rule 3)
   | "FAIL" // actually executed by a real executor AND failed
   | "NOT_EXECUTED" // CURRENTLY_RUNNABLE but no execution evidence this run — NEVER treated as PASS
   | "GATE_PENDING" // expected state for FUTURE_CONTEXT_REQUIRED journeys
@@ -131,6 +144,8 @@ export interface JourneyExecutionResult {
   readonly canonicalM38Name: string;
   readonly name: string;
   readonly status: JourneyExecutionResultStatus;
+  readonly verificationMode: VerificationMode;
+  readonly authEnvironment: JourneyAuthEnvironment;
   readonly durationMs: number;
   readonly evaluatedAt: string; // ISO 8601 timestamp
   /** Present when a real executor produced this verdict (PASS / FAIL / SKIPPED). */
@@ -147,6 +162,7 @@ export interface CriticalJourneyRunSummary {
   /** True only when {@link JourneyExecutionEvidence} was supplied to the evaluator. */
   readonly executionEvidenceProvided: boolean;
   readonly passed: number;
+  readonly partialLocal: number;
   readonly failed: number;
   readonly notExecuted: number;
   readonly gatesPending: number;
