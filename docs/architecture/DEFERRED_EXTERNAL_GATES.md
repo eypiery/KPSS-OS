@@ -1896,6 +1896,336 @@ close without it.
 
 ---
 
+## 4K. Wave 13 deferred external gates (`W13-EXT-*`, `WAVE13_CLOSURE.md`)
+
+> Ledger section `§4K` assigned per `WAVE13_EXECUTION_BRIEF.md` (`D-W13-12`). Wave 13 (`DEV_READY(13)`) is **local preparation only; zero retirements; every physical retirement row is `EXTERNAL`**. All `18` `W13-EXT-*` gates below are **`blockingForDevelopment: NO`** under §M8.1 and **`blockingForProductionCutover: YES`** (blocking production retirement, destructive drops, credential revocation, and final §M44 certification). None may be marked `CERTIFIED` without real, attached, independently re-audited external evidence; all `17` `migrationGovernance` contexts stay `LEGACY_AUTHORITY`.
+
+### 4K.1 `W13-EXT-HOSTED-CI`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-HOSTED-CI` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27) |
+| `requirement` | Execute Wave 13 gates, `auth-census` ratchet, `legacy-import-edges` ratchet, all 5 live-PG17 suites, and `retirement-readiness-gate.ts` on hosted GitHub Actions CI runners. |
+| `localStatus` | `PASS` (local Windows mirror + local PG17 `EV13` green). |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | GitHub Actions hosted runner with PostgreSQL 17 service container. |
+| `requiredSecretNames` | Hosted CI runner & PG17 test service configuration *(names only)*. |
+| `requiredEvidence` | Hosted CI workflow run URL, commit SHA, and archived `evidence-index.json` + `w13-gate-report.json`. |
+| `dependencyGateIds` | `W0-EXT-E1` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.2 `W13-EXT-PREREQ-CUTOVERS`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-PREREQ-CUTOVERS` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27) |
+| `requirement` | Aggregate precondition: every prerequisite bounded context is `EXTERNAL_CERTIFIED`, holds `TARGET_AUTHORITY` with an independently verified writer fence (§M35), and has completed its §M8 stabilization window (`W2-EXT-STAGE6-CANARY`, §4B W3, `W4-EXT-DASHBOARD-CUTOVER`, `W6-EXT-KE-AUTHORITY-CUTOVER`, `W7-EXT-CUTOVER`, `W7-EXT-WRITER-FENCE`, `W8-EXT-CUTOVER`, `W9-EXT-CUTOVER`, `W10-EXT-CUTOVER`, `W11-EXT-CUTOVER`, `W12-EXT-CUTOVER`). |
+| `localStatus` | `BLOCKED` (§M8.1 and §M27 forbid production cutover or retirement under `DEV_READY`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production deployments across all Spring, Node, and Go bounded contexts. |
+| `requiredSecretNames` | Per-context production datasource and workload-identity credentials *(names only)*. |
+| `requiredEvidence` | Certified cutover records and closed stabilization windows for every prerequisite `W2`–`W12` cutover gate. |
+| `dependencyGateIds` | `W2-EXT-STAGE6-CANARY`, `W4-EXT-DASHBOARD-CUTOVER`, `W6-EXT-KE-AUTHORITY-CUTOVER`, `W7-EXT-CUTOVER`, `W7-EXT-WRITER-FENCE`, `W8-EXT-CUTOVER`, `W9-EXT-CUTOVER`, `W10-EXT-CUTOVER`, `W11-EXT-CUTOVER`, `W12-EXT-CUTOVER` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.3 `W13-EXT-PROD-BACKUP-BEFORE-RETIRE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-PROD-BACKUP-BEFORE-RETIRE` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27 / §DP22) |
+| `requirement` | Capture real persistent production backups and verify scratch restores (`W0-EXT-G6-BACKUP`, `W0-EXT-G6-RESTORE`) immediately before any destructive table, schema, or FK drop. |
+| `localStatus` | `PASS` (non-destructive dry-run `drop-plan.ts` + `identity-map-archive.ts` proven on local `w13_scratch_*` PG17). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Provider PostgreSQL backup artifacts + safe external scratch restore cluster. |
+| `requiredSecretNames` | `DATABASE_URL`, `CORE_SCRATCH_DATABASE_URL`, per-service `*_DATABASE_URL` *(names only)*. |
+| `requiredEvidence` | Pre-drop `pg_dump` artifact SHA256s + verified external scratch restore manifests. |
+| `dependencyGateIds` | `W0-EXT-G6-BACKUP`, `W0-EXT-G6-RESTORE` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.4 `W13-EXT-WRITE-PATH-REMOVAL`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-WRITE-PATH-REMOVAL` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27 step 1) |
+| `requirement` | Remove legacy domain write routes/mutations (`progress-api`, `planner-api`, `exams-api`, Core KE mutations) and legacy write code (`allowedLegacyFiles`) after each context completes `LEGACY_READ_ONLY` stabilization (`W8-EXT-RETIRE`, `W9-EXT-RETIRE-EXAMS-API`). |
+| `localStatus` | `BLOCKED` (zero routes or files removed locally; import edges ratcheted by `W13-C1`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production BFF and standalone legacy Node services post-cutover. |
+| `requiredSecretNames` | *(none beyond service deployment config)* |
+| `requiredEvidence` | Zero legacy write traffic over stabilization window + boundary/import-edge tests confirming removal + `W13-HUM-RETIREMENT-OWNERS` sign-off. |
+| `dependencyGateIds` | `W13-EXT-PREREQ-CUTOVERS`, `W13-EXT-PROD-BACKUP-BEFORE-RETIRE`, `W8-EXT-RETIRE`, `W9-EXT-RETIRE-EXAMS-API` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.5 `W13-EXT-CREDENTIAL-REVOCATION`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-CREDENTIAL-REVOCATION` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27 steps 2, 6; §M39) |
+| `requirement` | Revoke old service DB write roles (keeping `SELECT` only during `LEGACY_READ_ONLY`) and revoke all temporary migration/backfill/relay DB credentials after cutovers stabilize; enforce DB network ACLs per §M28. |
+| `localStatus` | `BLOCKED` (`revocation-checklist.ts` generates pure inventory only; zero credentials revoked locally). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production PostgreSQL clusters, role/ACL management, and KMS/secret manager. |
+| `requiredSecretNames` | `PROGRESS_DATABASE_URL`, `PLANNER_DATABASE_URL`, `EXAMS_DATABASE_URL`, `SETTINGS_DATABASE_URL`, `ANALYTICS_DATABASE_URL`, `SOCIAL_DATABASE_URL`, `AI_DATABASE_URL`, `GAME_DATABASE_URL`, `KPSS_PLATFORM_*_BACKFILL_*` *(names only)*. |
+| `requiredEvidence` | Audited revocation logs, failed-connection negative proof for old credentials, and DB ACL verification. |
+| `dependencyGateIds` | `W13-EXT-PREREQ-CUTOVERS`, `W13-EXT-WRITE-PATH-REMOVAL` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.6 `W13-EXT-WORKLOAD-IDENTITY-STAGE4`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-WORKLOAD-IDENTITY-STAGE4` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27 step 7; §M30 Stage 4) |
+| `requirement` | Remove `x-service-auth` shared-secret path and helper calls (`SERVICE_AUTH_HEADER`, `createServiceAuthHeaders`, `requireServiceAuth`, etc.) once §M30 Stage 4 verifiable workload identity (mTLS or signed service tokens) runs on every caller (`W6`–`W12` `*-EXT-SERVICE-IDENTITY`). |
+| `localStatus` | `BLOCKED` (`auth-census` ratchets existing `4` `LIT_SERVICE_AUTH` and `41` `SYM_SERVICE_AUTH` entries; zero removed locally). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Deployed workload identity infrastructure (mTLS / signed service tokens) across BFF, Node services, Spring, and Go. |
+| `requiredSecretNames` | `*_SERVICE_AUTH_CALLERS_JSON`, `KPSS_PLATFORM_SERVICE_AUTH_CALLERS_JSON`, workload signing keys/certs *(names only)*. |
+| `requiredEvidence` | `auth-census` showing `LIT_SERVICE_AUTH` / `SYM_SERVICE_AUTH` = `0` on runtime paths + rejected unauthenticated/shared-secret calls in staging/prod. |
+| `dependencyGateIds` | `W6-EXT-SERVICE-IDENTITY`, `W7-EXT-SERVICE-IDENTITY`, `W8-EXT-SERVICE-IDENTITY`, `W9-EXT-SERVICE-IDENTITY`, `W10-EXT-SERVICE-IDENTITY`, `W12-EXT-SERVICE-IDENTITY` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.7 `W13-EXT-SERVICE-ROLE-RESTRICTION`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-SERVICE-ROLE-RESTRICTION` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27 step 7; §M30; §M42) |
+| `requirement` | Remove `SUPABASE_SERVICE_ROLE` (`service_role`) from normal application/runtime paths (`src/lib/supabase/admin.ts` via `src/application/account.ts`, `src/lib/env.ts`) and restrict remaining uses strictly to audited privileged admin/migration/recovery capabilities. |
+| `localStatus` | `BLOCKED` (`auth-census` pins `LIT_SERVICE_ROLE=5` incl. `2` `RUNTIME` entries; zero removed locally). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production Supabase Auth project + authoritative Account Lifecycle & §M40 deletion workflow. |
+| `requiredSecretNames` | `SUPABASE_SERVICE_ROLE` *(name only)*. |
+| `requiredEvidence` | `auth-census` confirming zero unapproved runtime `service_role` usage + audit log of scoped privileged operations. |
+| `dependencyGateIds` | `W2-EXT-STAGE6-CANARY`, `W13-EXT-WORKLOAD-IDENTITY-STAGE4` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.8 `W13-EXT-SIGNED-DELEGATION`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-SIGNED-DELEGATION` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27 step 7; §M30 Stage 3/4) |
+| `requirement` | Replace `userId`-param delegation under service auth (tracked report-only by `RPT_USERID_DELEGATION`, e.g., `InternalBatchTaskQuestionCountRequest`) with §M30 Stage 3 bounded signed delegated-user context or direct token verification while keeping `LIT_USER_ID` (`x-user-id`) runtime usage at zero. |
+| `localStatus` | `BLOCKED` (`LIT_USER_ID` = `0` `RUNTIME` locally; `RPT_USERID_DELEGATION` report-only until Stage 3/4). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Deployed Stage 3/4 signed delegation issuer/verifier across BFF, Node, and Spring services. |
+| `requiredSecretNames` | Workload delegation signing key configuration *(names only)*. |
+| `requiredEvidence` | Contract/integration proofs for bounded signed delegation + `RPT_USERID_DELEGATION` burned down to `0` and ratcheted. |
+| `dependencyGateIds` | `W13-EXT-WORKLOAD-IDENTITY-STAGE4` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.9 `W13-EXT-CRON-DISPATCHER`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-CRON-DISPATCHER` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27; §M31) |
+| `requirement` | Move remaining background slices (`learning`, `planner`, `assessment` trend inputs, `settings` rotation) to target owner workers, stand up the §M31 single-logical dispatcher (`D5` / `W13-HUM-DISPATCHER-OWNER`), and reduce/remove Vercel `/api/cron/nightly`. |
+| `localStatus` | `BLOCKED` (`vercel.json` and `src/application/cron.ts` untouched locally). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Deployed Spring/Node owner workers and §M31 durable dispatcher scheduler. |
+| `requiredSecretNames` | `CRON_SECRET` *(name only)*. |
+| `requiredEvidence` | Dispatcher execution logs across all migrated slices + `vercel.json` / `src/application/cron.ts` retirement diff. |
+| `dependencyGateIds` | `W8-EXT-CRON-MOVE`, `W11-EXT-CUTOVER`, `W13-EXT-PREREQ-CUTOVERS` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.10 `W13-EXT-EVENT-SCHEMA-RETIREMENT`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-EVENT-SCHEMA-RETIREMENT` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27; `C9`) |
+| `requirement` | Retire legacy `EventEnvelope` forms and unversioned payloads once all deployed consumers run on the canonical §C9 envelope; define and enforce runtime schema-registry rejection (mechanism TBD per `C9`). |
+| `localStatus` | `BLOCKED` (only build-time `contracts:check` exists locally; zero runtime schema registry). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Deployed event backbone and runtime schema-registry/validation mechanism across all producers/consumers. |
+| `requiredSecretNames` | `PLATFORM_EVENT_BACKBONE_DATABASE_URL`, `EVENT_BACKBONE_DATABASE_URL` *(names only)*. |
+| `requiredEvidence` | Zero legacy-envelope traffic observed over deprecation window + runtime rejection test for deprecated schemas. |
+| `dependencyGateIds` | `W13-EXT-PREREQ-CUTOVERS` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.11 `W13-EXT-IDENTITY-MAP-ARCHIVE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-IDENTITY-MAP-ARCHIVE` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27 step 5) |
+| `requirement` | Archive compatibility identity maps (`legacy_topic_id -> concept_id` once `W3-OWN-2` exists, `legacy_user -> preparation_id`, `legacy_ke_artifact_map`) as sha256-manifested NDJSON into durable audit storage after zero consumers resolve through them, then drop the map tables. |
+| `localStatus` | `PASS` (`identity-map-archive.ts` proven non-destructive on local `w13_scratch_*` PG17 fixture of `legacy_ke_artifact_map`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production Spring platform DB + durable immutable audit archive store. |
+| `requiredSecretNames` | `KPSS_PLATFORM_DB_URL` *(name only)*. |
+| `requiredEvidence` | Archived NDJSON + SHA256 manifest in audit storage, zero-consumer window log, and post-backup drop DDL log. |
+| `dependencyGateIds` | `W3-EXT-LEGACY-IDS`, `W3-EXT-BASELINE-BACKFILL`, `W13-EXT-PREREQ-CUTOVERS`, `W13-EXT-PROD-BACKUP-BEFORE-RETIRE` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.12 `W13-EXT-SHADOW-ADAPTER-REMOVAL`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-SHADOW-ADAPTER-REMOVAL` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27 step 5) |
+| `requirement` | Drop Spring shadow schemas/tables (`V016`–`V022` backfill/shadow artifacts), dual-read adapters (`SELECTED_PREPARATION_ADAPTER`, `src/lib/migration/contexts.ts`), transitional `analytics-api` split routes (`R-19`), and `social_notifications` inbox proxy (`R-24`) after production cutovers stabilize. |
+| `localStatus` | `BLOCKED` (zero adapters or shadow tables removed locally). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production Core BFF, Node services, and Spring platform DBs after stabilization. |
+| `requiredSecretNames` | `KPSS_PLATFORM_DB_URL`, `ANALYTICS_DATABASE_URL`, `SOCIAL_DATABASE_URL`, `NOTIFICATIONS_DATABASE_URL` *(names only)*. |
+| `requiredEvidence` | Zero adapter/shadow read telemetry + topological drop verification. |
+| `dependencyGateIds` | `W13-EXT-PREREQ-CUTOVERS`, `W13-EXT-PROD-BACKUP-BEFORE-RETIRE` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.13 `W13-EXT-CORE-RESIDUAL-RETIRE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-CORE-RESIDUAL-RETIRE` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M2.3, §M27, `C1`, `C3`, `C4`) |
+| `requirement` | Retire Core residual tables and paths after target authority & extraction owners are certified: `profiles` (`R-13`), `domain_outbox` + `0053` `account.registered` relay (`R-15`, `C1`), `subjects`/`topics` (`R-16`), Core KE public tables (`R-17`), `write_rate_limits` (`R-18`, `W13-HUM-RATE-LIMIT-OWNER`), `workbook_cards` extraction (`R-12`, `W13-HUM-WORKBOOK-TARGET`), `daily_metrics` Drizzle export (`R-12`/`R-21`), and Core `/notlar` FS reader (`R-25`). |
+| `localStatus` | `BLOCKED` (all Core residual tables & `domain_outbox` `ACTIVE_RESIDUAL` preserved locally). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production Core DB + authoritative Spring (`account-lifecycle`, `curriculum-registry`, `knowledge-engine`) and Node (`content-delivery`, Security) targets. |
+| `requiredSecretNames` | `DATABASE_URL` *(name only)*. |
+| `requiredEvidence` | Pre-drop backups (`W13-EXT-PROD-BACKUP-BEFORE-RETIRE`), `W13-HUM-*` target decisions, and post-drop schema verification. |
+| `dependencyGateIds` | `W13-EXT-PREREQ-CUTOVERS`, `W13-EXT-PROD-BACKUP-BEFORE-RETIRE` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.14 `W13-EXT-AUTH-USERS-FK`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-AUTH-USERS-FK` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M27; §M40) |
+| `requirement` | Remove `auth.users` `onDelete: cascade` foreign keys (`0026`, `0038`) and legacy `handle_new_user` / `0053` trigger once Account Lifecycle owns production standing and the §M40 owner-by-owner deletion workflow is live. |
+| `localStatus` | `BLOCKED` (zero Core migrations added or removed locally). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production Supabase Auth + Core DB + live §M40 durable deletion workflow. |
+| `requiredSecretNames` | `DATABASE_URL` *(name only)*. |
+| `requiredEvidence` | Live §M40 deletion workflow verification + schema audit confirming zero `auth.users` FKs remain (`user_id` plain UUID). |
+| `dependencyGateIds` | `W2-EXT-STAGE6-CANARY`, `W13-EXT-PROD-BACKUP-BEFORE-RETIRE`, `W13-EXT-CORE-RESIDUAL-RETIRE` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.15 `W13-EXT-JSONB-LEGACY-ROWS`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-JSONB-LEGACY-ROWS` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (`C4`, `D-W13-7`, `D-W13-8`) |
+| `requirement` | Either run a production backfill rewriting pre-W13 string-scalar `jsonb` rows (`jsonb_typeof(envelope) = 'string'`) in `analytics-api`, `planner-api`, `exams-api` (and Core KE if applicable) to jsonb objects, or formally sign off on keeping tolerant `parseEnvelope` readers permanently. |
+| `localStatus` | `PASS` (new writes emit jsonb objects with identical `canonicalHash` & tolerant readers verified on local PG17 in `W13-J1`/`J2`/`J3`). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production `analytics-api`, `planner-api`, `exams-api`, and Core databases. |
+| `requiredSecretNames` | `ANALYTICS_DATABASE_URL`, `PLANNER_DATABASE_URL`, `EXAMS_DATABASE_URL`, `DATABASE_URL` *(names only)*. |
+| `requiredEvidence` | Production row-type census (`jsonb_typeof = 'string'` count = `0` after backfill) or formal owner sign-off retaining tolerant readers. |
+| `dependencyGateIds` | `W13-EXT-PROD-BACKUP-BEFORE-RETIRE` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.16 `W13-EXT-SETTINGS-COLUMNS`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-SETTINGS-COLUMNS` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (`C4`, `R-23`, `D-W11-1`) |
+| `requirement` | Close the `settings_refresh_schedule` compatibility window and drop legacy `settings` rotation columns in `settings-api` once export/import (`W11-HUM-C7`) and §M31 dispatcher (`D5`) settle in production. |
+| `localStatus` | `BLOCKED` (`W11-HUM-C7` & `D5` remain open locally; zero columns dropped). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production `settings-api` DB and §M31 dispatcher. |
+| `requiredSecretNames` | `SETTINGS_DATABASE_URL` *(name only)*. |
+| `requiredEvidence` | Closed `W11-HUM-C7` disposition, zero legacy-column readers, and post-drop schema check. |
+| `dependencyGateIds` | `W11-EXT-CUTOVER`, `W13-EXT-CRON-DISPATCHER`, `W13-EXT-PROD-BACKUP-BEFORE-RETIRE` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.17 `W13-EXT-AI-FALLBACK-RETIRE`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-AI-FALLBACK-RETIRE` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (`C4`, `R-20`, `D-W10-17`) |
+| `requirement` | Re-point `koc/data.ts`, run `AI_COACH_ORCHESTRATION_IN_AI_API` + `AI_CONTEXT_SOURCE=projection` stably in production, and retire Core AI orchestration (`src/application/ai/**`, `src/lib/ai/**`), `ai-api` `/v1/chat` duplicate, legacy `progress`/`exams` `ai-context` routes/DTOs, and `src/db/schema/ai-coach.ts`. |
+| `localStatus` | `BLOCKED` (Core fallback retained under `W10-OWN-3` until `W10-EXT-CUTOVER`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Production Core BFF, `ai-api`, `read-api`, `progress-api`, and `exams-api`. |
+| `requiredSecretNames` | `AI_DATABASE_URL`, `DATABASE_URL` *(names only)*. |
+| `requiredEvidence` | Closed `W10-EXT-CUTOVER` stabilization + `w10-ai-import-fence` & `auth-census` confirming removal. |
+| `dependencyGateIds` | `W10-EXT-CUTOVER`, `W13-EXT-PROD-BACKUP-BEFORE-RETIRE` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4K.18 `W13-EXT-FINAL-CERTIFICATION`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W13-EXT-FINAL-CERTIFICATION` |
+| `wave` | Wave 13 — Legacy Retirement / Enforcement (§M44) |
+| `requirement` | Final §M44 certification: every canonical bounded context (`17/17`) is in `TARGET_AUTHORITY` or `LEGACY_RETIRED` (or Go explicitly deferred per §M44), CI enforcement is hard-on across all rules (connection audit, workload identity, zero `x-user-id`, zero normal-runtime `service_role`), reconciliation is clean, and migration alerts are converted to steady-state signals. |
+| `localStatus` | `BLOCKED` (`DEV_READY(13)` is local preparation only; zero retirements; all 17 contexts stay `LEGACY_AUTHORITY`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Full production KPSS-OS platform across Core BFF, Spring, Node, and Go. |
+| `requiredSecretNames` | All canonical production environment contracts *(names only)*. |
+| `requiredEvidence` | All `W13-EXT-*` gates `CERTIFIED`, clean cross-context reconciliation, and independent §M44 audit sign-off. |
+| `dependencyGateIds` | `W13-EXT-HOSTED-CI`, `W13-EXT-PREREQ-CUTOVERS`, `W13-EXT-PROD-BACKUP-BEFORE-RETIRE`, `W13-EXT-WRITE-PATH-REMOVAL`, `W13-EXT-CREDENTIAL-REVOCATION`, `W13-EXT-WORKLOAD-IDENTITY-STAGE4`, `W13-EXT-SERVICE-ROLE-RESTRICTION`, `W13-EXT-SIGNED-DELEGATION`, `W13-EXT-CRON-DISPATCHER`, `W13-EXT-EVENT-SCHEMA-RETIREMENT`, `W13-EXT-IDENTITY-MAP-ARCHIVE`, `W13-EXT-SHADOW-ADAPTER-REMOVAL`, `W13-EXT-CORE-RESIDUAL-RETIRE`, `W13-EXT-AUTH-USERS-FK`, `W13-EXT-JSONB-LEGACY-ROWS`, `W13-EXT-SETTINGS-COLUMNS`, `W13-EXT-AI-FALLBACK-RETIRE` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+---
+
 ## 5. Policy Decision Register — Account Lifecycle Stage 6
 
 The Stage-6 LOCAL PREP work identified unresolved runbook values.

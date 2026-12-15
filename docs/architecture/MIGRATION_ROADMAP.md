@@ -139,10 +139,12 @@ flowchart TB
 | `subjects` (`name`, `category`, **`exam_question_count`**, `color`, `sort_order`) | `ACTIVE_RESIDUAL` | KPSS subject taxonomy — exam-specific counts on the row | **Curriculum Registry** subject tree **+** Exam Catalog (`ExamVersion` carries per-section counts) |
 | `topics` (`subject_id`, `name`, `sort_order`) | `ACTIVE_RESIDUAL` | KPSS topic taxonomy | **Curriculum Registry** topic tree (version-scoped) |
 | Knowledge Engine tables in Core schema `public` (`concept`, `block`, `page`, `edge`, `fact_node`, `glossary`, `governance`, `review`, `validation`, `learning_objective`, `derived`, `operational`; there is no Core `knowledge_engine` schema *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)*) | `ACTIVE_RESIDUAL` | full Knowledge Engine authoring graph + governance + review workflow | **Knowledge Engine / Authoring** (Spring) |
-| `domain_outbox` (`event_type` enum, `aggregate_type`, `aggregate_id`, `actor_user_id`, `payload` jsonb, `processed_at`, `attempt_count`, `last_error`) | `ACTIVE_RESIDUAL` (physical) — **but producerless** | table physically present with a `FOR UPDATE SKIP LOCKED` claim query; **migration `0051` dropped every trigger source table**, so **no live producer, no relay, no consumer**. Not the M9.3 pilot source; must not be re-fed from Core (§M9.3). | outbox **pattern** stays; the first real relay + backbone is the **Progress-service pilot** (Wave 1, §M9.3). Retire the producerless Core table under M27 / Wave 13 legacy cleanup. |
-| `write_rate_limits` (migration 0052) | `ACTIVE_RESIDUAL` | durable per-identity write rate limiter | Security / rate-limit capability |
-| `workbook_cards` | `FUTURE_EXTRACTION_CANDIDATE` | workbook flashcards | Content Delivery / Knowledge Engine (per content model) |
-| `daily_metrics` | `LEGACY_PHYSICAL_COMPATIBILITY` (dropped in 0051, removable) | — | retire |
+| `domain_outbox` (`event_type` enum, `aggregate_type`, `aggregate_id`, `actor_user_id`, `payload` jsonb, `processed_at`, `attempt_count`, `last_error`) | `ACTIVE_RESIDUAL` (physical) — **active `account.registered` producer (`0053`)** *(fact corrected by Wave 13 `C1`)* | table physically present with a `FOR UPDATE SKIP LOCKED` claim query; while `0051` dropped older trigger source tables, `0053_account_registered_outbox.sql` writes `account.registered` rows from an `auth.users` trigger and `src/lib/account-lifecycle/registration-relay.ts` reads them (`WAVE13_EXECUTION_BRIEF.md` C1). Still not the M9.3 pilot source; must not be re-fed from extracted domain writes (§M9.3). | outbox **pattern** stays; first real pilot = **Progress-service** (Wave 1, §M9.3). Retire Core `domain_outbox` only after Account Lifecycle owns production registration (`W2-EXT-STAGE6-CANARY`, `W13-EXT-CORE-RESIDUAL-RETIRE`, `R-15`), **not** a W13 local item. |
+| `write_rate_limits` (migration 0052) | `ACTIVE_RESIDUAL` | durable per-identity write rate limiter | Security / rate-limit capability (`W13-HUM-RATE-LIMIT-OWNER` open, `R-18`) |
+| `workbook_cards` | `FUTURE_EXTRACTION_CANDIDATE` | live workbook flashcards (`src/application/workbook.ts`, `src/actions/workbook.ts`; C3) | Content Delivery / Knowledge Engine (extraction target open under `W13-HUM-WORKBOOK-TARGET`, `R-12`) |
+| `daily_metrics` | `LEGACY_PHYSICAL_COMPATIBILITY` (dropped in 0051, `removable: true`) | physical table already dropped in `0051`; Drizzle export `src/db/schema/daily-metrics.ts` (`legacy.ts`) & registry row remain (`C3`) | retire (`R-12` / `R-21`; `W13-HUM-DEAD-CODE`) |
+
+> **Wave 13 factual note (`C1`, `C3`, `WAVE13_EXECUTION_BRIEF.md`):** `domain_outbox` is **not** producerless (`0053` `account.registered` trigger + `registration-relay.ts`) and stays `ACTIVE_RESIDUAL` (`w13-retirement-invariants.test.ts`); `daily_metrics` stays `removable: true`; `workbook_cards` is live and awaits an extraction target (`W13-HUM-WORKBOOK-TARGET`).
 
 ### M2.4 Learner-state schema shape (the migration's hardest data)
 
@@ -699,15 +701,12 @@ into Core (that would break service ownership and the sealed-domain migration).
 | | Value |
 |---|---|
 | **Physical classification** | `ACTIVE_RESIDUAL` in `check-core-runtime-boundaries.ts` — the table object still exists in the Core schema / inventory. *(This doc does not claim that classification has already changed; if the script still says `ACTIVE_RESIDUAL`, that is the current fact.)* |
-| **Live producer authority** | **NONE.** Every original trigger source table was dropped in `0051`; no `SECURITY DEFINER` trigger and no application-code path inserts into it. It is a **producerless legacy / residual physical artifact.** |
+| **Live producer authority** | **NONE for extracted domains; active `account.registered` registration producer (`0053`, Wave 13 `C1`).** Every pre-`0051` domain trigger source table was dropped in `0051`, so no extracted learner/social domain writes here; however, `src/db/migrations/0053_account_registered_outbox.sql` inserts `account.registered` rows from an `auth.users` trigger and `src/lib/account-lifecycle/registration-relay.ts` reads them (`WAVE13_EXECUTION_BRIEF.md` C1). |
 
 - No new extracted-domain producer may be reintroduced into Core to feed it.
 - Any pre-`0051` rows it still holds are history — they are **not** re-emitted or
   fabricated as new events by any M9.3 work.
-- Its retirement is a **cleanup candidate handled under the existing
-  legacy-retirement framework (M27 / Wave 13)**, alongside `daily_metrics` and
-  `workbook_cards` residuals — under normal migration / legacy-cleanup
-  governance, not by this reconciliation and not by M9.3.
+- Its retirement is **not** a Wave 13 local cleanup item (`C1`): `domain_outbox` retires (`R-15` in `WAVE13_RETIREMENT_PLAN.md`) only after Account Lifecycle owns registration in production (`W2-EXT-STAGE6-CANARY` §4.1–4.3 + `W13-EXT-CORE-RESIDUAL-RETIRE`) and the relay moves — never by M9.3 and never locally.
 
 **M9.3 `DEV_READY` exit gate.** Requires a **real live authoritative producer
 path**, not an empty demonstration table:
@@ -1831,6 +1830,17 @@ non-browser, not a generic domain runtime identity, not used to bypass business
 authorization) · every context in `LEGACY_RETIRED` or `TARGET_AUTHORITY` · the
 migration signal set converted to steady-state signals.
 
+> **Wave 13 closure note (`DEV_READY(13)` — `PARTIAL`, CLOSED `2026-12-15` in `WAVE13_CLOSURE.md`):**
+> **local preparation only; zero retirements; every retirement row `EXTERNAL`.**
+> - **Evidence & scope (`D-W13-1`–`D-W13-15`):** Closed on `EV13` (`b0b3f2342f678b60a25f0c3850cfd9ec174d38bd`) and `W13-CG` (`retirement-readiness-gate.ts`, `verdict: PASS`). Delivered locally (`R-28`–`R-33`): `WAVE13_RETIREMENT_PLAN.md` (`R-01`–`R-33`, all `R-01`–`R-27` physical rows `EXTERNAL` / `HUMAN` `R-21`), auth-census CI ratchet (`LIT_SERVICE_AUTH=4`, `LIT_SERVICE_ROLE=5`, `LIT_USER_ID=1` `REDACTION_LIST` only / `0` `RUNTIME`, `SYM_SERVICE_AUTH=41`) + report-only `RPT_USERID_DELEGATION`, legacy-code import-edge ratchet (`24` edges), injected-env DB connection audit + `node-event-backbone` (`EVENT_BACKBONE_DATABASE_URL`, `D-W13-15`), read-only `w13_scratch_*` dry-run tools (`drop-plan`, `identity-map-archive`, `revocation-checklist`), F-JSONB writer fixes (`analytics-api`, `planner-api`, `exams-api`) + Core KE fact probe (`payload=object`, `envelope=object`, `stringRowBehavior=refuses`, `W13-K-fix` not needed), and F5 script-path / W5-F24 required-mode fixes (`E7` `PARTIAL` on `W13-F-F5-OUTSIDE-IMAGE`).
+> - **Roadmap reconciliations (`C1`–`C11`, `WAVE13_EXECUTION_BRIEF.md` §1):**
+>   - `C1`: `domain_outbox` (`0053` `account.registered` trigger + `registration-relay.ts`) is not producerless and stays `ACTIVE_RESIDUAL` until `W2-EXT-STAGE6-CANARY` + `W13-EXT-CORE-RESIDUAL-RETIRE` (`R-15`).
+>   - `C2`–`C3`: "no physical deletion" means no **further** deletion post-`0051`; `daily_metrics` is already physically dropped (`removable: true`); `workbook_cards` is live pending extraction target (`W13-HUM-WORKBOOK-TARGET`).
+>   - `C4`: Missing rows (`R-18`–`R-27`: `write_rate_limits`, Insights `analytics-api` split per §M5 with no governance key `D-W13-11`, Core AI fallback `R-20`, dropped Drizzle exports `R-21`, `allowedLegacyFiles` / Core dead code `R-22`, old `settings` columns `R-23`, `social_notifications` `R-24`, `/notlar` FS path `R-25`, F-JSONB stored rows `R-26`, Learning incident acknowledge `R-27`, `userId`-param delegation `R-05`) are tracked in `WAVE13_RETIREMENT_PLAN.md`.
+>   - `C5`–`C7`, `C11`: W13 prep code is file-disjoint from W12 (`D-W13-14`, `D-XW-4`), General Realtime Delivery was not built in W11 (`C6`), and stale governance strings were owned by their waves' O slices (`C7`, `D-W13-6`, `routeToOwningO: []`).
+>   - `C8`–`C10`: Injected-env connection audit prerequisite closed locally (`W13-RA`); runtime schema registry remains TBD (`W13-EXT-EVENT-SCHEMA-RETIREMENT`, `C9`); `DEV_READY(13)` exit list `E1`–`E11` (`C10`) is recorded in `WAVE13_CLOSURE.md`.
+> - **Unchanged authority:** All `17` `migrationGovernance` contexts stay `LEGACY_AUTHORITY`, zero migrations were added or dropped, `W13-HUM-*` human decisions stay open, and all `18` `W13-EXT-*` gates stay `DEFERRED` or `BLOCKED` in `DEFERRED_EXTERNAL_GATES.md` §4K.
+
 ---
 
 ## M28. Database Ownership Transition
@@ -2344,14 +2354,14 @@ grounded in a real planning request or a canonical §O value.
 - [ ] AI has no foreign-domain DB access on any path; AI mutations route through owner
   Commands; retrieval is from published planes. *(Local `DEV_READY(10)` PASS, CLOSED behind flags in `WAVE10_CLOSURE.md` using fake providers and local services; Core fallback remains under `W10-OWN-3` until `W10-EXT-CUTOVER`.)*
 - [ ] No cross-domain DB access exists anywhere (connection audit + boundary
-  tests green).
+  tests green). *(Wave 13 local prep: `W13-RA` extended `auditDbConnectionAccess` to injected env objects and registered `node-event-backbone` / `EVENT_BACKBONE_DATABASE_URL` [`D-W13-15`], `0` violations locally; production DB ACL enforcement remains `W13-EXT-CREDENTIAL-REVOCATION` / `W13-EXT-FINAL-CERTIFICATION`.)*
 - [ ] No shared universal internal secret; no plain `x-user-id` delegation;
-  workload identity is required and verified.
+  workload identity is required and verified. *(Wave 13 local prep: `W13-C1`/`W13-CG` `auth-census` ratchets `LIT_SERVICE_AUTH=4`, `SYM_SERVICE_AUTH=41`, `LIT_USER_ID=1` `REDACTION_LIST` / `0` `RUNTIME` and inventories `RPT_USERID_DELEGATION`; removal deferred to `W13-EXT-WORKLOAD-IDENTITY-STAGE4` & `W13-EXT-SIGNED-DELEGATION`.)*
 - [ ] `service_role` is absent from all normal application / runtime paths and
   is restricted to explicitly authorized privileged server-side administrative /
   migration / recovery / maintenance capabilities (least privilege at the
   application boundary, audited, scoped, non-browser, not a generic domain
-  runtime identity, not used to bypass business authorization).
+  runtime identity, not used to bypass business authorization). *(Wave 13 local prep: `auth-census` ratchets `LIT_SERVICE_ROLE=5` incl. `2` `RUNTIME` entries; restriction deferred to `W13-EXT-SERVICE-ROLE-RESTRICTION`.)*
 - [ ] Owner workers run in the correct runtime; the single-logical dispatcher
   replaced the monolithic nightly cron.
 - [ ] The outbox relay is operational per logical DB; the event backbone is
@@ -2371,6 +2381,8 @@ grounded in a real planning request or a canonical §O value.
   (Phase 11).
 - [ ] `PLATFORM_ARCHITECTURE.md`, this roadmap, and
   `check-core-runtime-boundaries.ts` reflect the final state.
+
+> **Wave 13 status note (`DEV_READY(13)` in `WAVE13_CLOSURE.md`, `2026-12-15`):** **local preparation only; zero retirements; every retirement row `EXTERNAL`.** All checkboxes above remain unchecked (`- [ ]`): `DEV_READY(13)` is a local preparation gate (`R-28`–`R-33`, ratchets, dry-run tools, F-JSONB/hygiene fixes) and **never** satisfies **TARGET MIGRATION COMPLETE**. All `17` `migrationGovernance` contexts remain `LEGACY_AUTHORITY`, all `W13-HUM-*` decisions remain open, and production certification awaits `DEFERRED_EXTERNAL_GATES.md` §4K (`W13-EXT-FINAL-CERTIFICATION`).
 
 ---
 

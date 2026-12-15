@@ -632,6 +632,8 @@ Abbreviations: `AN = services/analytics-api`, `PL = services/planner-api`, `EX =
 
 Human items (`W13-HUM-*`, §2) are not external gates; the closure lists them separately.
 
+> **§6 Ledger status (`W13-O`, `2026-12-15`):** All `18` `W13-EXT-*` gates above are recorded in `docs/architecture/DEFERRED_EXTERNAL_GATES.md` **§4K** (`§4K.1`–`§4K.18`; `4` `DEFERRED`, `14` `BLOCKED`, **zero `CERTIFIED`**) and summarized in `docs/architecture/WAVE13_CLOSURE.md`. None is satisfied by `DEV_READY(13)`.
+
 ---
 
 ## 7. Window decisions (tech lead, recorded during execution)
@@ -647,7 +649,14 @@ Human items (`W13-HUM-*`, §2) are not external gates; the closure lists them se
 ### 7.0 Window execution record (Path A)
 
 - base HEAD: c090e69dc13fccad71f2b0639c4a43f09a9db08a
-- Path A after `W12-O` (`DEV_READY(12)` PASS, `W12-HUM-GO: approved`, `§4J` used by W12, W13 ledger section `§4K`).
+- Path A after `W12-O` (`DEV_READY(12)` PASS at `c090e69dc13fccad71f2b0639c4a43f09a9db08a`, `W12-HUM-GO: approved`, `§4J` used by W12, W13 ledger section `§4K`).
+
+| Item | Result |
+|---|---|
+| Gate 0 (`§3.1`) | `D-XW-4` + `D-W13-13`/`D-W13-14` + `SW10`/`SW11` recorded in `CROSS_WAVE_SCHEDULE.md`; ledger letters `§4E`–`§4K` verified; F-JSONB hash (`canonicalHash` → `envelope_hash`) and tolerant `parseEnvelope` readers confirmed; `getDbAuditFiles` injected-env check = `11` owned hits, `0` violations; census baseline pinned at `LIT_SERVICE_AUTH=4`, `LIT_SERVICE_ROLE=5`, `LIT_USER_ID=1` (`REDACTION_LIST` only, `0` `RUNTIME`), `SYM_SERVICE_AUTH=41`; DK probe (`w13-ke-fact-jsonb-probe.live-pg`) = `payload=object`, `envelope=object`, `stringRowBehavior=refuses` (`W13-K-fix` not needed). |
+| `EV13` evidence run | `b0b3f2342f678b60a25f0c3850cfd9ec174d38bd` (`pathMode: "A"`, `porcelainAtStart: []`, `porcelainAtEnd: []`, `evidence-index.json` sha256 `f9856f048f2f434cbe5ca63447af1a817d26c3b55d363ebb1afc5b6af6e626a2`, `33/33` indexed entries exit `0`). |
+| `W13-CG` gate real run | `retirement-readiness-gate.ts` (`verdict: PASS`, sha256 `6a5009c3597194ce11d3aa8f5f1e2db6b2d47d030360374b0a5b897acd46d782`, `identity.current: true`, `findings: []`, `postEvidenceDiff: []`, `blockedRows: 33`, `routeToOwningO: []`). |
+| `W13-O` closure | `DEV_READY(13)` — `PARTIAL`, CLOSED (`2026-12-15`): `WAVE13_CLOSURE.md` (local preparation only; zero retirements; every retirement row `EXTERNAL`; `E1`–`E11`, `W13-HUM-*`, `W13-F-F5-OUTSIDE-IMAGE`), `DEFERRED_EXTERNAL_GATES.md` `§4K` (18 `W13-EXT-*` gates, zero `CERTIFIED`), `MIGRATION_ROADMAP.md` (`§M2.3`, `§M9.3`, `§M27`, `§M44`), `CROSS_WAVE_SCHEDULE.md` (`SW10`/`SW11`), and `WAVE13_EXECUTION_BRIEF.md` (`§6`, `§7`). `W13-O` covers these `5` allowlisted docs only (`D-W13-6`); final gates (`typecheck`, `lint`, `test:boundaries`, `--docs-only --require-closure`, `--path-a`, `--report`) + independent QA verified cleanly. |
 
 ### 7.1 Critic round 1 dispositions (2026-11-20, 35 items; each verified read-only at 5781e903 before acting)
 
