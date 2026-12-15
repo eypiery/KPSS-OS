@@ -133,6 +133,10 @@ export function isPidAlive(pid: number): boolean {
 
 export async function terminatePid(pid: number): Promise<void> {
   if (!isPidAlive(pid)) return;
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true });
+    return;
+  }
   try {
     process.kill(pid, "SIGTERM");
   } catch {
@@ -241,9 +245,11 @@ export async function stopHostProcess(
         cwd: REPO_ROOT,
         env: { ...process.env, ...spec.env },
         stdio: ["ignore", outFd, outFd],
-        detached: false,
+        detached: true,
+        windowsHide: true,
         shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(spec.cmd),
       });
+      child.unref();
       fs.closeSync(outFd);
 
       const currentState = readStackState();

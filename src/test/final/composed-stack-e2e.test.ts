@@ -111,7 +111,7 @@ describe.skipIf(!isFinalStackEnabled())("FP-X [Composed Stack] cross-runtime E2E
 
     // 3. Progress -> progress-relay -> event-backbone -> read-api-worker -> read-api-server
     const writeStartedAt = Date.now();
-    const sessionWrite = await httpRequest<{ session: { id: string } }>(
+    const sessionWrite = await httpRequest<{ summary: { id: string } }>(
       `${topology.apiUrls.progress}/v1/study-sessions`,
       {
         method: "POST",
@@ -129,7 +129,7 @@ describe.skipIf(!isFinalStackEnabled())("FP-X [Composed Stack] cross-runtime E2E
       },
     );
     expect(sessionWrite.status, sessionWrite.text).toBe(200);
-    const createdSessionId = sessionWrite.json.session.id;
+    const createdSessionId = sessionWrite.json.summary.id;
 
     // Wait for progress-relay to deliver to event_backbone.messages AND read-api-worker to project into L4
     const studyOutbox = await pollUntil(
@@ -272,7 +272,7 @@ describe.skipIf(!isFinalStackEnabled())("FP-X [Composed Stack] cross-runtime E2E
       };
 
       // 2. Progress learning write + injected duplicate on event_backbone.messages -> 1 consumer receipt & 1 L4 row
-      const studyRes = await httpRequest<{ session: { id: string } }>(
+      const studyRes = await httpRequest<{ summary: { id: string } }>(
         `${topology.apiUrls.progress}/v1/study-sessions`,
         {
           method: "POST",
@@ -290,7 +290,7 @@ describe.skipIf(!isFinalStackEnabled())("FP-X [Composed Stack] cross-runtime E2E
         },
       );
       expect(studyRes.status, studyRes.text).toBe(200);
-      const studySessionId = studyRes.json.session.id;
+      const studySessionId = studyRes.json.summary.id;
 
       const progressMsg = await pollUntil(
         `event_backbone.messages for studySession ${studySessionId}`,

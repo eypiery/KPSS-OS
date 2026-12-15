@@ -173,7 +173,7 @@ describe.skipIf(STACK_SUITE_SKIP)(
       let createdSessionId = "";
       try {
         const writeStarted = Date.now();
-        const res = await httpRequest<{ session: { id: string } }>(
+        const res = await httpRequest<{ summary: { id: string } }>(
           `${topology.apiUrls.progress}/v1/study-sessions`,
           {
             method: "POST",
@@ -191,7 +191,7 @@ describe.skipIf(STACK_SUITE_SKIP)(
           },
         );
         expect(res.status, res.text).toBe(200);
-        createdSessionId = res.json.session.id;
+        createdSessionId = res.json.summary.id;
 
         const outboxCount = await scalarCount(
           dbs.progress`
@@ -263,7 +263,7 @@ describe.skipIf(STACK_SUITE_SKIP)(
       });
 
       try {
-        const res = await httpRequest<{ session: { id: string } }>(
+        const res = await httpRequest<{ summary: { id: string } }>(
           `${topology.apiUrls.progress}/v1/study-sessions`,
           {
             method: "POST",
@@ -281,7 +281,7 @@ describe.skipIf(STACK_SUITE_SKIP)(
           },
         );
         expect(res.status, res.text).toBe(200);
-        expect(typeof res.json.session.id).toBe("string");
+        expect(typeof res.json.summary.id).toBe("string");
 
         await handle.restore();
 
@@ -291,7 +291,7 @@ describe.skipIf(STACK_SUITE_SKIP)(
           target: "event-backbone-db",
           outcome: "PASS_LOCAL",
           expectedInvariant: "Study flow on progress-api succeeds while event-backbone-db is stopped",
-          detail: `Session ${res.json.session.id} persisted while event-backbone-db was down; backbone restored.`,
+          detail: `Session ${res.json.summary.id} persisted while event-backbone-db was down; backbone restored.`,
           durationMs: Date.now() - startedAt,
         });
       } finally {
