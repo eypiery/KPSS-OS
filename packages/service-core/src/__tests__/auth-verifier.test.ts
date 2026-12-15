@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import { SupabaseTokenVerifier, TestTokenVerifier } from "../auth-verifier.js";
 import {
   generateKeyPair,
@@ -15,6 +15,16 @@ describe("Service Core: Cryptographic JWT Verification (JWKS & Claims)", () => {
   let localJwks: JSONWebKeySet;
   const testIssuer = "https://phdjqdsylbouexulzbjj.supabase.co/auth/v1";
   const testAudience = "authenticated";
+
+  const originalEnvExpectedIssuer = process.env.SUPABASE_EXPECTED_ISSUER;
+
+  afterEach(() => {
+    if (originalEnvExpectedIssuer === undefined) {
+      delete process.env.SUPABASE_EXPECTED_ISSUER;
+    } else {
+      process.env.SUPABASE_EXPECTED_ISSUER = originalEnvExpectedIssuer;
+    }
+  });
 
   beforeAll(async () => {
     // Generate an asymmetric ES256 keypair for deterministic local cryptographic testing
@@ -205,6 +215,73 @@ describe("Service Core: Cryptographic JWT Verification (JWKS & Claims)", () => {
     expect((await verifier.verifyToken("not.a.valid.jwt")).valid).toBe(false);
     expect((await verifier.verifyToken("just-a-string")).valid).toBe(false);
     expect((await verifier.verifyToken("")).valid).toBe(false);
+  });
+
+  it("uses SUPABASE_EXPECTED_ISSUER env fallback only when config.expectedIssuer is omitted", async () => {
+    const envIssuer = "http://127.0.0.1:43101/auth/v1";
+    const token = await createSignedToken({}, { issuer: envIssuer });
+    const prev = process.env.SUPABASE_EXPECTED_ISSUER;
+
+    try {
+      process.env.SUPABASE_EXPECTED_ISSUER = envIssuer;
+
+      const envFallbackVerifier = new SupabaseTokenVerifier({
+        localJwks,
+        supabaseUrl: "http://host.docker.internal:43101",
+        expectedAudience: testAudience,
+      });
+      const fallbackResult = await envFallbackVerifier.verifyToken(token);
+      expect(fallbackResult.valid).toBe(true);
+      expect(fallbackResult.claims?.sub).toBe("user-uuid-12345");
+
+      const explicitConfigVerifier = new SupabaseTokenVerifier({
+        localJwks,
+        supabaseUrl: "http://host.docker.internal:43101",
+        expectedIssuer: testIssuer,
+        expectedAudience: testAudience,
+      });
+      const explicitMismatch = await explicitConfigVerifier.verifyToken(token);
+      expect(explicitMismatch.valid).toBe(false);
+      expect(explicitMismatch.claims).toBeUndefined();
+
+      const explicitToken = await createSignedToken({}, { issuer: testIssuer });
+      const explicitMatch = await explicitConfigVerifier.verifyToken(explicitToken);
+      expect(explicitMatch.valid).toBe(true);
+    } finally {
+      if (prev === undefined) {
+        delete process.env.SUPABASE_EXPECTED_ISSUER;
+      } else {
+        process.env.SUPABASE_EXPECTED_ISSUER = prev;
+      }
+    }
+  });
+
+  it("fails closed on mismatching iss when SUPABASE_EXPECTED_ISSUER env fallback is active", async () => {
+    const prev = process.env.SUPABASE_EXPECTED_ISSUER;
+
+    try {
+      process.env.SUPABASE_EXPECTED_ISSUER = "http://127.0.0.1:43101/auth/v1";
+
+      const verifier = new SupabaseTokenVerifier({
+        localJwks,
+        supabaseUrl: "http://host.docker.internal:43101",
+        expectedAudience: testAudience,
+      });
+
+      const mismatchToken = await createSignedToken({}, {
+        issuer: "http://host.docker.internal:43101/auth/v1",
+      });
+      const result = await verifier.verifyToken(mismatchToken);
+      expect(result.valid).toBe(false);
+      expect(result.claims).toBeUndefined();
+      expect(result.error).toMatch(/issuer|validation failed/i);
+    } finally {
+      if (prev === undefined) {
+        delete process.env.SUPABASE_EXPECTED_ISSUER;
+      } else {
+        process.env.SUPABASE_EXPECTED_ISSUER = prev;
+      }
+    }
   });
 });
 
