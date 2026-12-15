@@ -7,7 +7,7 @@ import { createProgressApp } from "./app.js";
 async function main(): Promise<void> {
   const app = createProgressApp();
 
-  await app.server.listen(app.config.port, "127.0.0.1");
+  await app.server.listen(app.config.port, process.env.HOST ?? "127.0.0.1");
 
   app.logger.info("service_started", {
     env: app.config.environment,

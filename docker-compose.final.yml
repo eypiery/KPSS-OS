@@ -4,7 +4,9 @@ x-final-node-dockerfile: &final_node_dockerfile |
   COPY package.json package-lock.json* ./
   COPY packages/contracts/package.json ./packages/contracts/
   COPY packages/curriculum/package.json ./packages/curriculum/
+  COPY packages/planner-program/package.json ./packages/planner-program/
   COPY packages/service-core/package.json ./packages/service-core/
+  COPY packages/study-content/package.json ./packages/study-content/
   COPY packages/external-integrations/package.json ./packages/external-integrations/
   COPY services/ai-api/package.json ./services/ai-api/
   COPY services/analytics-api/package.json ./services/analytics-api/
@@ -23,8 +25,12 @@ x-final-node-dockerfile: &final_node_dockerfile |
   COPY packages/contracts/tsconfig.json ./packages/contracts/
   COPY packages/curriculum/src ./packages/curriculum/src
   COPY packages/curriculum/tsconfig.json ./packages/curriculum/
+  COPY packages/planner-program/src ./packages/planner-program/src
+  COPY packages/planner-program/tsconfig.json ./packages/planner-program/
   COPY packages/service-core/src ./packages/service-core/src
   COPY packages/service-core/tsconfig.json ./packages/service-core/
+  COPY packages/study-content/src ./packages/study-content/src
+  COPY packages/study-content/tsconfig.json ./packages/study-content/
   COPY packages/external-integrations/src ./packages/external-integrations/src
   COPY services/ai-api/src ./services/ai-api/src
   COPY services/ai-api/tsconfig.json ./services/ai-api/
@@ -133,6 +139,11 @@ services:
         condition: service_healthy
       content-api:
         condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -171,6 +182,11 @@ services:
         condition: service_started
       content-api:
         condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3002/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -185,6 +201,11 @@ services:
       - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3003/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -195,6 +216,11 @@ services:
     command: ["npx", "tsx", "services/content-api/src/index.ts"]
     environment:
       - 'CONTENT_SERVICE_AUTH_CALLERS_JSON={"core":"${CONTENT_SERVICE_SECRET:-local-dev-only-core-to-content-placeholder}","game-api":"${GAME_CONTENT_SERVICE_SECRET:-local-dev-only-game-to-content-placeholder}"}'
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3004/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   progress-api:
     build: !override
@@ -202,12 +228,18 @@ services:
       dockerfile_inline: *final_node_dockerfile
     command: ["npx", "tsx", "services/progress-api/src/index.ts"]
     environment:
+      - HOST=0.0.0.0
       - 'PROGRESS_SERVICE_AUTH_CALLERS_JSON={"core":"${PROGRESS_SERVICE_SECRET:-local-dev-only-core-to-progress-placeholder}","read-api":"${READ_API_PROGRESS_SERVICE_SECRET:-local-dev-only-read-api-to-progress-placeholder}","platform-learning":"${KPSS_PLATFORM_LEARNING_BASELINE_CREDENTIAL:-local-dev-only-platform-learning-to-progress-placeholder}","ai-api":"${AI_API_PROGRESS_SERVICE_SECRET:-local-dev-only-ai-to-progress-placeholder}"}'
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3005/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -222,6 +254,11 @@ services:
       - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3006/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -237,6 +274,11 @@ services:
       - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3007/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -252,6 +294,11 @@ services:
       - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3008/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -268,6 +315,11 @@ services:
       - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3009/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -276,11 +328,21 @@ services:
       context: .
       dockerfile_inline: *final_node_dockerfile
     command: ["npx", "tsx", "services/notifications-api/src/index.ts"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3011/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   read-api-server:
     environment:
       - READ_API_AI_LEARNER_CONTEXT_ENABLED=1
       - 'READ_API_SERVICE_AUTH_CALLERS_JSON={"core":"${READ_API_SERVICE_SECRET:-local-dev-only-core-to-read-api-placeholder}","ai-api":"${AI_API_READ_API_SERVICE_SECRET:-local-dev-only-ai-to-read-api-placeholder}"}'
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3010/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   read-api-worker:
     environment:
