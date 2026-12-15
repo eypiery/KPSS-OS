@@ -19,8 +19,37 @@ x-final-node-dockerfile: &final_node_dockerfile |
   COPY services/social-api/package.json ./services/social-api/
   RUN npm ci --ignore-scripts
   COPY tsconfig.json ./
-  COPY packages/ ./packages/
-  COPY services/ ./services/
+  COPY packages/contracts/src ./packages/contracts/src
+  COPY packages/contracts/tsconfig.json ./packages/contracts/
+  COPY packages/curriculum/src ./packages/curriculum/src
+  COPY packages/curriculum/tsconfig.json ./packages/curriculum/
+  COPY packages/service-core/src ./packages/service-core/src
+  COPY packages/service-core/tsconfig.json ./packages/service-core/
+  COPY packages/external-integrations/src ./packages/external-integrations/src
+  COPY services/ai-api/src ./services/ai-api/src
+  COPY services/ai-api/tsconfig.json ./services/ai-api/
+  COPY services/analytics-api/src ./services/analytics-api/src
+  COPY services/analytics-api/tsconfig.json ./services/analytics-api/
+  COPY services/content-api/src ./services/content-api/src
+  COPY services/content-api/generations ./services/content-api/generations
+  COPY services/content-api/tsconfig.json ./services/content-api/
+  COPY services/exams-api/src ./services/exams-api/src
+  COPY services/exams-api/tsconfig.json ./services/exams-api/
+  COPY services/game-api/src ./services/game-api/src
+  COPY services/game-api/db ./services/game-api/db
+  COPY services/game-api/tsconfig.json ./services/game-api/
+  COPY services/notifications-api/src ./services/notifications-api/src
+  COPY services/notifications-api/tsconfig.json ./services/notifications-api/
+  COPY services/planner-api/src ./services/planner-api/src
+  COPY services/planner-api/tsconfig.json ./services/planner-api/
+  COPY services/progress-api/src ./services/progress-api/src
+  COPY services/progress-api/tsconfig.json ./services/progress-api/
+  COPY services/read-api/src ./services/read-api/src
+  COPY services/read-api/tsconfig.json ./services/read-api/
+  COPY services/settings-api/src ./services/settings-api/src
+  COPY services/settings-api/tsconfig.json ./services/settings-api/
+  COPY services/social-api/src ./services/social-api/src
+  COPY services/social-api/tsconfig.json ./services/social-api/
 
 services:
   # Final Phase override DBs (dedicated port block 43100–43119; never 54371)
