@@ -7,10 +7,10 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  /* Bölüm 13.2: Geist Sans — layout.tsx next/font ile --font-geist-sans'ı besler. */
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-geist-sans);
+  /* D-FP-6: Geist Sans body/UI + Plus Jakarta Sans display/heading + Geist Mono telemetry */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-heading: var(--font-display), var(--font-geist-sans), ui-sans-serif, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -28,6 +28,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -40,10 +41,14 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  /* Bölüm 13.1: yalnızca anlam taşıyan üç durum rengi (renk süs değil bilgidir). */
+  --color-surface: var(--app-surface);
+  --color-surface-subtle: var(--app-surface-subtle);
+  --color-canvas: var(--app-canvas);
+  /* Durum renkleri (renk süs değil bilgidir; ikon/etiketle eşlenir). */
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-info: var(--info);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -152,10 +157,106 @@
   animation: shimmer 1.8s ease-in-out infinite;
 }
 
+/*
+ * Calm Focus Atelier — Light & Dark Token Sistemi (D-FP-9 kontrast doğrulamalı).
+ */
+:root {
+  /* Motion & Easing tokens */
+  --motion-duration-fast: 120ms;
+  --motion-duration-base: 200ms;
+  --motion-duration-slow: 360ms;
+  --ease-premium: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Z-index layer scale */
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-header: 30;
+  --z-overlay: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+
+  /* Section Spectrum Accents (Light: >= 4.96:1 on #f4f5f3 & >= 5.1:1 with #fafafa) */
+  --spectrum-amber: #9a5b06;
+  --spectrum-cyan: #0e6f80;
+  --spectrum-indigo: #4b46b5;
+  --spectrum-coral: #b43c35;
+  --spectrum-emerald: #0e6e52;
+  --spectrum-blue: #255c94;
+  --spectrum-community: #2b5eb3;
+  --spectrum-play: #5a6b0d;
+  --spectrum-home: #4c5767;
+
+  /* App Surface Tokens */
+  --app-canvas: #f4f5f3;
+  --app-surface: #ffffff;
+  --app-surface-strong: #f8f9fb;
+  --app-surface-subtle: #e9edf2;
+  --app-surface-selected: #e2e7ef;
+  --app-hover: #e8ecf2;
+  --app-line: #cfd6df;
+  --app-soft-line: #e1e6ec;
+  --app-ink-soft: #525b68;
+  --app-accent: var(--spectrum-amber);
+  --app-accent-warm: #9a5b06;
+  --app-shadow: 0 12px 36px rgb(21 26 34 / 0.08);
+  --app-shadow-deep: 0 24px 64px rgb(17 24 39 / 0.14);
+  --section-accent: var(--spectrum-amber);
+  --section-accent-2: var(--spectrum-blue);
+
+  /* Semantic Palette */
+  --background: #f7f8fa;
+  --foreground: #151a22;
+  --card: #ffffff;
+  --card-foreground: #151a22;
+  --popover: #ffffff;
+  --popover-foreground: #151a22;
+  --primary: #9a5b06;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #525b68;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --destructive: #be123c;
+  --destructive-foreground: #fafafa;
+  --success: #047857;
+  --warning: #a14a07;
+  --danger: #be123c;
+  --info: #1d4ed8;
+  --border: #cfd6df;
+  --input: #7f8896;
+  --ring: var(--section-accent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--ring) 30%, transparent);
+
+  /* Recharts Palette */
+  --chart-1: var(--spectrum-blue);
+  --chart-2: var(--spectrum-emerald);
+  --chart-3: var(--spectrum-amber);
+  --chart-4: var(--spectrum-coral);
+  --chart-5: var(--spectrum-indigo);
+
+  --radius: 0.625rem;
+  --sidebar: #e9edf2;
+  --sidebar-foreground: #151a22;
+  --sidebar-primary: #9a5b06;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #f4f4f5;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #cfd6df;
+  --sidebar-ring: var(--section-accent);
+}
+
 /* Çalışma Notlarım (S5): ilk hover/focus mikro-etkileşimleri (diyagram
    vurguları, ilerleme çubuğu dolumu) bu kuralla devre dışı kalır — tüm
    uygulama için tek, genel bir "reduced motion" anahtarı. */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-fast: 0.001s;
+    --motion-duration-base: 0.001s;
+    --motion-duration-slow: 0.001s;
+  }
+
   *,
   *::before,
   *::after {
@@ -166,99 +267,17 @@
   }
 }
 
-/*
- * Bölüm 13.1 — Renk Sistemi (Dark-First). Light tema aynı token setinin
- * terslenmiş hâlidir; tema geçiş arayüzü Could/S5 kapsamındadır (Bölüm 24),
- * ancak token'lar burada baştan tanımlanır.
- */
-:root {
-  /* "Expo-out" — Apple/Linear panel-açılış eğrisi; varsayılan `ease`den
-     belirgin şekilde daha yumuşak/kasıtlı hisseder (hızlı başlar, yumuşak biter). */
-  --ease-premium: cubic-bezier(0.16, 1, 0.3, 1);
-  --spectrum-amber: #d58d16;
-  --spectrum-cyan: #168294;
-  --spectrum-indigo: #615ccf;
-  --spectrum-coral: #c9574e;
-  --spectrum-emerald: #287b61;
-  --spectrum-blue: #346fa8;
-  --spectrum-community: #3f75cc;
-  --spectrum-play: #8a9f22;
-  --spectrum-home: #68758a;
-  --app-canvas: #f4f5f3;
-  --app-surface: #ffffff;
-  --app-surface-strong: #f8f9fb;
-  --app-surface-subtle: #e9edf2;
-  --app-surface-selected: #e2e7ef;
-  --app-hover: #e8ecf2;
-  --app-line: #cfd6df;
-  --app-soft-line: #e1e6ec;
-  --app-ink-soft: #596575;
-  --app-accent: var(--spectrum-amber);
-  --app-accent-warm: #a5660d;
-  --app-shadow: 0 18px 58px rgb(27 35 47 / 0.1);
-  --app-shadow-deep: 0 28px 82px rgb(17 24 39 / 0.15);
-  --section-accent: var(--spectrum-amber);
-  --section-accent-2: var(--spectrum-blue);
-  --background: #f7f8fa;
-  --foreground: #151a22;
-  --card: #ffffff;
-  --card-foreground: #151a22;
-  --popover: #ffffff;
-  --popover-foreground: #151a22;
-  /* indigo-600 (indigo-500 değil) — WCAG AA denetiminde ortaya çıktı:
-     #6366f1 üzerinde beyaz buton metni yalnızca 4.28:1 (eşik 4.5:1), en sık
-     kullanılan butonun (varsayılan variant) metni teknik olarak başarısız
-     oluyordu. #4f46e5, aynı "indigo" ailesinde kalıp 6.29:1'e çıkarır. */
-  --primary: #a86408;
-  --primary-foreground: #fafafa;
-  --secondary: #f4f4f5; /* zinc-100 */
-  --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a; /* zinc-500 */
-  --accent: #f4f4f5;
-  --accent-foreground: #18181b;
-  /* success/warning/danger: light modda METİN olarak kullanıldıklarında
-     (ör. Dashboard net farkı, form hataları) beyaz üzerinde 4.5:1'i
-     geçmiyorlardı (emerald/amber/rose-500 sırasıyla 2.54/2.15/3.67:1) —
-     700 tonlarına çekildi (dark mod zaten 5.4-9.3:1 ile rahat geçiyordu,
-     orada değişmedi; bkz. `.dark` bloğu). */
-  --destructive: #e11d48; /* rose-600 */
-  --success: #047857; /* emerald-700 */
-  --warning: #b45309; /* amber-700 */
-  --danger: #e11d48; /* rose-600 */
-  /* border/input: hairline'lar hiçbir referans üründe (Linear/Notion/Vercel)
-     literal 3:1'i geçmez (gölge/boşlukla telafi edilir) — zorlamak arayüzü
-     kabalaştırır. Yine de dinlenme durumundaki form sınırlarının biraz daha
-     belirgin olması için ölçülü bir adım koyulaştırıldı. */
-  --border: #e4e4e7; /* zinc-200 — kart/bölüm ayırıcıları (pasif) */
-  --input: #d8d8dd; /* zinc-200/300 arası — form kontrolü sınırı (aktif/işlevsel) */
-  --ring: var(--section-accent);
-  --chart-1: var(--spectrum-blue);
-  --chart-2: var(--spectrum-emerald);
-  --chart-3: var(--spectrum-amber);
-  --chart-4: var(--spectrum-coral);
-  --chart-5: var(--spectrum-indigo);
-  --radius: 0.625rem;
-  --sidebar: #e9edf2;
-  --sidebar-foreground: #151a22;
-  --sidebar-primary: #a86408;
-  --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #f4f4f5;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e4e4e7;
-  --sidebar-ring: var(--section-accent);
-}
-
 .dark {
   --spectrum-amber: #f2b84b;
   --spectrum-cyan: #62d4e2;
-  --spectrum-indigo: #9b98ff;
-  --spectrum-coral: #ff7b70;
+  --spectrum-indigo: #a5a2ff;
+  --spectrum-coral: #ff8a80;
   --spectrum-emerald: #55d69b;
   --spectrum-blue: #69a7ff;
   --spectrum-community: #7fb0ff;
   --spectrum-play: #d6ec63;
   --spectrum-home: #9aa6b6;
+
   --app-canvas: #070a0f;
   --app-surface: #10151d;
   --app-surface-strong: #151b24;
@@ -270,18 +289,17 @@
   --app-ink-soft: #98a3b2;
   --app-accent: var(--spectrum-amber);
   --app-accent-warm: #f2b84b;
-  --app-shadow: 0 26px 80px rgb(0 0 0 / 0.34);
-  --app-shadow-deep: 0 38px 110px rgb(0 0 0 / 0.48);
+  --app-shadow: 0 20px 56px rgb(0 0 0 / 0.34);
+  --app-shadow-deep: 0 32px 84px rgb(0 0 0 / 0.48);
   --section-accent: var(--spectrum-amber);
   --section-accent-2: var(--spectrum-blue);
+
   --background: #070a0f;
   --foreground: #f5f7fb;
   --card: #10151d;
   --card-foreground: #fafafa;
   --popover: #111720;
   --popover-foreground: #fafafa;
-  /* Aynı WCAG düzeltmesi light modla aynı sebepten — dark modda da beyaz
-     buton metni #6366f1 üzerinde 4.28:1'de kalıyordu. */
   --primary: var(--section-accent);
   --primary-foreground: #070a0f;
   --secondary: #171e28;
@@ -290,21 +308,23 @@
   --muted-foreground: #98a3b2;
   --accent: #1b2430;
   --accent-foreground: #fafafa;
-  /* success/warning/danger dark modda zaten 5.4-9.3:1 ile rahat geçiyor
-     (koyu arka plan üzerinde aynı 500 tonları yeterince parlak kalıyor) —
-     yalnızca light mod tonları değişti (bkz. `:root`). */
-  --destructive: #f43f5e; /* rose-500 */
-  --success: #10b981; /* emerald-500 */
-  --warning: #f59e0b; /* amber-500 */
-  --danger: #f43f5e; /* rose-500 */
+  --destructive: #fb7185;
+  --destructive-foreground: #070a0f;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #fb7185;
+  --info: #60a5fa;
   --border: #28313d;
-  --input: #313b49;
+  --input: #647080;
   --ring: var(--section-accent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--ring) 32%, transparent);
+
   --chart-1: var(--spectrum-blue);
   --chart-2: var(--spectrum-emerald);
   --chart-3: var(--spectrum-amber);
   --chart-4: var(--spectrum-coral);
   --chart-5: var(--spectrum-indigo);
+
   --sidebar: #090d13;
   --sidebar-foreground: #fafafa;
   --sidebar-primary: var(--section-accent);
@@ -320,14 +340,15 @@
     @apply border-border outline-ring/50;
   }
   body {
-    /* next/font'un --font-geist-sans değişkeni <body> class'ında tanımlıdır
-       (layout.tsx); <html>'e uygulanırsa CSS custom property yukarı doğru
-       görünmediğinden serif fallback'e düşer — bu yüzden burada, body'de. */
+    /* next/font değişkenleri <body> class'ında tanımlıdır (layout.tsx). */
     @apply bg-background text-foreground font-sans;
     font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
   }
-  /* Vurgu rengiyle seçim — varsayılan mavi seçim tüm renk sistemini bozar. */
+  :where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   ::selection {
     background-color: color-mix(in oklch, var(--primary), transparent 70%);
   }
@@ -336,7 +357,7 @@
   }
 }
 
-/* Route-level atmosphere. The shell changes character without forking the product language. */
+/* Route-level atmosphere. Solid opaque canvas keeps contrast deterministic (D-FP-9). */
 .app-frame[data-section="dashboard"] { --section-accent: var(--spectrum-home); --section-accent-2: var(--spectrum-blue); }
 .app-frame[data-section="koc"] { --section-accent: var(--spectrum-amber); --section-accent-2: var(--spectrum-indigo); }
 .app-frame[data-section="daily"] { --section-accent: var(--spectrum-amber); --section-accent-2: var(--spectrum-coral); }
@@ -346,45 +367,36 @@
 .app-frame[data-section="exams"] { --section-accent: var(--spectrum-blue); --section-accent-2: var(--spectrum-coral); }
 .app-frame[data-section="notes"] { --section-accent: var(--spectrum-emerald); --section-accent-2: var(--spectrum-amber); }
 .app-frame[data-section="analysis"] { --section-accent: var(--spectrum-indigo); --section-accent-2: var(--spectrum-cyan); }
+.app-frame[data-section="social"] { --section-accent: var(--spectrum-community); --section-accent-2: var(--spectrum-blue); }
 .app-frame[data-section="play"] { --section-accent: var(--spectrum-play); --section-accent-2: var(--spectrum-emerald); }
-.app-frame[data-section="settings"] { --section-accent: #9aa6b6; --section-accent-2: var(--spectrum-indigo); }
+.app-frame[data-section="settings"] { --section-accent: var(--spectrum-home); --section-accent-2: var(--spectrum-indigo); }
 
-.app-frame[data-shell-mode="content"] .app-main {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--section-accent) 5%, transparent) 0%, transparent 26%),
-    var(--app-canvas);
-}
-
+.app-frame[data-shell-mode="content"] .app-main,
 .app-frame[data-shell-mode="focus"] .app-main {
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--section-accent) 6%, transparent), transparent 34%),
-    var(--app-canvas);
+  background-color: var(--app-canvas);
 }
 
 .app-frame {
   --primary: var(--section-accent);
   --ring: var(--section-accent);
-  background: var(--app-canvas);
+  background-color: var(--app-canvas);
   color: var(--foreground);
 }
 
 .app-main {
   position: relative;
   isolation: isolate;
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--section-accent) 8%, transparent) 0%, transparent 32%),
-    linear-gradient(315deg, color-mix(in srgb, var(--section-accent-2) 6%, transparent) 0%, transparent 28%),
-    var(--app-canvas);
+  background-color: var(--app-canvas);
 }
 
 .app-main::before {
   position: absolute;
   inset: 0 0 auto;
   z-index: -1;
-  height: 1px;
+  height: 2px;
   content: "";
-  background: linear-gradient(90deg, var(--section-accent), transparent 46%);
-  opacity: 0.7;
+  background-color: var(--section-accent);
+  opacity: 0.65;
 }
 
 .app-page {
@@ -392,14 +404,16 @@
   max-width: 1440px;
   margin-inline: auto;
   padding: 2rem;
-  animation: app-enter 420ms var(--ease-premium) both;
+  animation: app-enter var(--motion-duration-slow) var(--ease-premium) both;
 }
 
 .app-page-heading {
   max-width: 760px;
+  font-family: var(--font-heading);
   font-size: 2.25rem;
-  line-height: 1.08;
+  line-height: 1.1;
   font-weight: 650;
+  text-wrap: balance;
 }
 
 .app-eyebrow {
@@ -411,21 +425,18 @@
 }
 
 .app-surface {
-  background: color-mix(in srgb, var(--app-surface) 94%, var(--section-accent) 6%);
+  background-color: var(--app-surface);
   box-shadow: var(--app-shadow);
 }
 
 .app-section-line {
-  background: linear-gradient(90deg, var(--section-accent), color-mix(in srgb, var(--section-accent-2) 55%, transparent));
+  background-color: var(--section-accent);
 }
 
 .auth-world {
   --section-accent: var(--spectrum-home);
   --section-accent-2: var(--spectrum-indigo);
-  background:
-    linear-gradient(125deg, color-mix(in srgb, var(--section-accent) 14%, transparent), transparent 35%),
-    linear-gradient(305deg, color-mix(in srgb, var(--section-accent-2) 12%, transparent), transparent 42%),
-    var(--app-canvas);
+  background-color: var(--app-canvas);
 }
 
 .auth-grid {
@@ -468,6 +479,7 @@
 
 .home-hero h1 {
   max-width: 760px;
+  font-family: var(--font-heading);
   font-size: clamp(3rem, 7vw, 6.8rem);
   line-height: 0.94;
   font-weight: 680;
@@ -538,6 +550,7 @@
 }
 
 .home-section h2 {
+  font-family: var(--font-heading);
   font-size: clamp(1.8rem, 3vw, 3rem);
   line-height: 1.05;
   font-weight: 650;
@@ -560,7 +573,9 @@
 }
 
 .home-text-link:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--section-accent) 26%, transparent);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 
 .home-task-list {
@@ -847,18 +862,14 @@
      odak halkası yoktu (Bölüm 13 tasarım sistemi denetimi). `<Link>` ve
      `<button>` ikisinde de kullanılabilir. */
   .link-action {
-    @apply rounded underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50;
+    @apply inline-flex min-h-7 items-center rounded px-1 underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40;
   }
 
-  /* Native `<select>` — özel bir listbox bileşeni (ör. base-ui Select) yerine
-     BİLEREK burada kalır: performans sprintinde ölçülen gerçek maliyeti var
-     (her kullanıldığı sayfada +45-52kB bundle, floating-ui/portal içerdiğinden)
-     ve native `<select>` zaten kendi erişilebilirliğini/mobil seçici UX'ini
-     ücretsiz sağlıyor. Asıl sorun hiç JS'e değil, `<Input>`/`<Button>`'dan
-     sapan yükseklik+radius+odaksızlıktı (Bölüm 13 denetimi) — o burada,
-     sıfır JS maliyetiyle düzeltiliyor. 10 farklı dosyada tekrar yazılmasın
-     diye tek class. */
+  .tabular-nums-data {
+    font-variant-numeric: tabular-nums;
+  }
+
   .select-native {
-    @apply h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30;
+    @apply h-10 rounded-lg border border-input bg-background px-3 text-base outline-none transition-colors focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:h-9 md:text-sm dark:bg-[var(--app-surface-subtle)];
   }
 }

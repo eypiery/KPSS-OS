@@ -25,7 +25,7 @@ function Stepper({
   const buttonSize = size === "sm" ? "size-9" : "size-11"
   const valueClass = size === "sm" ? "w-8 text-base" : "w-10 text-lg"
   const buttonClass = cn(
-    "flex items-center justify-center rounded-lg border border-border outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+    "flex cursor-pointer items-center justify-center rounded-lg border border-border bg-card text-foreground outline-none transition-colors duration-150 hover:bg-[var(--app-hover)] focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40 active:scale-[0.98]",
     buttonSize
   )
 

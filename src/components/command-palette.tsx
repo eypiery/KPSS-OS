@@ -112,21 +112,22 @@ export function CommandPalette() {
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop
-          className="fixed inset-0 z-50 bg-black/20 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+          className="fixed inset-0 z-50 bg-black/45 duration-150 supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 dark:bg-black/65"
         />
         <DialogPrimitive.Popup
           aria-label="Komut paleti"
-          className="fixed top-24 left-1/2 z-50 w-full max-w-[calc(100%-2rem)] -translate-x-1/2 overflow-hidden rounded-xl bg-popover text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-200 ease-[var(--ease-premium)] outline-none sm:max-w-lg data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-open:slide-in-from-top-4 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          className="fixed top-24 left-1/2 z-50 w-full max-w-[calc(100%-2rem)] -translate-x-1/2 overflow-hidden rounded-xl border border-[var(--app-line)] bg-popover text-popover-foreground shadow-2xl duration-150 ease-[var(--ease-premium)] outline-none sm:max-w-lg data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-open:slide-in-from-top-4 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
         >
           <div className="flex items-center gap-2 border-b border-border px-3">
-            <Search className="size-4 shrink-0 text-muted-foreground" />
+            <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <input
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleInputKeydown}
+              aria-label="Sayfa veya eylem ara"
               placeholder="Sayfa veya eylem ara…"
-              className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              className="h-11 w-full bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-none md:text-sm"
             />
           </div>
 
@@ -136,7 +137,7 @@ export function CommandPalette() {
             ) : (
               groups.map((group) => (
                 <div key={group.label} className="flex flex-col gap-0.5 py-1">
-                  <span className="px-2 py-1 text-xs font-medium text-muted-foreground">{group.label}</span>
+                  <span className="px-2 py-1 text-xs font-semibold text-muted-foreground">{group.label}</span>
                   {group.items.map((entry) => {
                     const globalIndex = filtered.indexOf(entry);
                     const isActive = globalIndex === activeIndex;
@@ -148,13 +149,13 @@ export function CommandPalette() {
                         onClick={() => go(entry)}
                         onMouseEnter={() => setActiveIndex(globalIndex)}
                         className={cn(
-                          "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
-                          isActive ? "bg-accent text-accent-foreground" : "text-foreground",
+                          "flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40",
+                          isActive ? "bg-[var(--app-hover)] font-medium text-foreground" : "text-foreground",
                         )}
                       >
-                        <Icon className="size-4 shrink-0 text-muted-foreground" />
+                        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                         <span className="flex-1 truncate">{entry.label}</span>
-                        {isActive && <CornerDownLeft className="size-3.5 shrink-0 text-muted-foreground" />}
+                        {isActive && <CornerDownLeft className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
                       </button>
                     );
                   })}
@@ -165,13 +166,13 @@ export function CommandPalette() {
 
           <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
-              <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-sans">↑↓</kbd> gezin
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">↑↓</kbd> gezin
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-sans">↵</kbd> seç
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">↵</kbd> seç
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-sans">esc</kbd> kapat
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">esc</kbd> kapat
             </span>
           </div>
         </DialogPrimitive.Popup>

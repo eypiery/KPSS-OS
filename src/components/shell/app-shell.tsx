@@ -65,19 +65,19 @@ function NavLink({ item, collapsed }: { item: NavItem; collapsed?: boolean }) {
       href={item.href}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "group/nav relative flex min-h-10 items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-sm font-medium outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring/50",
+        "group/nav relative flex min-h-10 items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40",
         isActive
-          ? "bg-[color-mix(in_srgb,var(--section-accent)_13%,var(--app-surface))] text-foreground shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--section-accent)_22%,transparent)]"
+          ? "bg-[var(--app-surface)] font-semibold text-foreground shadow-[inset_0_0_0_1px_var(--app-line)]"
           : "text-muted-foreground hover:bg-[var(--app-hover)] hover:text-foreground",
       )}
     >
       <span
         className={cn(
-          "absolute inset-y-2 left-0 w-0.5 origin-center rounded-full bg-[var(--section-accent)] transition-transform duration-300 ease-[var(--ease-premium)]",
+          "absolute inset-y-2 left-0 w-0.5 origin-center rounded-full bg-[var(--section-accent)] transition-transform duration-200 ease-[var(--ease-premium)]",
           isActive ? "scale-y-100" : "scale-y-0 group-hover/nav:scale-y-50",
         )}
       />
-      <Icon className={cn("size-4 shrink-0 transition-colors duration-200", isActive && "text-[var(--section-accent)]")} />
+      <Icon className={cn("size-4 shrink-0 transition-colors duration-150", isActive && "text-[var(--section-accent)]")} />
       {!collapsed && <span className="truncate">{item.label}</span>}
     </Link>
   );
@@ -94,8 +94,8 @@ function MobileNavLink({ item }: { item: NavItem }) {
       href={item.href}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold transition-colors duration-200",
-        isActive ? "text-foreground" : "text-muted-foreground",
+        "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-[11px] font-semibold outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40",
+        isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     >
       <span className={cn("absolute top-0 h-0.5 w-8 origin-center rounded-full bg-[var(--section-accent)] transition-transform", isActive ? "scale-x-100" : "scale-x-0")} />
@@ -126,11 +126,11 @@ function TopBar({
   const userInitial = userEmail?.[0]?.toLocaleUpperCase("tr-TR") ?? "K";
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-canvas)_88%,transparent)] px-4 backdrop-blur-xl md:px-6">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-[var(--app-soft-line)] bg-[var(--app-canvas)] px-4 md:px-6">
       <div className="flex min-w-0 items-center gap-4 text-sm">
         <div className="hidden items-center gap-2 md:flex">
           <span className="size-2 rounded-full bg-[var(--section-accent)]" aria-hidden="true" />
-          <span className="font-semibold text-foreground">{SECTION_LABELS[section]}</span>
+          <span className="font-heading font-semibold text-foreground">{SECTION_LABELS[section]}</span>
         </div>
         <span className="hidden h-5 w-px bg-[var(--app-line)] md:inline" />
         <ExamCountdown examConfig={examConfig} />
@@ -147,11 +147,12 @@ function TopBar({
         <button
           type="button"
           onClick={openCommandPalette}
-          className="flex h-10 items-center gap-2 rounded-lg bg-[var(--app-surface)] px-3 text-xs text-muted-foreground shadow-sm outline-none ring-1 ring-[var(--app-soft-line)] transition-all hover:-translate-y-px hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          aria-label="Hızlı arama ve gezinme"
+          className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-[var(--app-line)] bg-[var(--app-surface)] px-3 text-xs font-medium text-muted-foreground outline-none transition-colors duration-150 hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40"
         >
-          <Search className="size-3.5" />
+          <Search className="size-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">Ara</span>
-          <kbd className="hidden rounded bg-[var(--app-surface-subtle)] px-1 py-0.5 font-sans text-[10px] sm:inline">
+          <kbd className="hidden rounded border border-[var(--app-soft-line)] bg-[var(--app-surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-foreground sm:inline">
             ⌘K
           </kbd>
         </button>
@@ -159,7 +160,7 @@ function TopBar({
           aria-label={disciplineScore !== null ? `Disiplin skoru ${disciplineScore}` : "Disiplin skoru — henüz hesaplanmadı"}
           className="hidden h-10 items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground sm:flex"
         >
-          <span className="size-1.5 rounded-full bg-[var(--spectrum-emerald)]" />
+          <span className="size-1.5 rounded-full bg-[var(--spectrum-emerald)]" aria-hidden="true" />
           Disiplin <strong className="text-xs text-foreground tabular-nums">{disciplineScore !== null ? disciplineScore : "—"}</strong>
         </div>
         {activeInsight ? (
@@ -176,7 +177,7 @@ function TopBar({
             render={
               <button
                 type="button"
-                className="flex size-10 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--section-accent)_16%,var(--app-surface))] text-xs font-bold text-[var(--section-accent)] outline-none ring-1 ring-[color-mix(in_srgb,var(--section-accent)_30%,transparent)] transition-all hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="flex size-10 cursor-pointer items-center justify-center rounded-full border border-[var(--section-accent)] bg-[var(--app-surface)] text-xs font-bold text-[var(--section-accent)] outline-none transition-colors duration-150 hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40"
                 aria-label="Hesap menüsü"
               >
                 {userInitial}
@@ -185,18 +186,18 @@ function TopBar({
           />
           <PopoverContent align="end" className="w-64">
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 px-1 pb-2">
-                <div className="flex size-8 items-center justify-center rounded-md bg-[var(--app-surface-selected)]">
+              <div className="flex items-center gap-2.5 px-1 pb-2">
+                <div className="flex size-8 items-center justify-center rounded-md bg-[var(--app-surface-selected)] text-foreground">
                   <UserRound className="size-4" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-medium">KPSS-OS hesabı</div>
+                  <div className="text-sm font-medium text-foreground">KPSS-OS hesabı</div>
                   <div className="truncate text-xs text-muted-foreground">{userEmail ?? "Oturum açık"}</div>
                 </div>
               </div>
               <Link
                 href="/ayarlar"
-                className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="flex min-h-10 items-center gap-2 rounded-md px-2.5 py-2 text-sm text-foreground outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
               >
                 <Settings className="size-4 text-muted-foreground" aria-hidden="true" />
                 Ayarlar
@@ -204,7 +205,7 @@ function TopBar({
               <form action={signOut}>
                 <button
                   type="submit"
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-danger outline-none transition-colors hover:bg-danger/10 focus-visible:ring-2 focus-visible:ring-ring/40"
+                  className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-danger outline-none transition-colors hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-destructive focus-visible:ring-2 focus-visible:ring-destructive/40"
                 >
                   <LogOut className="size-4" aria-hidden="true" />
                   Çıkış yap
@@ -226,17 +227,17 @@ function DesktopSidebar() {
   return (
     <aside
       className={cn(
-        "relative z-20 hidden shrink-0 flex-col border-r border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--sidebar)_92%,transparent)] px-3 py-4 backdrop-blur-xl transition-[width] duration-300 ease-[var(--ease-premium)] md:flex",
+        "relative z-20 hidden shrink-0 flex-col border-r border-[var(--app-soft-line)] bg-[var(--sidebar)] px-3 py-4 transition-[width] duration-200 ease-[var(--ease-premium)] md:flex",
         isSidebarCollapsed ? "w-[72px]" : "w-[268px]",
       )}
     >
-      <div className="mb-7 flex h-11 items-center gap-3 px-2">
-        <div className="relative flex size-10 items-center justify-center rounded-lg bg-[var(--app-surface)] text-sm font-black text-foreground ring-1 ring-[var(--app-soft-line)]">
+      <div className="mb-6 flex h-11 items-center gap-3 px-2">
+        <div className="relative flex size-10 items-center justify-center rounded-lg border border-[var(--app-line)] bg-[var(--app-surface)] font-heading text-sm font-black text-foreground">
           K<span className="absolute -right-1 -bottom-1 size-2.5 rounded-full border-2 border-[var(--sidebar)] bg-[var(--section-accent)]" />
         </div>
         {!isSidebarCollapsed && (
           <div className="min-w-0">
-            <div className="text-sm font-bold leading-none">KPSS-OS</div>
+            <div className="font-heading text-sm font-bold leading-none text-foreground">KPSS-OS</div>
             <div className="mt-1.5 text-xs text-muted-foreground">Öğrenci alanı</div>
           </div>
         )}
@@ -258,8 +259,9 @@ function DesktopSidebar() {
                   <button
                     type="button"
                     onClick={() => setOpenGroups((current) => ({ ...current, [group.module]: !isOpen }))}
-                    className="flex min-h-9 items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="flex min-h-10 cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
                     aria-expanded={isOpen}
+                    aria-label={group.label}
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <ModuleIcon className="size-3.5 shrink-0" aria-hidden="true" />
@@ -289,10 +291,10 @@ function DesktopSidebar() {
       <button
         type="button"
         onClick={toggleSidebar}
-        className="mt-3 flex min-h-9 items-center gap-2 rounded-md px-2.5 py-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="mt-3 flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
         aria-label={isSidebarCollapsed ? "Sidebar genişlet" : "Sidebar daralt"}
       >
-        {isSidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+        {isSidebarCollapsed ? <PanelLeftOpen className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
         {!isSidebarCollapsed && "Daralt"}
       </button>
     </aside>
@@ -311,19 +313,19 @@ function FabMenuContent() {
     <div className="flex w-48 flex-col gap-1">
       <Link
         href="/gunluk"
-        className="rounded-md px-2.5 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+        className="flex min-h-10 items-center rounded-md px-2.5 py-2 text-sm font-medium text-foreground outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
       >
         Soru Girişi
       </Link>
       <Link
         href="/yanlislar?ekle=1"
-        className="rounded-md px-2.5 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+        className="flex min-h-10 items-center rounded-md px-2.5 py-2 text-sm font-medium text-foreground outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
       >
         Yanlış Ekle
       </Link>
       <Link
         href="/denemeler/yeni"
-        className="rounded-md px-2.5 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+        className="flex min-h-10 items-center rounded-md px-2.5 py-2 text-sm font-medium text-foreground outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
       >
         Deneme Ekle
       </Link>
@@ -339,10 +341,10 @@ function DesktopFab() {
           <Button
             type="button"
             size="icon-lg"
-            className="fixed right-7 bottom-7 z-30 hidden size-12 rounded-full bg-[var(--section-accent)] text-[#070a0f] shadow-[0_12px_36px_color-mix(in_srgb,var(--section-accent)_32%,transparent)] transition-transform hover:-translate-y-1 md:flex"
+            className="fixed right-7 bottom-7 z-30 hidden size-12 rounded-full bg-[var(--section-accent)] text-[var(--primary-foreground)] shadow-[var(--app-shadow)] transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[var(--section-accent)] md:flex"
             aria-label="Hızlı giriş"
           >
-            <Plus className="size-5" />
+            <Plus className="size-5" aria-hidden="true" />
           </Button>
         }
       />
@@ -359,14 +361,17 @@ function MobileTabBar() {
   const moreItems = getOverflowNavigationItems();
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-[72px] items-stretch border-t border-[var(--app-line)] bg-[color-mix(in_srgb,var(--app-surface)_92%,transparent)] px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+    <nav
+      aria-label="Mobil alt navigasyon"
+      className="fixed inset-x-0 bottom-0 z-30 flex h-[72px] items-stretch border-t border-[var(--app-line)] bg-[var(--app-surface)] px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
       {mobileItems.map((item) => (
         <MobileNavLink key={item.href} item={item} />
       ))}
 
       <Sheet open={isMoreOpen} onOpenChange={setIsMoreOpen}>
-        <SheetTrigger className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold text-muted-foreground">
-          <Menu className="size-4 shrink-0" />
+        <SheetTrigger className="flex min-h-11 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40">
+          <Menu className="size-[18px] shrink-0" aria-hidden="true" />
           <span className="w-full truncate text-center">Daha Fazla</span>
         </SheetTrigger>
         <SheetContent side="bottom">
@@ -428,7 +433,7 @@ export function AppShell({
       <CommandPalette />
       <a
         href="#main-content"
-        className="sr-only z-50 rounded-md bg-[var(--app-surface)] px-3 py-2 text-sm text-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:ring-2 focus:ring-ring/50"
+        className="sr-only z-50 rounded-md border border-[var(--app-line)] bg-[var(--app-surface)] px-3 py-2 text-sm font-medium text-foreground shadow-md focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:outline-2 focus:outline-offset-2 focus:outline-ring focus:ring-2 focus:ring-ring/50"
       >
         İçeriğe geç
       </a>

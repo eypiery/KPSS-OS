@@ -42,11 +42,11 @@ export function ExamCountdown({ examConfig }: { examConfig: ExamConfig | null })
         <span className="text-sm font-semibold text-[var(--section-accent)]">Sınav günü</span>
       ) : (
         <div className="flex items-baseline gap-1.5" aria-label="Sınava kalan süre">
-          <strong className="text-lg font-semibold text-foreground tabular-nums">
+          <strong className="font-heading text-lg font-semibold text-foreground tabular-nums">
             {remaining?.days ?? "--"}
           </strong>
-          <span className="text-[10px] font-semibold text-muted-foreground uppercase">gün</span>
-          <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
+          <span className="text-[11px] font-semibold text-muted-foreground uppercase">gün</span>
+          <span className="hidden font-mono text-xs text-muted-foreground tabular-nums sm:inline">
             {remaining
               ? `${String(remaining.hours).padStart(2, "0")}:${String(remaining.minutes).padStart(2, "0")}:${String(remaining.seconds).padStart(2, "0")}`
               : "--:--:--"}
