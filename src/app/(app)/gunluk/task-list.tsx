@@ -2,6 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { CornerDownLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { setTaskStatus } from "@/actions/tasks";
@@ -45,13 +46,13 @@ export function TaskList({ tasks }: { tasks: TodayTask[] }) {
   }
 
   if (tasks.length === 0) {
-    return <p className="text-sm text-muted-foreground">Bugün için planlı görev yok.</p>;
+    return <p className="text-sm leading-6 text-muted-foreground">Bugün için planlı görev yok.</p>;
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2.5">
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm font-medium text-danger">
           {error}
         </p>
       ) : null}
@@ -59,17 +60,30 @@ export function TaskList({ tasks }: { tasks: TodayTask[] }) {
         const isDone = task.status === "tamamlandi";
         const isSoruCozumu = task.type === "soru_cozumu" && task.targetQuestions !== null;
         return (
-          <div key={task.id} className="flex flex-col gap-1.5 rounded-md border border-border p-2.5">
-            <div className="flex items-center gap-2">
+          <div
+            key={task.id}
+            className={`flex flex-col gap-2 rounded-xl border p-3 transition-colors ${
+              isDone
+                ? "border-[color-mix(in_srgb,var(--success)_35%,var(--app-line))] bg-[color-mix(in_srgb,var(--success)_8%,var(--app-surface))]"
+                : "border-[var(--app-soft-line)] bg-[var(--app-surface-strong)]"
+            }`}
+          >
+            <div className="flex items-start gap-3">
               <input
                 type="checkbox"
                 checked={isDone}
                 onChange={() => toggle(task)}
                 aria-label={`${task.title} tamamlandı`}
-                className="size-5 shrink-0 accent-primary"
+                className="mt-0.5 size-6 shrink-0 cursor-pointer rounded accent-primary"
               />
-              <div className="flex flex-1 flex-col">
-                <span className={isDone ? "text-sm text-muted-foreground line-through" : "text-sm"}>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span
+                  className={
+                    isDone
+                      ? "text-sm font-medium text-muted-foreground line-through"
+                      : "text-sm font-medium text-foreground"
+                  }
+                >
                   {task.title}
                 </span>
                 <span className="text-xs text-muted-foreground">
@@ -77,15 +91,21 @@ export function TaskList({ tasks }: { tasks: TodayTask[] }) {
                   {task.subjectName ? ` · ${task.subjectName}` : ""}
                 </span>
               </div>
-              {task.carriedFromTaskId && <Badge variant="outline">↩ Devir</Badge>}
+              {task.carriedFromTaskId && (
+                <Badge variant="outline" className="shrink-0">
+                  <CornerDownLeft className="size-3" aria-hidden="true" />
+                  Devir
+                </Badge>
+              )}
             </div>
             {isSoruCozumu && (
-              <div className="flex items-center gap-2 pl-7">
+              <div className="flex items-center gap-2.5 pl-9">
                 <Progress
                   value={Math.min(100, (task.completedQuestions / (task.targetQuestions ?? 1)) * 100)}
+                  aria-label={`${task.title} soru ilerlemesi`}
                   className="h-1.5"
                 />
-                <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                <span className="whitespace-nowrap text-xs font-medium text-muted-foreground tabular-nums">
                   {task.completedQuestions}/{task.targetQuestions}
                 </span>
               </div>

@@ -22,11 +22,13 @@ export default async function ProgramPage() {
   }
 
   return (
-    <div className="app-page flex flex-col gap-7">
-      <header className="border-b border-[var(--app-line)] pb-7">
+    <div className="app-page flex flex-col gap-6">
+      <header className="border-b border-[var(--app-line)] pb-6">
         <p className="app-eyebrow">Stratejik plan</p>
-        <h1 className="app-page-heading mt-3">Sınav gününe giden bütün rota.</h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Günleri tek tek yönet; fazları, yükü ve dinlenme ritmini birlikte gör.</p>
+        <h1 className="app-page-heading mt-2.5">Sınav gününe giden bütün rota.</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7">
+          Günleri tek tek yönet; fazları, yükü ve dinlenme ritmini birlikte gör.
+        </p>
       </header>
       <ProgramView days={days} />
     </div>

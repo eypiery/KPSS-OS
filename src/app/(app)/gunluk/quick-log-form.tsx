@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChipToggle } from "@/components/ui/chip-toggle";
 import {
@@ -44,7 +45,12 @@ function TopicAutocomplete({
       itemToStringLabel={(t: TopicOption) => t.name}
       isItemEqualToValue={(a: TopicOption, b: TopicOption) => a.id === b.id}
     >
-      <ComboboxInput placeholder="Konu ara…" showTrigger={false} />
+      <ComboboxInput
+        id="quick-log-topic"
+        aria-label="Konu ara"
+        placeholder="Konu ara…"
+        showTrigger={false}
+      />
       <ComboboxContent>
         <ComboboxEmpty>Konu bulunamadı.</ComboboxEmpty>
         <ComboboxList>
@@ -192,8 +198,13 @@ export function QuickLogForm({
   const isPending = createMutation.isPending || updateMutation.isPending;
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-border p-4">
-      <h2 className="text-sm font-medium text-muted-foreground">Hızlı Soru Girişi</h2>
+    <div className="flex flex-col gap-5 p-5 sm:p-6">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="font-heading text-base font-semibold text-foreground">Hızlı Soru Girişi</h2>
+        <span className="text-xs font-medium text-muted-foreground tabular-nums">
+          Toplam {questionCount} soru
+        </span>
+      </div>
 
       <div className="flex flex-col gap-2">
         <Label>Ders</Label>
@@ -214,11 +225,11 @@ export function QuickLogForm({
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label>Konu</Label>
+        <Label htmlFor="quick-log-topic">Konu</Label>
         <TopicAutocomplete topics={topicsForSubject} value={topicId} onChange={setTopicId} />
       </div>
 
-      <div className="flex justify-center gap-4">
+      <div className="flex flex-wrap items-center justify-center gap-4 rounded-xl bg-[var(--app-surface-subtle)] px-3 py-4 sm:gap-6">
         <Stepper label="Doğru" value={correct} onChange={setCorrect} />
         <Stepper label="Yanlış" value={wrong} onChange={setWrong} />
         <Stepper label="Boş" value={blank} onChange={setBlank} />
@@ -226,36 +237,51 @@ export function QuickLogForm({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="source">Kaynak (opsiyonel)</Label>
-        <Input id="source" value={source} onChange={(e) => setSource(e.target.value)} />
+        <Input
+          id="source"
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+          placeholder="Örn. Pegem Deneme / Soru Bankası"
+        />
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="rounded-lg border border-danger/30 bg-[color-mix(in_srgb,var(--danger)_10%,var(--app-surface))] px-3 py-2 text-sm font-medium text-danger">
           {error}
         </p>
       ) : null}
 
-      <Button type="button" disabled={isPending || questionCount === 0} onClick={handleSubmit}>
+      <Button
+        type="button"
+        size="lg"
+        data-primary-action="true"
+        className="h-11 w-full"
+        disabled={isPending || questionCount === 0}
+        onClick={handleSubmit}
+      >
         {isPending ? "Kaydediliyor…" : isEditing ? "Güncelle" : "Kaydet"}
       </Button>
 
       {lastEntry ? (
-        <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
-          <span>
-            Son giriş: {lastEntry.subjectName}/{lastEntry.topicName} · {lastEntry.questionCount} soru
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--app-soft-line)] bg-[var(--app-surface-strong)] px-3.5 py-2.5 text-sm">
+          <span className="inline-flex min-w-0 items-center gap-2 text-foreground tabular-nums">
+            <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
+            <span className="truncate">
+              Son giriş: {lastEntry.subjectName}/{lastEntry.topicName} · {lastEntry.questionCount} soru
+            </span>
           </span>
-          <span className="flex gap-2">
+          <span className="flex items-center gap-1">
             <button
               type="button"
               onClick={handleUndo}
-              className="link-action"
+              className="inline-flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-xs font-semibold text-foreground underline underline-offset-4 transition-colors hover:bg-[var(--app-hover)]"
             >
               Geri Al
             </button>
             <button
               type="button"
               onClick={handleEdit}
-              className="link-action"
+              className="inline-flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-xs font-semibold text-foreground underline underline-offset-4 transition-colors hover:bg-[var(--app-hover)]"
             >
               Düzenle
             </button>

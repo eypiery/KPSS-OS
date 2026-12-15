@@ -18,9 +18,12 @@ export function DisiplinHalkasi({ score, className }: { score: number | null; cl
   const offset = circumference * (1 - clamped / 100);
 
   return (
-    <div className={cn("relative flex size-24 items-center justify-center", className)}>
-      <svg viewBox="0 0 100 100" className="size-24 -rotate-90">
-        <circle cx="50" cy="50" r={radius} strokeWidth="8" className="fill-none stroke-border" />
+    <div
+      className={cn("relative flex size-24 items-center justify-center rounded-full bg-[var(--app-surface)]", className)}
+      aria-label={score !== null ? `Disiplin skoru ${score} / 100` : "Disiplin skoru henüz hesaplanmadı"}
+    >
+      <svg viewBox="0 0 100 100" className="size-24 -rotate-90" aria-hidden="true">
+        <circle cx="50" cy="50" r={radius} strokeWidth="8" className="fill-none stroke-[var(--app-soft-line)]" />
         {score !== null && (
           <circle
             cx="50"
@@ -40,7 +43,7 @@ export function DisiplinHalkasi({ score, className }: { score: number | null; cl
           />
         )}
       </svg>
-      <span className="absolute text-lg font-semibold tabular-nums">
+      <span className="absolute rounded-full bg-[var(--app-surface)] px-2 py-0.5 font-heading text-xl font-semibold text-foreground tabular-nums">
         {score !== null ? score : "—"}
       </span>
     </div>

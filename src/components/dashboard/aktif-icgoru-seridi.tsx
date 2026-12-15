@@ -1,10 +1,43 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { X } from "lucide-react";
+import { AlertTriangle, Info, OctagonAlert, X } from "lucide-react";
 import { markInsightRead } from "@/actions/insights";
 import { Button } from "@/components/ui/button";
 import type { ActiveInsight } from "@/app/(app)/dashboard-data";
+
+const SEVERITY_META: Record<
+  ActiveInsight["severity"],
+  {
+    label: string;
+    borderClass: string;
+    surfaceClass: string;
+    badgeClass: string;
+    Icon: typeof AlertTriangle;
+  }
+> = {
+  kritik: {
+    label: "Kritik uyarı",
+    borderClass: "border-l-danger",
+    surfaceClass: "bg-[color-mix(in_srgb,var(--danger)_8%,var(--app-surface))]",
+    badgeClass: "text-danger",
+    Icon: OctagonAlert,
+  },
+  uyari: {
+    label: "Dikkat",
+    borderClass: "border-l-warning",
+    surfaceClass: "bg-[color-mix(in_srgb,var(--warning)_8%,var(--app-surface))]",
+    badgeClass: "text-warning",
+    Icon: AlertTriangle,
+  },
+  bilgi: {
+    label: "Bilgi notu",
+    borderClass: "border-l-info",
+    surfaceClass: "bg-[color-mix(in_srgb,var(--info)_8%,var(--app-surface))]",
+    badgeClass: "text-info",
+    Icon: Info,
+  },
+};
 
 /**
  * Bölüm 6.1/15.1 — Aktif İçgörü şeridi: "varsa, amber zemin, kapatılabilir...
@@ -22,17 +55,34 @@ export function AktifIcgoruSeridi({ insight }: { insight: ActiveInsight }) {
 
   if (dismissed) return null;
 
+  const meta = SEVERITY_META[insight.severity];
+  const Icon = meta.Icon;
+
   return (
-    <div className="flex items-start justify-between gap-3 border-l-2 border-warning bg-[color-mix(in_srgb,var(--warning)_8%,var(--app-surface))] px-4 py-3 text-sm shadow-[var(--app-shadow)]">
-      <div>
-        <p className="font-medium">{insight.title}</p>
-        <p className="text-muted-foreground">{insight.body}</p>
-        {error && <p className="mt-1 text-destructive">{error}</p>}
+    <aside
+      aria-label="Aktif çalışma içgörüsü"
+      className={`flex items-start justify-between gap-3 rounded-xl border border-[var(--app-line)] border-l-4 ${meta.borderClass} ${meta.surfaceClass} px-4 py-3.5 text-sm shadow-[var(--app-shadow)]`}
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <span className={`mt-0.5 shrink-0 ${meta.badgeClass}`} aria-hidden="true">
+          <Icon className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <p className={`text-xs font-semibold ${meta.badgeClass}`}>{meta.label}</p>
+          <p className="mt-0.5 font-heading font-semibold text-foreground">{insight.title}</p>
+          <p className="mt-1 leading-relaxed text-muted-foreground">{insight.body}</p>
+          {error ? (
+            <p role="alert" className="mt-1.5 text-xs font-medium text-danger">
+              {error}
+            </p>
+          ) : null}
+        </div>
       </div>
       <Button
         type="button"
         variant="ghost"
         size="icon"
+        className="size-11 shrink-0 sm:size-9"
         aria-label="İçgörüyü kapat"
         disabled={isPending}
         onClick={() => {
@@ -47,8 +97,8 @@ export function AktifIcgoruSeridi({ insight }: { insight: ActiveInsight }) {
           });
         }}
       >
-        <X className="size-4" />
+        <X className="size-4" aria-hidden="true" />
       </Button>
-    </div>
+    </aside>
   );
 }
