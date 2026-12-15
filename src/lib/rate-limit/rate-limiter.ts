@@ -19,15 +19,17 @@ export async function consumeRateLimit(
   const windowMs = policy.windowSeconds * 1000;
   const windowStartMs = Math.floor(nowMs / windowMs) * windowMs;
   const windowStart = new Date(windowStartMs);
+  const windowStartIso = windowStart.toISOString();
+  const nowIso = now.toISOString();
 
   try {
     const rows = await sql<{ count: number }[]>`
       INSERT INTO write_rate_limits (limiter_key, window_start, request_count, updated_at)
-      VALUES (${key}, ${windowStart}, 1, ${now})
+      VALUES (${key}, ${windowStartIso}::timestamptz, 1, ${nowIso}::timestamptz)
       ON CONFLICT (limiter_key, window_start)
       DO UPDATE SET
         request_count = write_rate_limits.request_count + 1,
-        updated_at = ${now}
+        updated_at = ${nowIso}::timestamptz
       RETURNING request_count as "count"
     `;
 

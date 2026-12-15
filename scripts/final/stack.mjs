@@ -370,6 +370,7 @@ async function handleUp(flags) {
         ...process.env,
         KPSS_FINAL_LOCAL: "1",
         KPSS_FINAL_CORE_DB_URL: dbById["core-db"].url,
+        KPSS_FINAL_SPRING_DB_URL: dbById["spring-db"].url,
         KPSS_FINAL_SUPABASE_URL: topology.stub.baseUrl,
         KPSS_FINAL_STUB_SERVICE_ROLE_TOKEN: topology.stub.env.KPSS_FINAL_STUB_SERVICE_ROLE_TOKEN,
         SETTINGS_API_BASE_URL: topology.apiUrls.settings,

@@ -196,7 +196,9 @@ describe.skipIf(STACK_SUITE_SKIP)(
         const outboxCount = await scalarCount(
           dbs.progress`
             SELECT count(*)::int AS n FROM domain_outbox
-            WHERE aggregate_id = ${learner.userId} AND envelope::text LIKE ${`%${createdSessionId}%`}
+            WHERE aggregate_id = ${learner.userId}
+              AND event_type = 'study.session.changed'
+              AND envelope::text LIKE ${`%${createdSessionId}%`}
           `,
         );
         expect(outboxCount).toBe(1);

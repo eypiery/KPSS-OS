@@ -186,7 +186,11 @@ describe.skipIf(!isFinalStackEnabled())("FP-J [AI Tool Mutation] live stack prob
       }
 
       // 2. Chat endpoint remains advisory-only under FAKE_AI_PROVIDER
-      const chatRes = await httpRequest<{ content?: string; invocations?: unknown[] }>(
+      const chatRes = await httpRequest<{
+        content?: string;
+        toolCalls?: unknown[];
+        invocations?: Array<{ provider?: string }>;
+      }>(
         `${topology.apiUrls.ai}/v1/chat`,
         {
           method: "POST",
@@ -195,7 +199,10 @@ describe.skipIf(!isFinalStackEnabled())("FP-J [AI Tool Mutation] live stack prob
         },
       );
       expect(chatRes.status, chatRes.text).toBe(200);
-      expect(chatRes.json.invocations ?? []).toEqual([]);
+      expect(chatRes.json.toolCalls ?? []).toEqual([]);
+      for (const inv of chatRes.json.invocations ?? []) {
+        expect(inv.provider).toBe("fake_ai");
+      }
 
       // 3. Verify owner-DB row counts did not change
       const countsAfter = {

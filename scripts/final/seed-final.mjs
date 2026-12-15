@@ -253,6 +253,22 @@ async function seedServiceFixturesForLearner({ learner, apiUrls }) {
   };
 }
 
+async function seedSpringAccountStandings(springDbUrl, learnerIds) {
+  assertLoopbackUrl(springDbUrl, "spring-db");
+  const sql = postgres(springDbUrl, { max: 1, prepare: false, onnotice: () => {} });
+  try {
+    for (const userId of learnerIds) {
+      await sql`
+        INSERT INTO account_lifecycle.account_standing (user_id, standing, status_version)
+        VALUES (${userId}::uuid, 'active', 1)
+        ON CONFLICT (user_id) DO UPDATE SET standing = 'active', status_version = 1, updated_at = now()
+      `;
+    }
+  } finally {
+    await sql.end({ timeout: 3 });
+  }
+}
+
 export async function seedFinalEnvironment(options = {}) {
   const env = options.env ?? process.env;
   if (env.KPSS_FINAL_LOCAL !== "1") {
@@ -263,6 +279,12 @@ export async function seedFinalEnvironment(options = {}) {
     options.coreDbUrl ??
       env.KPSS_FINAL_CORE_DB_URL ??
       `postgresql://postgres:kpss_final_core_password@127.0.0.1:${FINAL_PORT_BLOCK.coreDb}/kpss_core_db`,
+  );
+  const springDbUrl = assertLoopbackUrl(
+    options.springDbUrl ??
+      env.KPSS_FINAL_SPRING_DB_URL ??
+      `postgresql://kpss:kpss_spring_password@127.0.0.1:${FINAL_PORT_BLOCK.springDb}/kpss_platform`,
+    "spring-db",
   );
   const stubUrl = assertLoopbackUrl(
     options.stubUrl ??
@@ -284,6 +306,10 @@ export async function seedFinalEnvironment(options = {}) {
   };
 
   await seedCoreCatalog(coreDbUrl);
+  await seedSpringAccountStandings(springDbUrl, [
+    DEFAULT_LEARNERS.learnerA.id,
+    DEFAULT_LEARNERS.learnerB.id,
+  ]);
 
   const learnerA = await ensureStubLearner({
     stubUrl,

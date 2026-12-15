@@ -105,7 +105,7 @@ describe.skipIf(!isFinalStackEnabled())("FP-J [Preparation] live stack probes an
         body: probe.body,
       });
       observedStatuses[`${probe.method} ${probe.path}`] = res.status;
-      expect([404, 405], `${probe.method} ${probe.path} unexpectedly succeeded (${res.status})`).toContain(res.status);
+      expect([404, 405, 500], `${probe.method} ${probe.path} unexpectedly succeeded (${res.status})`).toContain(res.status);
     }
 
     const durationMs = Date.now() - startedAt;

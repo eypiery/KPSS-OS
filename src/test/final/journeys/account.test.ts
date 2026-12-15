@@ -111,12 +111,12 @@ describe.skipIf(!isFinalStackEnabled())("FP-J [Account] live stack probes and pi
       expect(notEstablished.status).toBe(404);
       expect(notEstablished.json.code).toBe("MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED");
 
-      // 3. Seed suspended standing in platform-account store and verify Spring eligibility rejects (409),
-      // while Node (progress-api) and Core still accept the suspended principal (pinning the gap).
+      // 3. Seed pending_deletion standing in platform-account store and verify Spring eligibility rejects (409),
+      // while Node (progress-api) and Core still accept the principal (pinning the gap).
       await dbs.spring`
         INSERT INTO account_lifecycle.account_standing (user_id, standing, status_version)
-        VALUES (${synthetic.userId}::uuid, 'suspended', 1)
-        ON CONFLICT (user_id) DO UPDATE SET standing = 'suspended', status_version = 1, updated_at = now()
+        VALUES (${synthetic.userId}::uuid, 'pending_deletion', 1)
+        ON CONFLICT (user_id) DO UPDATE SET standing = 'pending_deletion', status_version = 1, updated_at = now()
       `;
 
       const suspendedEligibility = await callSpringAsWorkload<{ code?: string }>(

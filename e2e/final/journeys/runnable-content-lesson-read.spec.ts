@@ -28,16 +28,17 @@ test.describe("FP-J3 [CJ-CONTENT-LESSON-READ] Stub-mode curriculum lesson conten
       await subjectLink.click();
       await expect(page).toHaveURL(/\/notlar\/[^/]+$/);
 
-      const topicLink = page.locator('a[href^="/notlar/"]').filter({ hasNotText: /^Çalışma Notlarım$/ }).first();
+      const topicLink = page.locator('a[href^="/notlar/"]').filter({ hasNotText: /^(Çalışma Notlarım|İlk konuyu aç)$/i }).first();
       await expect(topicLink).toBeVisible();
       const topicTitle = (await topicLink.innerText()).trim();
       await topicLink.click();
 
       await test.step("delivered lesson carries the selected topic identity and substantive body", async () => {
         await expect(page).toHaveURL(/\/notlar\/[^/]+\/[^/]+/);
+        await expect(page.locator("h1").first()).toBeVisible();
         const mainText = await page.locator("main, article").first().innerText();
         expect(mainText.length).toBeGreaterThan(400);
-        if (topicTitle.length >= 4) {
+        if (topicTitle.length >= 4 && !/konuyu aç/i.test(topicTitle)) {
           const snippet = topicTitle.replace(/^\d+\s*/, "").slice(0, 12);
           if (snippet.length >= 3) {
             await expect(page.getByText(new RegExp(snippet.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")).first()).toBeVisible();

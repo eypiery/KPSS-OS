@@ -110,6 +110,11 @@ describe.skipIf(!isFinalStackEnabled())("FP-X [Composed Stack] cross-runtime E2E
     expect([200, 404]).toContain(springPrep.status);
 
     // 3. Progress -> progress-relay -> event-backbone -> read-api-worker -> read-api-server
+    await dbs.spring`
+      INSERT INTO account_lifecycle.account_standing (user_id, standing, status_version)
+      VALUES (${learner.userId}::uuid, 'active', 1)
+      ON CONFLICT (user_id) DO UPDATE SET standing = 'active', status_version = 1, updated_at = now()
+    `;
     const writeStartedAt = Date.now();
     const sessionWrite = await httpRequest<{ summary: { id: string } }>(
       `${topology.apiUrls.progress}/v1/study-sessions`,
@@ -272,6 +277,11 @@ describe.skipIf(!isFinalStackEnabled())("FP-X [Composed Stack] cross-runtime E2E
       };
 
       // 2. Progress learning write + injected duplicate on event_backbone.messages -> 1 consumer receipt & 1 L4 row
+      await dbs.spring`
+        INSERT INTO account_lifecycle.account_standing (user_id, standing, status_version)
+        VALUES (${learner.userId}::uuid, 'active', 1)
+        ON CONFLICT (user_id) DO UPDATE SET standing = 'active', status_version = 1, updated_at = now()
+      `;
       const studyRes = await httpRequest<{ summary: { id: string } }>(
         `${topology.apiUrls.progress}/v1/study-sessions`,
         {
