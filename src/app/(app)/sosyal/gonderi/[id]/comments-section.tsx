@@ -121,12 +121,12 @@ export function CommentsSection({
   }
 
   return (
-    <section id="yorumlar" className="mt-6 rounded-2xl border border-[var(--app-line)] bg-[color-mix(in_srgb,var(--app-surface)_88%,transparent)] p-5 shadow-sm sm:p-6">
+    <section id="yorumlar" className="mt-6 rounded-xl bg-card p-5 ring-1 ring-[var(--app-soft-line)] sm:p-6">
       <div className="mb-5 flex items-center justify-between border-b border-[var(--app-soft-line)] pb-4">
         <div className="flex items-center gap-2">
           <MessageCircle className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
-          <h2 className="text-base font-semibold">Yorumlar</h2>
-          <span className="rounded-full bg-[var(--app-surface-subtle)] px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
+          <h2 className="font-heading text-base font-semibold text-foreground">Yorumlar</h2>
+          <span className="rounded-full bg-[var(--app-surface-subtle)] px-2.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
             {comments.length}
           </span>
         </div>
@@ -134,28 +134,30 @@ export function CommentsSection({
 
       {/* Comment Composer */}
       <form onSubmit={handleSubmit} className="mb-6 rounded-xl border border-[var(--app-soft-line)] bg-[var(--app-surface-subtle)] p-3 sm:p-4">
-        <label htmlFor="comment-body" className="sr-only">Yorumunu yaz</label>
+        <label htmlFor="comment-body" className="mb-2 block text-xs font-semibold text-muted-foreground">
+          Yorumunu yaz
+        </label>
         <textarea
           id="comment-body"
           value={body}
           onChange={(e) => setBody(e.target.value)}
           placeholder="Yorumunu yaz... (@kullanıcıadı ile bahsedebilirsin)"
           rows={2}
-          className="min-h-18 w-full resize-y rounded-lg border border-transparent bg-transparent text-sm leading-6 outline-none placeholder:text-muted-foreground focus-visible:border-[var(--app-line)] focus-visible:bg-[var(--app-surface)] focus-visible:p-2"
+          className="min-h-20 w-full resize-y rounded-lg border border-input bg-card px-3 py-2 text-base leading-6 text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40 md:text-sm"
         />
 
         <div className="mt-3 flex items-center justify-between border-t border-[var(--app-soft-line)] pt-3">
-          <span className={cn("text-xs tabular-nums", isOverLimit ? "text-danger" : "text-muted-foreground")}>
+          <span className={cn("text-xs font-medium tabular-nums", isOverLimit ? "text-danger" : "text-muted-foreground")}>
             {remaining}
           </span>
           <Button
             type="submit"
-            size="sm"
             disabled={isSubmitting || body.trim().length === 0 || isOverLimit}
-            className="h-8 gap-1.5 text-xs font-semibold"
+            data-primary-action
+            className="min-h-10 gap-1.5 text-xs font-semibold sm:min-h-9"
           >
             {isSubmitting ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : (
               <Send className="size-3.5" aria-hidden="true" />
             )}
@@ -165,7 +167,7 @@ export function CommentsSection({
 
         {status.message ? (
           <p
-            className={cn("mt-2 text-xs", status.type === "error" ? "text-danger" : "text-success")}
+            className={cn("mt-2 text-xs font-medium", status.type === "error" ? "text-danger" : "text-success")}
             role={status.type === "error" ? "alert" : "status"}
           >
             {status.message}
@@ -188,7 +190,8 @@ export function CommentsSection({
                 {comment.author.username ? (
                   <Link
                     href={`/sosyal/profil/${comment.author.username}`}
-                    className="shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    aria-label={`${name} profilini aç`}
+                    className="shrink-0 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
                   >
                     <CommentAvatar name={name} avatarUrl={comment.author.avatarUrl} />
                   </Link>
@@ -197,16 +200,16 @@ export function CommentsSection({
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     {comment.author.username ? (
                       <Link
                         href={`/sosyal/profil/${comment.author.username}`}
-                        className="font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 rounded"
+                        className="inline-flex min-h-6 items-center rounded py-0.5 font-medium text-foreground outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
                       >
                         {name}
                       </Link>
                     ) : (
-                      <span className="font-medium">{name}</span>
+                      <span className="font-medium text-foreground">{name}</span>
                     )}
 
                     {comment.author.username ? (
@@ -214,12 +217,12 @@ export function CommentsSection({
                     ) : null}
 
                     {comment.isPostAuthor ? (
-                      <span className="rounded-md bg-[color-mix(in_srgb,var(--section-accent)_14%,transparent)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--section-accent)]">
+                      <span className="rounded-md bg-[color-mix(in_srgb,var(--section-accent)_12%,var(--app-surface))] px-2 py-0.5 text-xs font-semibold text-foreground">
                         gönderi sahibi
                       </span>
                     ) : null}
 
-                    <span className="text-xs text-muted-foreground">·</span>
+                    <span className="text-xs text-muted-foreground" aria-hidden="true">·</span>
                     <time
                       dateTime={new Date(comment.createdAt).toISOString()}
                       className="text-xs text-muted-foreground"
@@ -228,7 +231,7 @@ export function CommentsSection({
                     </time>
                   </div>
 
-                  <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-foreground/90">
+                  <p className="mt-1.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-6 text-foreground">
                     {comment.body}
                   </p>
                 </div>
@@ -239,16 +242,15 @@ export function CommentsSection({
       )}
 
       {nextCursor ? (
-        <div className="mt-6 flex justify-center pt-3 border-t border-[var(--app-soft-line)]">
+        <div className="mt-6 flex justify-center border-t border-[var(--app-soft-line)] pt-3">
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={handleLoadMore}
             disabled={isLoadingMore}
-            className="h-8 text-xs font-semibold"
+            className="min-h-10 text-xs font-semibold sm:min-h-9"
           >
-            {isLoadingMore ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+            {isLoadingMore ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
             Daha fazla yorum yükle
           </Button>
         </div>

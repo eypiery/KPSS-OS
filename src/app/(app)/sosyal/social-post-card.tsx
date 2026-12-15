@@ -11,7 +11,6 @@ import {
   Flame,
   Heart,
   MessageCircle,
-  MoreHorizontal,
   ShieldCheck,
   Trophy,
 } from "lucide-react";
@@ -94,9 +93,9 @@ function VerifiedSnapshot({ post }: { post: SocialPost }) {
 
   if (post.postType === "study_session" && "questionCount" in snapshot) {
     return (
-      <div className="mt-4 border-l-2 border-[var(--section-accent)] bg-[color-mix(in_srgb,var(--app-surface)_82%,var(--section-accent)_8%)] px-4 py-3">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <ClipboardCheck className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
+      <div className="mt-4 rounded-lg border-l-2 border-[var(--section-accent)] bg-[var(--app-surface-subtle)] px-4 py-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <ClipboardCheck className="size-4 shrink-0 text-[var(--section-accent)]" aria-hidden="true" />
           Çalışma oturumu doğrulandı
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
@@ -111,12 +110,12 @@ function VerifiedSnapshot({ post }: { post: SocialPost }) {
 
   if (post.postType === "topic_completed" && "topicId" in snapshot) {
     return (
-      <div className="mt-4 border-l-2 border-[var(--section-accent)] bg-[color-mix(in_srgb,var(--app-surface)_82%,var(--section-accent)_8%)] px-4 py-3">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <CheckCircle2 className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
+      <div className="mt-4 rounded-lg border-l-2 border-[var(--section-accent)] bg-[var(--app-surface-subtle)] px-4 py-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <CheckCircle2 className="size-4 shrink-0 text-[var(--section-accent)]" aria-hidden="true" />
           Konu tamamlanma kaydı
         </div>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+        <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
           KPSS-OS çalışma ilerlemesinden üretilmiş doğrulanmış paylaşım.
         </p>
       </div>
@@ -125,9 +124,9 @@ function VerifiedSnapshot({ post }: { post: SocialPost }) {
 
   if (post.postType === "exam_result" && "totalNet" in snapshot) {
     return (
-      <div className="mt-4 border-l-2 border-[var(--section-accent)] bg-[color-mix(in_srgb,var(--app-surface)_82%,var(--section-accent)_8%)] px-4 py-3">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Trophy className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
+      <div className="mt-4 rounded-lg border-l-2 border-[var(--section-accent)] bg-[var(--app-surface-subtle)] px-4 py-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Trophy className="size-4 shrink-0 text-[var(--section-accent)]" aria-hidden="true" />
           {snapshot.examName}
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
@@ -142,12 +141,12 @@ function VerifiedSnapshot({ post }: { post: SocialPost }) {
 
   if (post.postType === "streak" && "streakDays" in snapshot) {
     return (
-      <div className="mt-4 border-l-2 border-[var(--section-accent)] bg-[color-mix(in_srgb,var(--app-surface)_82%,var(--section-accent)_8%)] px-4 py-3">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Flame className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
-          {snapshot.streakDays} günlük çalışma serisi
+      <div className="mt-4 rounded-lg border-l-2 border-[var(--section-accent)] bg-[var(--app-surface-subtle)] px-4 py-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Flame className="size-4 shrink-0 text-[var(--section-accent)]" aria-hidden="true" />
+          <span className="tabular-nums">{snapshot.streakDays} günlük çalışma serisi</span>
         </div>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+        <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
           Günlük çalışma ritminden doğrulanmış seri kaydı.
         </p>
       </div>
@@ -160,7 +159,7 @@ function VerifiedSnapshot({ post }: { post: SocialPost }) {
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
     <div>
-      <div className="text-lg font-semibold tabular-nums">{value}</div>
+      <div className="font-heading text-lg font-semibold text-foreground tabular-nums">{value}</div>
       <div className="text-xs text-muted-foreground">{label}</div>
     </div>
   );
@@ -170,9 +169,9 @@ function Metadata({ post }: { post: SocialPost }) {
   if (!post.subjectId && !post.topicId) return null;
 
   return (
-    <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-muted-foreground">
-      {post.subjectId ? <span className="rounded-md bg-[var(--app-surface-subtle)] px-2 py-1">Ders bağlantısı</span> : null}
-      {post.topicId ? <span className="rounded-md bg-[var(--app-surface-subtle)] px-2 py-1">Konu bağlantısı</span> : null}
+    <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+      {post.subjectId ? <span className="rounded-md bg-[var(--app-surface-subtle)] px-2.5 py-1">Ders bağlantısı</span> : null}
+      {post.topicId ? <span className="rounded-md bg-[var(--app-surface-subtle)] px-2.5 py-1">Konu bağlantısı</span> : null}
     </div>
   );
 }
@@ -184,13 +183,16 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
     <>
       <div className="flex items-start gap-3">
         {detail && post.author.username ? (
-          <Link href={`/sosyal/profil/${post.author.username}`} className="flex items-start gap-3 min-w-0 flex-1 group outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-lg">
+          <Link
+            href={`/sosyal/profil/${post.author.username}`}
+            className="group flex min-w-0 flex-1 items-start gap-3 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
             <Avatar post={post} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-semibold group-hover:underline">{displayName(post)}</span>
+                <span className="font-semibold text-foreground group-hover:underline">{displayName(post)}</span>
                 <span className="text-sm text-muted-foreground">{username(post)}</span>
-                <span className="text-muted-foreground">·</span>
+                <span className="text-muted-foreground" aria-hidden="true">·</span>
                 <time className="text-sm text-muted-foreground" dateTime={new Date(post.createdAt).toISOString()}>
                   {formatTime(post.createdAt)}
                 </time>
@@ -198,7 +200,7 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>{postTypeLabels[post.postType]}</span>
                 {post.verified ? (
-                  <span className="inline-flex items-center gap-1 text-[var(--section-accent)]">
+                  <span className="inline-flex items-center gap-1 font-medium text-[var(--section-accent)]">
                     <ShieldCheck className="size-3.5" aria-hidden="true" />
                     KPSS-OS doğruladı
                   </span>
@@ -211,9 +213,9 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
             <Avatar post={post} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-semibold">{displayName(post)}</span>
+                <span className="font-semibold text-foreground">{displayName(post)}</span>
                 <span className="text-sm text-muted-foreground">{username(post)}</span>
-                <span className="text-muted-foreground">·</span>
+                <span className="text-muted-foreground" aria-hidden="true">·</span>
                 <time className="text-sm text-muted-foreground" dateTime={new Date(post.createdAt).toISOString()}>
                   {formatTime(post.createdAt)}
                 </time>
@@ -221,7 +223,7 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>{postTypeLabels[post.postType]}</span>
                 {post.verified ? (
-                  <span className="inline-flex items-center gap-1 text-[var(--section-accent)]">
+                  <span className="inline-flex items-center gap-1 font-medium text-[var(--section-accent)]">
                     <ShieldCheck className="size-3.5" aria-hidden="true" />
                     KPSS-OS doğruladı
                   </span>
@@ -230,10 +232,13 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
             </div>
           </>
         )}
-        <MoreHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
       </div>
 
-      {post.caption ? <p className="mt-4 whitespace-pre-wrap text-[0.95rem] leading-7 text-foreground">{post.caption}</p> : null}
+      {post.caption ? (
+        <p className="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-[0.95rem] leading-7 text-foreground">
+          {post.caption}
+        </p>
+      ) : null}
       <VerifiedSnapshot post={post} />
       <Metadata post={post} />
     </>
@@ -260,8 +265,8 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
   }
 
   return (
-    <article className="border border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-surface)_88%,transparent)] p-4 shadow-sm transition-colors hover:border-[var(--app-line)] sm:p-5">
-      {detail ? cardContent : <Link href={`/sosyal/gonderi/${post.id}`} className="block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50">{cardContent}</Link>}
+    <article className="rounded-xl bg-card p-4 ring-1 ring-[var(--app-soft-line)] transition-colors hover:ring-[var(--app-line)] sm:p-5">
+      {detail ? cardContent : <Link href={`/sosyal/gonderi/${post.id}`} className="block rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40">{cardContent}</Link>}
 
       <div className="mt-4 flex items-center justify-between border-t border-[var(--app-soft-line)] pt-3 text-sm text-muted-foreground">
         <div className="flex items-center gap-1">
@@ -272,7 +277,7 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
             aria-pressed={post.viewerHasLiked}
             aria-label={post.viewerHasLiked ? "Beğeniyi kaldır" : "Gönderiyi beğen"}
             className={cn(
-              "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60",
+              "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg px-3 outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-60 sm:min-h-9",
               post.viewerHasLiked && "text-danger",
             )}
           >
@@ -281,8 +286,8 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
           </button>
           <Link
             href={`/sosyal/gonderi/${post.id}#yorumlar`}
-            aria-label="Yorumları aç"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50"
+            aria-label={`Yorumları aç (${post.commentsCount} yorum)`}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40 sm:min-h-9"
           >
             <MessageCircle className="size-4" aria-hidden="true" />
             <span className="tabular-nums">{post.commentsCount}</span>
@@ -295,7 +300,7 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
           aria-pressed={post.viewerHasBookmarked}
           aria-label={post.viewerHasBookmarked ? "Kaydedilenlerden çıkar" : "Gönderiyi kaydet"}
           className={cn(
-            "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60",
+            "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg px-3 outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-60 sm:min-h-9",
             post.viewerHasBookmarked && "text-[var(--section-accent)]",
           )}
         >

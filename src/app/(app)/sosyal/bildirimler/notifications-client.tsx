@@ -174,26 +174,38 @@ export function NotificationsClient({
         <header className="border-b border-[var(--app-line)] pb-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--section-accent)]">
-                <Bell className="size-4" aria-hidden="true" />
-                Sosyal Bildirimler
-              </div>
-              <div className="flex items-center gap-3 mt-1">
+              <p className="app-eyebrow inline-flex items-center gap-1.5">
+                <Bell className="size-3.5" aria-hidden="true" />
+                Sosyal bildirimler
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
                 <h1 className="app-page-heading">Bildirimler</h1>
                 {unreadCount > 0 ? (
-                  <span className="rounded-full bg-[var(--section-accent)] px-2.5 py-0.5 text-xs font-bold text-black">
+                  <span className="inline-flex min-h-6 items-center rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">
                     {unreadCount} yeni
                   </span>
                 ) : null}
               </div>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+              <p className="mt-2.5 max-w-2xl text-sm leading-6 text-muted-foreground">
                 Takip, beğeni, yorum ve bahsetme bildirimlerin.
               </p>
             </div>
-            <nav className="flex w-fit rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface)] p-1 text-sm" aria-label="Sosyal görünüm">
-              <Link href="/sosyal" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Akış</Link>
-              <Link href="/sosyal/kesfet" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Keşfet</Link>
-              <span className="rounded-md bg-[var(--app-surface-selected)] px-3 py-1.5 font-semibold">Bildirimler</span>
+            <nav className="flex w-fit flex-wrap gap-1 rounded-lg border border-[var(--app-soft-line)] bg-card p-1 text-sm" aria-label="Sosyal görünüm">
+              <Link
+                href="/sosyal"
+                className="inline-flex min-h-9 items-center rounded-md px-3 py-1.5 text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                Akış
+              </Link>
+              <Link
+                href="/sosyal/kesfet"
+                className="inline-flex min-h-9 items-center rounded-md px-3 py-1.5 text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                Keşfet
+              </Link>
+              <span aria-current="page" className="inline-flex min-h-9 items-center rounded-md bg-[var(--app-surface-selected)] px-3 py-1.5 font-semibold text-foreground">
+                Bildirimler
+              </span>
             </nav>
           </div>
         </header>
@@ -204,37 +216,41 @@ export function NotificationsClient({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={handleMarkAllRead}
               disabled={isMarkingAll}
-              className="h-8 gap-1.5 text-xs font-medium"
+              data-primary-action
+              className="min-h-10 gap-1.5 text-xs font-semibold sm:min-h-9"
             >
-              {isMarkingAll ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <CheckCheck className="size-3.5" aria-hidden="true" />}
+              {isMarkingAll ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <CheckCheck className="size-3.5" aria-hidden="true" />}
               Tümünü okundu işaretle
             </Button>
           </div>
         ) : null}
 
         {error ? (
-          <section className="border-l-2 border-danger bg-danger/10 p-4 text-sm leading-6 text-danger" role="alert">
+          <section className="rounded-xl border-l-2 border-danger bg-[color-mix(in_srgb,var(--danger)_10%,var(--app-surface))] p-4 text-sm leading-6 text-danger" role="alert">
             {error}
           </section>
         ) : null}
 
         {notifications.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--app-line)] p-12 text-center">
-            <Bell className="mx-auto size-8 text-muted-foreground/50" aria-hidden="true" />
-            <h2 className="mt-3 text-base font-semibold">Henüz bildirimin yok</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
+          <section className="rounded-xl border border-dashed border-[var(--app-line)] bg-card p-10 text-center sm:p-12">
+            <Bell className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
+            <h2 className="mt-3 font-heading text-base font-semibold text-foreground">Henüz bildirimin yok</h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
               Adaylarla etkileşime girdikçe bildirimlerin burada listelenecek.
             </p>
-            <Link href="/sosyal/kesfet" className="mt-5 inline-flex min-h-9 items-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-              <Compass className="size-3.5" aria-hidden="true" />
+            <Link
+              href="/sosyal/kesfet"
+              data-primary-action
+              className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground outline-none transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+            >
+              <Compass className="size-4" aria-hidden="true" />
               Yeni Adaylar Keşfet
             </Link>
-          </div>
+          </section>
         ) : (
-          <ol className="divide-y divide-[var(--app-soft-line)] rounded-xl border border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-surface)_88%,transparent)] shadow-sm">
+          <ol className="divide-y divide-[var(--app-soft-line)] overflow-hidden rounded-xl bg-card ring-1 ring-[var(--app-soft-line)]">
             {notifications.map((notification) => {
               const { text, icon: Icon } = getNotificationMessage(notification.type);
               const actorName = notification.actor.displayName ?? notification.actor.username ?? "Bir aday";
@@ -246,31 +262,31 @@ export function NotificationsClient({
                   className={cn(
                     "flex items-start gap-3.5 p-4 transition-colors",
                     isUnread
-                      ? "bg-[color-mix(in_srgb,var(--section-accent)_6%,var(--app-surface))]"
-                      : "hover:bg-[var(--app-hover)]",
+                      ? "bg-[color-mix(in_srgb,var(--section-accent)_7%,var(--app-surface))] hover:bg-[color-mix(in_srgb,var(--section-accent)_11%,var(--app-surface))]"
+                      : "bg-card hover:bg-[var(--app-hover)]",
                   )}
                 >
-                  <div className="relative">
+                  <div className="relative shrink-0">
                     <ActorAvatar actor={notification.actor} />
-                    <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-[var(--app-surface)] text-[var(--section-accent)] ring-1 ring-[var(--app-line)]">
+                    <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full bg-card text-[var(--section-accent)] ring-1 ring-[var(--app-line)]">
                       <Icon className="size-3" aria-hidden="true" />
                     </span>
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm leading-snug">
+                    <p className="text-sm leading-snug [overflow-wrap:anywhere]">
                       <span className="font-semibold text-foreground">{actorName}</span>{" "}
                       <span className="text-muted-foreground">{text}</span>
                     </p>
 
-                    <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <time dateTime={new Date(notification.createdAt).toISOString()}>
                         {formatTime(notification.createdAt)}
                       </time>
                       {!notification.targetAvailable ? (
                         <>
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground/70">
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                             <Lock className="size-3" aria-hidden="true" />
                             İçerik artık mevcut değil
                           </span>
@@ -280,7 +296,10 @@ export function NotificationsClient({
                   </div>
 
                   {isUnread ? (
-                    <span className="mt-1 size-2 shrink-0 rounded-full bg-[var(--section-accent)]" title="Okunmadı" />
+                    <span className="mt-1.5 inline-flex shrink-0 items-center gap-1.5">
+                      <span className="size-2 rounded-full bg-[var(--section-accent)]" aria-hidden="true" />
+                      <span className="sr-only">Okunmadı</span>
+                    </span>
                   ) : null}
                 </div>
               );
@@ -291,14 +310,21 @@ export function NotificationsClient({
                     <Link
                       href={targetHref}
                       onClick={() => handleMarkRead(notification)}
-                      className="block outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="block outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
                     >
                       {content}
                     </Link>
-                  ) : (
-                    <div onClick={() => handleMarkRead(notification)} className="cursor-default">
+                  ) : isUnread ? (
+                    <button
+                      type="button"
+                      onClick={() => handleMarkRead(notification)}
+                      aria-label={`${actorName} bildirimini okundu işaretle`}
+                      className="block w-full cursor-pointer text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                    >
                       {content}
-                    </div>
+                    </button>
+                  ) : (
+                    <div>{content}</div>
                   )}
                 </li>
               );
@@ -313,9 +339,9 @@ export function NotificationsClient({
               variant="outline"
               onClick={handleLoadMore}
               disabled={isLoadingMore}
-              className="h-10"
+              className="min-h-10"
             >
-              {isLoadingMore ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+              {isLoadingMore ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
               Daha fazla bildirim
             </Button>
           </div>

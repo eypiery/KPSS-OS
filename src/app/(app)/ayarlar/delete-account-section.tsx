@@ -58,13 +58,15 @@ export function DeleteAccountSection({ email }: { email: string | null }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-destructive/30 p-4">
-      <h3 className="text-sm font-medium text-destructive">Tehlikeli Bölge</h3>
-      <p className="text-sm text-muted-foreground">
-        Hesabını kalıcı olarak sil. Bu işlem geri alınamaz.
-      </p>
+    <section className="flex flex-col gap-3 rounded-xl bg-card p-5 ring-1 ring-destructive/40 sm:p-6">
       <div>
-        <Button type="button" variant="destructive" onClick={() => setOpen(true)}>
+        <h2 className="font-heading text-base font-semibold text-destructive">Tehlikeli Bölge</h2>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">
+          Hesabını kalıcı olarak sil. Bu işlem geri alınamaz.
+        </p>
+      </div>
+      <div>
+        <Button type="button" variant="destructive" onClick={() => setOpen(true)} className="min-h-11 sm:min-h-10">
           Hesabımı Sil
         </Button>
       </div>
@@ -82,7 +84,7 @@ export function DeleteAccountSection({ email }: { email: string | null }) {
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="delete-confirm">
-              Onaylamak için e-postanı yaz: <span className="font-medium">{email}</span>
+              Onaylamak için e-postanı yaz: <span className="font-medium text-foreground">{email}</span>
             </Label>
             <Input
               id="delete-confirm"
@@ -93,10 +95,14 @@ export function DeleteAccountSection({ email }: { email: string | null }) {
             />
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p className="text-sm font-medium text-destructive" role="alert">
+              {error}
+            </p>
+          )}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} className="min-h-10">
               Vazgeç
             </Button>
             <Button
@@ -104,12 +110,13 @@ export function DeleteAccountSection({ email }: { email: string | null }) {
               variant="destructive"
               disabled={!confirmed || mutation.isPending}
               onClick={handleDelete}
+              className="min-h-10"
             >
               {mutation.isPending ? "Siliniyor…" : "Kalıcı Olarak Sil"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 }

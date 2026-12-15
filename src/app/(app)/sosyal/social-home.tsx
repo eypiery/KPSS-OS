@@ -86,56 +86,54 @@ function Composer({ onCreated }: { onCreated: () => void }) {
   return (
     <form
       onSubmit={submit}
-      className="border border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-surface)_88%,transparent)] p-4 shadow-sm sm:p-5"
+      className="rounded-xl bg-card p-4 ring-1 ring-[var(--app-soft-line)] sm:p-5"
     >
-      <label htmlFor="social-caption" className="sr-only">Bugün ne çalıştın?</label>
+      <label htmlFor="social-caption" className="mb-2 block text-xs font-semibold text-muted-foreground">
+        Çalışma paylaşımı
+      </label>
       <textarea
         id="social-caption"
         value={caption}
         onChange={(event) => setCaption(event.target.value)}
         placeholder="Bugün ne çalıştın?"
         rows={3}
-        className="min-h-24 w-full resize-y rounded-lg border border-transparent bg-transparent text-base leading-7 outline-none placeholder:text-muted-foreground focus-visible:border-[var(--app-line)] focus-visible:bg-[var(--app-surface-subtle)] focus-visible:px-3 focus-visible:py-2"
+        className="min-h-24 w-full resize-y rounded-lg border border-input bg-[var(--app-surface-subtle)] px-3 py-2.5 text-base leading-6 text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40 md:text-sm"
       />
 
-      <div className="mt-4 flex flex-col gap-3 border-t border-[var(--app-soft-line)] pt-3 sm:flex-row sm:items-center sm:justify-between">
-        <fieldset className="flex flex-wrap gap-2" aria-label="Görünürlük">
+      <div className="mt-4 flex flex-col gap-3 border-t border-[var(--app-soft-line)] pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div role="radiogroup" aria-label="Görünürlük" className="flex flex-wrap gap-2">
           {(["public", "followers", "private"] as const).map((item) => (
-            <label
+            <button
               key={item}
+              type="button"
+              role="radio"
+              aria-checked={visibility === item}
+              onClick={() => setVisibility(item)}
               className={cn(
-                "inline-flex min-h-9 cursor-pointer items-center rounded-lg border px-3 text-sm outline-none transition-colors",
+                "inline-flex min-h-10 cursor-pointer items-center rounded-lg border px-3 text-sm font-medium outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40 sm:min-h-9",
                 visibility === item
-                  ? "border-[color-mix(in_srgb,var(--section-accent)_42%,transparent)] bg-[color-mix(in_srgb,var(--section-accent)_14%,transparent)] text-foreground"
-                  : "border-[var(--app-soft-line)] text-muted-foreground hover:bg-[var(--app-hover)] hover:text-foreground",
+                  ? "border-[var(--section-accent)] bg-[color-mix(in_srgb,var(--section-accent)_12%,var(--app-surface))] text-foreground"
+                  : "border-[var(--app-soft-line)] bg-card text-muted-foreground hover:bg-[var(--app-hover)] hover:text-foreground",
               )}
             >
-              <input
-                type="radio"
-                name="visibility"
-                value={item}
-                checked={visibility === item}
-                onChange={() => setVisibility(item)}
-                className="sr-only"
-              />
               {visibilityLabels[item]}
-            </label>
+            </button>
           ))}
-        </fieldset>
+        </div>
 
         <div className="flex items-center justify-between gap-3 sm:justify-end">
-          <span className={cn("text-xs tabular-nums", isOverLimit ? "text-danger" : "text-muted-foreground")}>
+          <span className={cn("text-xs font-medium tabular-nums", isOverLimit ? "text-danger" : "text-muted-foreground")}>
             {remaining}
           </span>
-          <Button type="submit" disabled={isPending || caption.trim().length === 0 || isOverLimit} className="h-10">
-            {isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
+          <Button type="submit" disabled={isPending || caption.trim().length === 0 || isOverLimit} data-primary-action className="min-h-10 px-4">
+            {isPending ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
             Paylaş
           </Button>
         </div>
       </div>
 
       {status.message ? (
-        <p className={cn("mt-3 text-sm", status.type === "error" ? "text-danger" : "text-success")} role={status.type === "error" ? "alert" : "status"}>
+        <p className={cn("mt-3 text-sm font-medium", status.type === "error" ? "text-danger" : "text-success")} role={status.type === "error" ? "alert" : "status"}>
           {status.message}
         </p>
       ) : null}
@@ -145,12 +143,15 @@ function Composer({ onCreated }: { onCreated: () => void }) {
 
 function EmptyFeed() {
   return (
-    <section className="border-l-2 border-[var(--section-accent)] bg-[color-mix(in_srgb,var(--app-surface)_76%,transparent)] p-5">
-      <h2 className="text-xl font-semibold">Henüz akışında gönderi yok.</h2>
+    <section className="rounded-xl border-l-2 border-[var(--section-accent)] bg-card p-6 ring-1 ring-[var(--app-soft-line)]">
+      <h2 className="font-heading text-lg font-semibold text-foreground">Henüz akışında gönderi yok</h2>
       <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
-        Yeni çalışma arkadaşları keşfet veya ilk paylaşımını yap.
+        Yeni çalışma arkadaşları keşfet veya yukarıdan ilk çalışma paylaşımını yap.
       </p>
-      <Link href="/sosyal/kesfet" className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+      <Link
+        href="/sosyal/kesfet"
+        className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground outline-none transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+      >
         Keşfet <ArrowRight className="size-4" aria-hidden="true" />
       </Link>
     </section>
@@ -184,13 +185,13 @@ function RightRail({
 
   return (
     <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start" aria-label="Sosyal yardımcı alan">
-      <section id="onerilenler" className="border border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-surface)_78%,transparent)] p-4">
+      <section id="onerilenler" className="rounded-xl bg-card p-4 ring-1 ring-[var(--app-soft-line)]">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold">Önerilen çalışma arkadaşları</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Çalışma grafiğine göre.</p>
+            <h2 className="font-heading text-sm font-semibold text-foreground">Önerilen çalışma arkadaşları</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">Çalışma grafiğine göre adaylar</p>
           </div>
-          <UsersRound className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
+          <UsersRound className="size-4 shrink-0 text-[var(--section-accent)]" aria-hidden="true" />
         </div>
 
         {error ? (
@@ -201,12 +202,15 @@ function RightRail({
           <ul className="space-y-3">
             {suggestions.map((profile) => (
               <li key={profile.userId} className="flex items-center gap-3">
-                <Link href={`/sosyal/profil/${profile.username}`} className="flex items-center gap-3 min-w-0 flex-1 outline-none group focus-visible:ring-2 focus-visible:ring-ring/50 rounded-lg">
+                <Link
+                  href={`/sosyal/profil/${profile.username}`}
+                  className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+                >
                   <SuggestedAvatar profile={profile} />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium group-hover:underline">{profileName(profile)}</div>
+                    <div className="truncate text-sm font-medium text-foreground group-hover:underline">{profileName(profile)}</div>
                     <div className="truncate text-xs text-muted-foreground">@{profile.username}</div>
-                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    <div className="mt-0.5 text-xs text-muted-foreground">
                       {profile.mutualConnectionsCount > 0 ? `${profile.mutualConnectionsCount} ortak bağlantı` : profile.followsYou ? "Seni takip ediyor" : "Yeni aday"}
                     </div>
                   </div>
@@ -215,10 +219,10 @@ function RightRail({
                   type="button"
                   onClick={() => follow(profile)}
                   disabled={pendingUserId === profile.userId}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--app-soft-line)] px-2.5 text-xs font-semibold outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
+                  className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-60"
                   aria-label={`${profileName(profile)} kullanıcısını takip et`}
                 >
-                  {pendingUserId === profile.userId ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <UserPlus className="size-3.5" aria-hidden="true" />}
+                  {pendingUserId === profile.userId ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <UserPlus className="size-3.5" aria-hidden="true" />}
                   Takip
                 </button>
               </li>
@@ -227,13 +231,19 @@ function RightRail({
         )}
       </section>
 
-      <section className="border border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-surface)_70%,transparent)] p-3">
-        <Link href="/sosyal/kesfet" className="flex min-h-10 items-center justify-between rounded-lg px-2 text-sm outline-none hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50">
-          <span className="inline-flex items-center gap-2"><Compass className="size-4 text-muted-foreground" aria-hidden="true" />Keşfet</span>
+      <section className="rounded-xl bg-card p-2 ring-1 ring-[var(--app-soft-line)]">
+        <Link
+          href="/sosyal/kesfet"
+          className="flex min-h-11 items-center justify-between rounded-lg px-3 text-sm font-medium text-foreground outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+        >
+          <span className="inline-flex items-center gap-2.5"><Compass className="size-4 text-muted-foreground" aria-hidden="true" />Keşfet</span>
           <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
         </Link>
-        <Link href="/sosyal/bildirimler" className="flex min-h-10 items-center justify-between rounded-lg px-2 text-sm outline-none hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50">
-          <span className="inline-flex items-center gap-2"><Bell className="size-4 text-muted-foreground" aria-hidden="true" />Bildirimler</span>
+        <Link
+          href="/sosyal/bildirimler"
+          className="flex min-h-11 items-center justify-between rounded-lg px-3 text-sm font-medium text-foreground outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+        >
+          <span className="inline-flex items-center gap-2.5"><Bell className="size-4 text-muted-foreground" aria-hidden="true" />Bildirimler</span>
           <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
         </Link>
       </section>
@@ -306,15 +316,28 @@ export function SocialHome({ initialFeed, feedError, initialSuggestions, suggest
           <header className="mb-6 border-b border-[var(--app-line)] pb-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h1 className="app-page-heading">Sosyal</h1>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-                  Çalışmanı paylaş, diğer adaylarla ilerle.
+                <p className="app-eyebrow">Topluluk akışı</p>
+                <h1 className="app-page-heading mt-2">Sosyal</h1>
+                <p className="mt-2.5 max-w-2xl text-sm leading-6 text-muted-foreground">
+                  Çalışmanı paylaş, diğer adaylarla düzenli ilerle.
                 </p>
               </div>
-              <nav className="flex w-fit rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface)] p-1 text-sm" aria-label="Sosyal görünüm">
-                <span className="rounded-md bg-[var(--app-surface-selected)] px-3 py-1.5 font-semibold">Akış</span>
-                <Link href="/sosyal/kesfet" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Keşfet</Link>
-                <Link href="/sosyal/bildirimler" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Bildirimler</Link>
+              <nav className="flex w-fit flex-wrap gap-1 rounded-lg border border-[var(--app-soft-line)] bg-card p-1 text-sm" aria-label="Sosyal görünüm">
+                <span aria-current="page" className="inline-flex min-h-9 items-center rounded-md bg-[var(--app-surface-selected)] px-3 py-1.5 font-semibold text-foreground">
+                  Akış
+                </span>
+                <Link
+                  href="/sosyal/kesfet"
+                  className="inline-flex min-h-9 items-center rounded-md px-3 py-1.5 text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                  Keşfet
+                </Link>
+                <Link
+                  href="/sosyal/bildirimler"
+                  className="inline-flex min-h-9 items-center rounded-md px-3 py-1.5 text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                  Bildirimler
+                </Link>
               </nav>
             </div>
           </header>
@@ -323,7 +346,7 @@ export function SocialHome({ initialFeed, feedError, initialSuggestions, suggest
             <Composer onCreated={refreshAfterCreate} />
 
             {error ? (
-              <section className="border-l-2 border-danger bg-danger/10 p-4 text-sm leading-6 text-danger" role="alert">
+              <section className="rounded-xl border-l-2 border-danger bg-[color-mix(in_srgb,var(--danger)_10%,var(--app-surface))] p-4 text-sm leading-6 text-danger" role="alert">
                 {error}
               </section>
             ) : null}
@@ -336,8 +359,8 @@ export function SocialHome({ initialFeed, feedError, initialSuggestions, suggest
 
             {nextCursor ? (
               <div className="flex justify-center pt-2">
-                <Button type="button" variant="outline" onClick={loadMore} disabled={isLoadingMore} className="h-10">
-                  {isLoadingMore ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                <Button type="button" variant="outline" onClick={loadMore} disabled={isLoadingMore} className="min-h-10">
+                  {isLoadingMore ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
                   Daha fazla
                 </Button>
               </div>

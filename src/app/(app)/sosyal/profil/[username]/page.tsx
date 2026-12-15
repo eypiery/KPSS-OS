@@ -25,22 +25,25 @@ async function ProfileData({ username }: { username: string }) {
         <div className="mx-auto max-w-2xl space-y-6">
           <Link
             href="/sosyal"
-            className="inline-flex min-h-9 items-center gap-2 rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40 sm:min-h-9"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             Sosyal akışa dön
           </Link>
 
-          <section className="rounded-2xl border border-danger/30 bg-danger/10 p-8 text-center">
-            <UserX className="mx-auto size-10 text-danger" aria-hidden="true" />
-            <h1 className="mt-4 text-xl font-bold">Kullanıcı bulunamadı</h1>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          <section className="rounded-xl bg-card p-8 text-center ring-1 ring-[var(--app-soft-line)]">
+            <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--danger)_12%,var(--app-surface))] text-danger">
+              <UserX className="size-7" aria-hidden="true" />
+            </div>
+            <h1 className="mt-4 font-heading text-xl font-semibold text-foreground">Kullanıcı bulunamadı</h1>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">
               @{username} adlı kullanıcı mevcut değil veya profili görüntülenemiyor.
             </p>
             <div className="mt-6 flex justify-center gap-3">
               <Link
                 href="/sosyal/kesfet"
-                className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                data-primary-action
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground outline-none transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40"
               >
                 Yeni Adaylar Keşfet
               </Link>

@@ -187,31 +187,46 @@ export function ProfileClient({
     <div className="app-page">
       <div className="mx-auto max-w-4xl space-y-8">
         {/* Navigation back */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Link
             href="/sosyal"
-            className="inline-flex min-h-9 items-center gap-2 rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="inline-flex min-h-10 w-fit items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40 sm:min-h-9"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             Sosyal akışa dön
           </Link>
 
-          <nav className="flex w-fit rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface)] p-1 text-sm" aria-label="Sosyal görünüm">
-            <Link href="/sosyal" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Akış</Link>
-            <Link href="/sosyal/kesfet" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Keşfet</Link>
-            <Link href="/sosyal/bildirimler" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Bildirimler</Link>
+          <nav className="flex w-fit flex-wrap gap-1 rounded-lg border border-[var(--app-soft-line)] bg-card p-1 text-sm" aria-label="Sosyal görünüm">
+            <Link
+              href="/sosyal"
+              className="inline-flex min-h-9 items-center rounded-md px-3 py-1.5 text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              Akış
+            </Link>
+            <Link
+              href="/sosyal/kesfet"
+              className="inline-flex min-h-9 items-center rounded-md px-3 py-1.5 text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              Keşfet
+            </Link>
+            <Link
+              href="/sosyal/bildirimler"
+              className="inline-flex min-h-9 items-center rounded-md px-3 py-1.5 text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              Bildirimler
+            </Link>
           </nav>
         </div>
 
         {/* Profile Card Header */}
         <section
           aria-labelledby="profile-heading"
-          className="rounded-2xl border border-[var(--app-line)] bg-[color-mix(in_srgb,var(--app-surface)_88%,transparent)] p-6 shadow-sm sm:p-8"
+          className="rounded-xl bg-card p-6 ring-1 ring-[var(--app-soft-line)] sm:p-8"
         >
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             {/* Avatar & Identifiers */}
-            <div className="flex items-start gap-5">
-              <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[color-mix(in_srgb,var(--section-accent)_16%,var(--app-surface))] text-2xl font-bold text-[var(--section-accent)] ring-1 ring-[color-mix(in_srgb,var(--section-accent)_28%,transparent)] sm:size-24">
+            <div className="flex items-start gap-4 sm:gap-5">
+              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[color-mix(in_srgb,var(--section-accent)_14%,var(--app-surface))] font-heading text-xl font-bold text-[var(--section-accent)] ring-1 ring-[color-mix(in_srgb,var(--section-accent)_28%,transparent)] sm:size-24 sm:text-2xl">
                 {profile.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={profile.avatarUrl} alt="" className="size-full object-cover" />
@@ -222,9 +237,11 @@ export function ProfileClient({
 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 id="profile-heading" className="text-xl font-bold sm:text-2xl">{displayName}</h1>
+                  <h1 id="profile-heading" className="font-heading text-xl font-semibold text-foreground [overflow-wrap:anywhere] sm:text-2xl">
+                    {displayName}
+                  </h1>
                   {isPrivate ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--app-surface-subtle)] px-2 py-0.5 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--app-surface-subtle)] px-2 py-0.5 text-xs font-medium text-muted-foreground">
                       <Lock className="size-3" aria-hidden="true" />
                       Gizli
                     </span>
@@ -232,16 +249,16 @@ export function ProfileClient({
                 </div>
 
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  <span>@{profile.username}</span>
+                  <span className="[overflow-wrap:anywhere]">@{profile.username}</span>
                   {profile.followsYou ? (
-                    <span className="rounded-md bg-[var(--app-surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                    <span className="rounded-md bg-[var(--app-surface-subtle)] px-2 py-0.5 text-xs font-medium text-foreground">
                       Seni takip ediyor
                     </span>
                   ) : null}
                 </div>
 
                 {profile.bio ? (
-                  <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-foreground/90">
+                  <p className="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-6 text-foreground">
                     {profile.bio}
                   </p>
                 ) : null}
@@ -256,21 +273,23 @@ export function ProfileClient({
             {/* Actions */}
             <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
               {isOwner ? (
-                <Link href="/ayarlar">
-                  <Button variant="outline" className="gap-2 text-xs font-semibold">
-                    <Edit className="size-3.5" aria-hidden="true" />
-                    Profili Düzenle
-                  </Button>
+                <Link
+                  href="/ayarlar"
+                  data-primary-action
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-background px-4 text-xs font-semibold text-foreground outline-none transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40 sm:min-h-9"
+                >
+                  <Edit className="size-3.5" aria-hidden="true" />
+                  Profili Düzenle
                 </Link>
               ) : isBlocked ? (
                 <Button
                   variant="outline"
-                  size="sm"
                   onClick={handleBlockToggle}
                   disabled={isMutatingRelationship}
-                  className="text-xs font-semibold"
+                  data-primary-action
+                  className="min-h-10 text-xs font-semibold sm:min-h-9"
                 >
-                  {isMutatingRelationship ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+                  {isMutatingRelationship ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
                   Engeli Kaldır
                 </Button>
               ) : (
@@ -280,10 +299,11 @@ export function ProfileClient({
                     variant={followStatus === "accepted" ? "outline" : "default"}
                     onClick={handleFollowToggle}
                     disabled={isMutatingRelationship}
-                    className="gap-1.5 text-xs font-semibold"
+                    data-primary-action
+                    className="min-h-10 gap-1.5 text-xs font-semibold sm:min-h-9"
                   >
                     {isMutatingRelationship ? (
-                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                      <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                     ) : followStatus === "accepted" ? (
                       <>
                         <UserCheck className="size-3.5" aria-hidden="true" />
@@ -306,7 +326,7 @@ export function ProfileClient({
                     type="button"
                     onClick={handleBlockToggle}
                     disabled={isMutatingRelationship}
-                    className="inline-flex size-9 items-center justify-center rounded-lg border border-[var(--app-soft-line)] text-muted-foreground outline-none hover:bg-danger/10 hover:text-danger focus-visible:ring-2 focus-visible:ring-ring/50"
+                    className="inline-flex size-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-muted-foreground outline-none transition-colors hover:bg-[color-mix(in_srgb,var(--danger)_10%,var(--app-surface))] hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40 sm:size-9"
                     title="Kullanıcıyı engelle"
                     aria-label="Kullanıcıyı engelle"
                   >
@@ -318,17 +338,17 @@ export function ProfileClient({
           </div>
 
           {/* Stats Bar */}
-          <div className="mt-6 grid grid-cols-2 gap-4 border-t border-[var(--app-soft-line)] pt-5 sm:grid-cols-3">
+          <div className="mt-6 grid grid-cols-3 gap-4 border-t border-[var(--app-soft-line)] pt-5">
             <div>
-              <div className="text-xl font-bold tabular-nums">{followersCount}</div>
+              <div className="font-heading text-xl font-bold text-foreground tabular-nums">{followersCount}</div>
               <div className="text-xs text-muted-foreground">Takipçi</div>
             </div>
             <div>
-              <div className="text-xl font-bold tabular-nums">{profile.followingCount}</div>
+              <div className="font-heading text-xl font-bold text-foreground tabular-nums">{profile.followingCount}</div>
               <div className="text-xs text-muted-foreground">Takip Edilen</div>
             </div>
             <div>
-              <div className="text-xl font-bold tabular-nums">{posts.length}</div>
+              <div className="font-heading text-xl font-bold text-foreground tabular-nums">{posts.length}</div>
               <div className="text-xs text-muted-foreground">Gönderi</div>
             </div>
           </div>
@@ -342,23 +362,23 @@ export function ProfileClient({
         {isBlocked ? (
           <div className="rounded-xl border border-[var(--app-line)] bg-[var(--app-surface-subtle)] p-8 text-center">
             <ShieldAlert className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-            <h2 className="mt-3 text-base font-semibold">Bu kullanıcı engellendi</h2>
+            <h2 className="mt-3 font-heading text-base font-semibold text-foreground">Bu kullanıcı engellendi</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Paylaşımları ve profil etkinlikleri gizlenmiştir.
             </p>
           </div>
         ) : isLocked ? (
-          <div className="rounded-xl border border-dashed border-[var(--app-line)] p-12 text-center">
-            <Lock className="mx-auto size-8 text-muted-foreground/60" aria-hidden="true" />
-            <h2 className="mt-3 text-base font-semibold">Bu hesap gizlidir</h2>
-            <p className="mt-1 max-w-md mx-auto text-sm text-muted-foreground">
+          <div className="rounded-xl border border-dashed border-[var(--app-line)] bg-card p-10 text-center sm:p-12">
+            <Lock className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
+            <h2 className="mt-3 font-heading text-base font-semibold text-foreground">Bu hesap gizlidir</h2>
+            <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
               Paylaşımlarını görebilmek için kullanıcıya takip isteği gönderebilirsin.
             </p>
           </div>
         ) : (
           <section aria-labelledby="timeline-heading" className="space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--app-line)] pb-4">
-              <h2 id="timeline-heading" className="text-base font-semibold">
+            <div className="flex flex-col gap-3 border-b border-[var(--app-line)] pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <h2 id="timeline-heading" className="font-heading text-base font-semibold text-foreground">
                 Paylaşımlar
               </h2>
 
@@ -370,11 +390,12 @@ export function ProfileClient({
                     type="button"
                     onClick={() => handleFilterChange(type.value)}
                     disabled={isFiltering}
+                    aria-pressed={activePostType === type.value}
                     className={cn(
-                      "inline-flex min-h-8 items-center rounded-lg border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
+                      "inline-flex min-h-9 cursor-pointer items-center rounded-lg border px-3 text-xs font-medium outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-2 focus-visible:ring-ring/40",
                       activePostType === type.value
-                        ? "border-[color-mix(in_srgb,var(--section-accent)_42%,transparent)] bg-[color-mix(in_srgb,var(--section-accent)_14%,transparent)] text-foreground"
-                        : "border-[var(--app-soft-line)] text-muted-foreground hover:bg-[var(--app-hover)] hover:text-foreground",
+                        ? "border-[var(--section-accent)] bg-[color-mix(in_srgb,var(--section-accent)_12%,var(--app-surface))] text-foreground"
+                        : "border-[var(--app-soft-line)] bg-card text-muted-foreground hover:bg-[var(--app-hover)] hover:text-foreground",
                     )}
                   >
                     {type.label}
@@ -384,11 +405,11 @@ export function ProfileClient({
             </div>
 
             {isFiltering ? (
-              <div className="flex justify-center py-12 text-muted-foreground">
-                <Loader2 className="size-6 animate-spin" aria-hidden="true" />
+              <div className="flex justify-center py-12 text-muted-foreground" role="status" aria-label="Paylaşımlar yükleniyor">
+                <Loader2 className="size-6 animate-spin motion-reduce:animate-none" aria-hidden="true" />
               </div>
             ) : posts.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[var(--app-line)] p-8 text-center">
+              <div className="rounded-xl border border-dashed border-[var(--app-line)] bg-card p-8 text-center">
                 <p className="text-sm text-muted-foreground">Henüz paylaşım yok.</p>
               </div>
             ) : (
@@ -404,9 +425,9 @@ export function ProfileClient({
                       variant="outline"
                       onClick={handleLoadMore}
                       disabled={isLoadingMore}
-                      className="h-10"
+                      className="min-h-10"
                     >
-                      {isLoadingMore ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                      {isLoadingMore ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
                       Daha fazla gönderi
                     </Button>
                   </div>

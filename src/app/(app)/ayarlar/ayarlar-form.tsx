@@ -18,10 +18,13 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
   const [theme, setTheme] = useState(data.theme);
   const [message, setMessage] = useState<string | null>(null);
 
+  const [isSuccess, setIsSuccess] = useState(false);
+
   const mutation = useMutation({ mutationFn: updateSettings });
 
   async function handleSave() {
     setMessage(null);
+    setIsSuccess(false);
     const payload: UpdateSettingsInput = {
       examDate,
       targetNetTotal,
@@ -31,6 +34,7 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
       theme: theme as "dark" | "light",
     };
     const result = await mutation.mutateAsync(payload);
+    setIsSuccess(result.ok);
     setMessage(result.ok ? "Kaydedildi." : result.error);
   }
 
@@ -51,6 +55,7 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
             max={120}
             value={targetNetTotal}
             onChange={(e) => setTargetNetTotal(Number(e.target.value))}
+            className="tabular-nums"
           />
         </div>
         <div className="flex flex-col gap-2">
@@ -62,7 +67,9 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
             max={100}
             value={dailyReviewCap}
             onChange={(e) => setDailyReviewCap(Number(e.target.value))}
+            className="tabular-nums"
           />
+          <p className="text-xs text-muted-foreground">Günlük en fazla tekrar kartı sayısı (10–100).</p>
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="sr-debt-threshold">SR Borç Eşiği</Label>
@@ -72,7 +79,9 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
             min={0}
             value={srDebtThreshold}
             onChange={(e) => setSrDebtThreshold(Number(e.target.value))}
+            className="tabular-nums"
           />
+          <p className="text-xs text-muted-foreground">Uyarı tetikleyen birikmiş tekrar sayısı.</p>
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="theme">Tema</Label>
@@ -83,15 +92,18 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
         </div>
       </div>
 
-      <div>
-        <h2 className="mb-2 text-sm font-medium">Ders Bazlı Hedef Net</h2>
+      <div className="border-t border-[var(--app-soft-line)] pt-5">
+        <h3 className="mb-3 font-heading text-sm font-semibold text-foreground">Ders Bazlı Hedef Net</h3>
         {/* P1-B: "sınav soru sayısı" artık salt-okunur — subjects global
             katalog olduğundan kullanıcı başına düzenlenemez (bkz.
             application/settings.ts dosya başı notu). */}
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
           {data.subjects.map((s) => (
-            <div key={s.id} className="grid grid-cols-3 items-center gap-2 text-sm">
-              <span>{s.name}</span>
+            <div
+              key={s.id}
+              className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-center gap-3 rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface-subtle)] px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_8rem_6rem]"
+            >
+              <span className="truncate font-medium text-foreground">{s.name}</span>
               <Input
                 type="number"
                 min={0}
@@ -99,8 +111,9 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
                 aria-label={`${s.name} hedef net`}
                 value={targetNets[s.id] ?? 0}
                 onChange={(e) => setTargetNets((prev) => ({ ...prev, [s.id]: Number(e.target.value) }))}
+                className="tabular-nums"
               />
-              <span className="text-muted-foreground" aria-label={`${s.name} sınav soru sayısı`}>
+              <span className="text-right text-xs font-medium text-muted-foreground tabular-nums" aria-label={`${s.name} sınav soru sayısı`}>
                 {s.examQuestionCount} soru
               </span>
             </div>
@@ -108,11 +121,18 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
-        <Button type="button" onClick={handleSave} disabled={mutation.isPending}>
+      <div className="flex flex-wrap items-center gap-3 border-t border-[var(--app-soft-line)] pt-4">
+        <Button type="button" onClick={handleSave} disabled={mutation.isPending} data-primary-action className="min-h-11 sm:min-h-10">
           {mutation.isPending ? "Kaydediliyor…" : "Kaydet"}
         </Button>
-        {message && <span className="text-sm text-muted-foreground">{message}</span>}
+        {message && (
+          <span
+            role={isSuccess ? "status" : "alert"}
+            className={`text-sm font-medium ${isSuccess ? "text-success" : "text-danger"}`}
+          >
+            {message}
+          </span>
+        )}
       </div>
     </div>
   );

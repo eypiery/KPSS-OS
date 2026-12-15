@@ -6,22 +6,25 @@ import { Button } from "@/components/ui/button";
 
 export default function SocialError({ reset }: { error: Error; reset: () => void }) {
   return (
-    <div className="app-page">
-      <section className="mx-auto max-w-2xl border-l-2 border-danger bg-[color-mix(in_srgb,var(--app-surface)_74%,transparent)] p-6">
-        <div className="mb-4 flex size-10 items-center justify-center rounded-lg bg-danger/10 text-danger">
-          <AlertTriangle className="size-5" aria-hidden="true" />
+    <div className="app-page flex min-h-[50dvh] flex-col items-center justify-center">
+      <section className="w-full max-w-lg rounded-xl bg-card p-6 text-center shadow-[var(--app-shadow)] ring-1 ring-[var(--app-soft-line)] sm:p-8">
+        <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--danger)_12%,var(--app-surface))] text-danger">
+          <AlertTriangle className="size-7" aria-hidden="true" />
         </div>
-        <h1 className="text-2xl font-semibold">Sosyal alan açılmadı.</h1>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+        <h1 className="font-heading text-xl font-semibold text-foreground">Sosyal alan açılamadı</h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
           Akış yüklenirken beklenmeyen bir hata oluştu. Sayfadan çıkmadan yeniden deneyebilirsin.
         </p>
-        <div className="mt-6 flex flex-wrap gap-2">
-          <Button type="button" onClick={reset}>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <Button type="button" size="lg" onClick={reset} data-primary-action className="min-h-11 gap-2">
             <RotateCcw className="size-4" aria-hidden="true" />
             Yeniden dene
           </Button>
-          <Link href="/">
-            <Button type="button" variant="outline">Home</Button>
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+          >
+            Ana sayfa
           </Link>
         </div>
       </section>
