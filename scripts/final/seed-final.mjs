@@ -253,6 +253,13 @@ async function seedServiceFixturesForLearner({ learner, apiUrls }) {
   };
 }
 
+const DEFAULT_EXAM_VERSION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+const DEFAULT_CURRICULUM_VERSION_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1";
+const DEFAULT_BASELINE_PREP_IDS = Object.freeze({
+  [DEFAULT_LEARNERS.learnerA.id]: "11111111-1111-4111-8111-000000000001",
+  [DEFAULT_LEARNERS.learnerB.id]: "22222222-2222-4222-8222-000000000002",
+});
+
 async function seedSpringAccountStandings(springDbUrl, learnerIds) {
   assertLoopbackUrl(springDbUrl, "spring-db");
   const sql = postgres(springDbUrl, { max: 1, prepare: false, onnotice: () => {} });
@@ -263,6 +270,43 @@ async function seedSpringAccountStandings(springDbUrl, learnerIds) {
         VALUES (${userId}::uuid, 'active', 1)
         ON CONFLICT (user_id) DO UPDATE SET standing = 'active', status_version = 1, updated_at = now()
       `;
+
+      const prepId = DEFAULT_BASELINE_PREP_IDS[userId];
+      if (prepId) {
+        await sql`
+          INSERT INTO preparation.preparation (
+            id, user_id, exam_version_id, curriculum_version_id, origin, migrated_at, migrated_from
+          )
+          VALUES (
+            ${prepId}::uuid,
+            ${userId}::uuid,
+            ${DEFAULT_EXAM_VERSION_ID}::uuid,
+            ${DEFAULT_CURRICULUM_VERSION_ID}::uuid,
+            'migration_baseline',
+            now(),
+            'final-local-seed'
+          )
+          ON CONFLICT DO NOTHING
+        `;
+        await sql`
+          INSERT INTO preparation.legacy_user_preparation_map (
+            user_id, preparation_id, origin, migrated_from, migrated_at
+          )
+          VALUES (
+            ${userId}::uuid,
+            ${prepId}::uuid,
+            'migration_baseline',
+            'final-local-seed',
+            now()
+          )
+          ON CONFLICT (user_id) DO NOTHING
+        `;
+        await sql`
+          INSERT INTO preparation.selected_preparation (user_id, preparation_id)
+          VALUES (${userId}::uuid, ${prepId}::uuid)
+          ON CONFLICT (user_id) DO NOTHING
+        `;
+      }
     }
   } finally {
     await sql.end({ timeout: 3 });

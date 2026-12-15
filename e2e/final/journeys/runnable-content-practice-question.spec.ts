@@ -26,7 +26,7 @@ test.describe("FP-J3 [CJ-CONTENT-PRACTICE-QUESTION] Stub-mode in-lesson practice
       await page.goto(lessonUrl, { waitUntil: "domcontentloaded" });
       await expect(page).toHaveURL(new RegExp(params.notlarKonu));
 
-      const domBefore = await page.locator("main").innerHTML();
+      const domBefore = await page.locator("#main-content").innerHTML();
       expect(domBefore, "answer key must not be pre-rendered in DOM").not.toMatch(
         /correctIndex|answer_?key|correctOptionId|data-correct=/i,
       );
@@ -47,7 +47,7 @@ test.describe("FP-J3 [CJ-CONTENT-PRACTICE-QUESTION] Stub-mode in-lesson practice
         page.getByText(/Doğru\.|yeniden|tekrar dene|Yanlış/i).first(),
       ).toBeVisible();
 
-      const domAfter = await page.locator("main").innerHTML();
+      const domAfter = await page.locator("#main-content").innerHTML();
       expect(domAfter, "answer key must remain absent from DOM after interaction").not.toMatch(
         /correctIndex|answer_?key|correctOptionId|data-correct=/i,
       );
