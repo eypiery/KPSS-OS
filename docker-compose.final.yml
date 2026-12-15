@@ -1,0 +1,213 @@
+services:
+  # Final Phase override DBs (dedicated port block 43100–43119; never 54371)
+  core-db:
+    image: postgres:17-alpine
+    container_name: kpss-final-core-db
+    environment:
+      POSTGRES_DB: kpss_core_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: kpss_final_core_password
+    ports:
+      - "127.0.0.1:43110:5432"
+    volumes:
+      - final-core-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d kpss_core_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  event-backbone-db:
+    image: postgres:17-alpine
+    container_name: kpss-final-event-backbone-db
+    environment:
+      POSTGRES_DB: kpss_event_backbone
+      POSTGRES_USER: kpss_backbone_user
+      POSTGRES_PASSWORD: kpss_backbone_password
+    ports:
+      - "127.0.0.1:43111:5432"
+    volumes:
+      - final-event-backbone-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss_backbone_user -d kpss_event_backbone"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  spring-db:
+    image: postgres:17-alpine
+    container_name: kpss-final-spring-db
+    environment:
+      POSTGRES_DB: kpss_platform
+      POSTGRES_USER: kpss
+      POSTGRES_PASSWORD: kpss_spring_password
+    ports:
+      - "127.0.0.1:43112:5432"
+    volumes:
+      - final-spring-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss -d kpss_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Resolve the 5440 host-port collision between ai-db and read-api-db in docker-compose.services.yml
+  read-api-db:
+    ports: !override
+      - "127.0.0.1:43114:5432"
+
+  # Wire compose APIs + read-api-server + read-api-worker to the Final Phase local identity stub, content service, and backbone
+  game-api:
+    environment:
+      - CONTENT_API_BASE_URL=http://content-api:3004
+      - CONTENT_SERVICE_SECRET=${GAME_CONTENT_SERVICE_SECRET:-local-dev-only-game-to-content-placeholder}
+      - GAME_FINALIZE_COMMAND_ENABLED=1
+      - 'GAME_SERVICE_AUTH_CALLERS_JSON={"core":"${GAME_SERVICE_SECRET:-local-dev-only-core-to-game-placeholder}"}'
+      - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+      - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    depends_on:
+      game-db:
+        condition: service_healthy
+      content-api:
+        condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  ai-api:
+    environment:
+      - FAKE_AI_PROVIDER=1
+      - AI_COACH_ORCHESTRATION_ENABLED=true
+      - AI_CONTEXT_SOURCE=projection
+      - AI_RETRIEVAL_ENABLED=true
+      - AI_TOOLS_ENABLED=true
+      - AI_API_READ_API_BASE_URL=http://read-api-server:3010
+      - AI_API_READ_API_SERVICE_SECRET=${AI_API_READ_API_SERVICE_SECRET:-local-dev-only-ai-to-read-api-placeholder}
+      - AI_API_PROGRESS_BASE_URL=http://progress-api:3005
+      - AI_API_PROGRESS_SERVICE_SECRET=${AI_API_PROGRESS_SERVICE_SECRET:-local-dev-only-ai-to-progress-placeholder}
+      - AI_API_SETTINGS_BASE_URL=http://settings-api:3008
+      - AI_API_SETTINGS_SERVICE_SECRET=${AI_API_SETTINGS_SERVICE_SECRET:-local-dev-only-ai-to-settings-placeholder}
+      - AI_API_CONTENT_BASE_URL=http://content-api:3004
+      - 'AI_SERVICE_AUTH_CALLERS_JSON={"core":"${AI_SERVICE_SECRET:-local-dev-only-core-to-ai-placeholder}"}'
+      - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+      - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    depends_on:
+      ai-db:
+        condition: service_healthy
+      read-api-server:
+        condition: service_started
+      progress-api:
+        condition: service_started
+      settings-api:
+        condition: service_started
+      content-api:
+        condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  social-api:
+    environment:
+      - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+      - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  content-api:
+    environment:
+      - 'CONTENT_SERVICE_AUTH_CALLERS_JSON={"core":"${CONTENT_SERVICE_SECRET:-local-dev-only-core-to-content-placeholder}","game-api":"${GAME_CONTENT_SERVICE_SECRET:-local-dev-only-game-to-content-placeholder}"}'
+
+  progress-api:
+    environment:
+      - 'PROGRESS_SERVICE_AUTH_CALLERS_JSON={"core":"${PROGRESS_SERVICE_SECRET:-local-dev-only-core-to-progress-placeholder}","read-api":"${READ_API_PROGRESS_SERVICE_SECRET:-local-dev-only-read-api-to-progress-placeholder}","platform-learning":"${KPSS_PLATFORM_LEARNING_BASELINE_CREDENTIAL:-local-dev-only-platform-learning-to-progress-placeholder}","ai-api":"${AI_API_PROGRESS_SERVICE_SECRET:-local-dev-only-ai-to-progress-placeholder}"}'
+      - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+      - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  analytics-api:
+    environment:
+      - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+      - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  exams-api:
+    environment:
+      - 'EXAMS_SERVICE_AUTH_CALLERS_JSON={"core":"${EXAMS_SERVICE_SECRET:-local-dev-only-core-to-exams-placeholder}","read-api":"${READ_API_EXAMS_SERVICE_SECRET:-local-dev-only-read-api-to-exams-placeholder}","platform-assessment":"${KPSS_PLATFORM_ASSESSMENT_BASELINE_CREDENTIAL:-local-dev-only-platform-assessment-to-exams-placeholder}"}'
+      - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+      - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  settings-api:
+    environment:
+      - 'SETTINGS_SERVICE_AUTH_CALLERS_JSON={"core":"${SETTINGS_SERVICE_SECRET:-local-dev-only-core-to-settings-placeholder}","planner-api":"${PLANNER_SETTINGS_SERVICE_SECRET:-local-dev-only-planner-to-settings-placeholder}","ai-api":"${AI_API_SETTINGS_SERVICE_SECRET:-local-dev-only-ai-to-settings-placeholder}"}'
+      - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+      - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  planner-api:
+    environment:
+      - 'PLANNER_SERVICE_AUTH_CALLERS_JSON={"core":"${PLANNER_SERVICE_SECRET:-local-dev-only-core-to-planner-placeholder}","read-api":"${READ_API_PLANNER_SERVICE_SECRET:-local-dev-only-read-api-to-planner-placeholder}","platform-planner":"${KPSS_PLATFORM_PLANNER_BASELINE_CREDENTIAL:-local-dev-only-platform-planner-to-planner-placeholder}"}'
+      - SETTINGS_SERVICE_SECRET=${PLANNER_SETTINGS_SERVICE_SECRET:-local-dev-only-planner-to-settings-placeholder}
+      - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
+      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+      - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  read-api-server:
+    environment:
+      - READ_API_AI_LEARNER_CONTEXT_ENABLED=1
+      - 'READ_API_SERVICE_AUTH_CALLERS_JSON={"core":"${READ_API_SERVICE_SECRET:-local-dev-only-core-to-read-api-placeholder}","ai-api":"${AI_API_READ_API_SERVICE_SECRET:-local-dev-only-ai-to-read-api-placeholder}"}'
+
+  read-api-worker:
+    environment:
+      - EVENT_BACKBONE_DATABASE_URL=${DOCKER_EVENT_BACKBONE_DATABASE_URL:-postgresql://kpss_backbone_user:kpss_backbone_password@event-backbone-db:5432/kpss_event_backbone}
+      - KPSS_PLATFORM_API_BASE_URL=${DOCKER_KPSS_PLATFORM_API_BASE_URL:-http://host.docker.internal:${KPSS_FINAL_SPRING_PORT:-43102}}
+    depends_on:
+      read-api-db:
+        condition: service_healthy
+      event-backbone-db:
+        condition: service_healthy
+      progress-api:
+        condition: service_started
+      planner-api:
+        condition: service_started
+      exams-api:
+        condition: service_started
+      analytics-api:
+        condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  final-core-db-data:
+  final-event-backbone-db-data:
+  final-spring-db-data:
