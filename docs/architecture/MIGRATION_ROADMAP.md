@@ -771,9 +771,9 @@ The roadmap requires, before the first Spring context, a documented Spring
   a real Postgres);
 - a deployment template (container-immutable artifact, §DP43).
 
-### M9.7 Go introduction strategy (foundation requirements — NOT implemented here)
+### M9.7 Go introduction strategy (Wave 12 `DEV_READY(12)` PASS, CLOSED locally — `WAVE12_CLOSURE.md`, off by default)
 
-Before the first Go work (Wave 12):
+All nine foundation requirements are implemented locally in `services/realtime-game` (stdlib-only `go1.27.4`), `packages/contracts`, and `services/game-api` behind off-by-default flags (`no production deployment`, `no stage is EXTERNAL_CERTIFIED`; Linux `-race` & deployed rollout deferred to `DEFERRED_EXTERNAL_GATES.md` §4J):
 
 - the realtime session protocol contract (neutral IDL);
 - authenticated connection handshake (verified `sub`, §RT14);
@@ -1771,6 +1771,8 @@ for that cohort. **Game Core's `FinalizeGameSession` dedup (on `session_id` +
 finalization version) is the final safety boundary** — even a
 migration-induced duplicate finalize produces exactly one durable effect.
 
+**Wave 12 closure note:** `DEV_READY(12)` — **PASS, CLOSED** locally (`WAVE12_CLOSURE.md`, `C1`–`C10`, `go1.27.4` stdlib-only + PG17 `EV12` + `W12-V --go-required` green `E1`–`E13` PASS / `E14` `NOT_APPLICABLE`; `GAME_RESERVE_COMMAND_ENABLED` & `GAME_FINALIZE_COMMAND_ENABLED` off by default; `W12-HUM-CGO` `-race` gap & external stages deferred to `DEFERRED_EXTERNAL_GATES.md` §4J; `W12-OWN-1..6` carved out; zero production deployment; `realtime-game` & `game-core` keep `LEGACY_AUTHORITY`).
+
 ---
 
 ## M27. Wave 13 — Legacy Retirement / Enforcement
@@ -2275,7 +2277,7 @@ Recovery are the operational levers.
 | Assessment | greenfield attempt engine + migrate historical denemeler as `MIGRATION_BASELINE` results (`DEV_READY(9) — PASS, CLOSED` local only, off by default, non-authoritative, `WAVE9_CLOSURE.md`) | `exams-api` has no attempt engine today (`LEGACY_AUTHORITY` kept until `W9-EXT-CUTOVER`) | reconstruct fake attempts from denemeler (prohibited, M4.9) | Wave 5 QB + Wave 3 Exam Catalog / Preparation (+ Wave 6 pinning availability; C13) | off by default locally; traffic fallback to fenced `exams-api` under `W9-EXT-CUTOVER` | **LOCKED (local `DEV_READY(9)` PASS, CLOSED; cutover deferred to `W9-EXT-CUTOVER`)** |
 | Active attempt cutover | grandfather-on-legacy / new-on-Spring (no cross-engine split) | correctness > convenience | resumable cross-engine attempt migration (unsafe) | Wave 9 | grandfathered attempts finish on legacy | **LOCKED** |
 | AI | harden in place (Node); no rewrite; projection + owner Commands | §FTA21; AI owns no truth | rewrite AI into Spring (prohibited) | Wave 7/8/9 contracts | revert to the edge-context fan-out (off by default) | **LOCKED (`DEV_READY(10)` PASS, CLOSED local only with fake providers, `WAVE10_CLOSURE.md`; `W10-OWN-1..5` & `W10-HUM-*` carved out; cutover deferred to `W10-EXT-CUTOVER`)** |
-| Go Realtime Game | greenfield, last, gated on `FinalizeGameSession` | §FTA24 / §FTA25; Go = active session only | rewrite general realtime into Go (prohibited) | Wave 11 `FinalizeGameSession` (`DONE_LOCAL` in `DEV_READY(11)`, `WAVE11_CLOSURE.md`, off by default) | disable the Go path for a cohort; Game Core dedup is the safety net | **LOCKED (Wave 11 prerequisite `DONE_LOCAL`; Go M26 unstarted until Wave 12)** |
+| Go Realtime Game | greenfield, last, gated on `FinalizeGameSession` | §FTA24 / §FTA25; Go = active session only | rewrite general realtime into Go (prohibited) | Wave 11 `FinalizeGameSession` (`DONE_LOCAL` in `DEV_READY(11)`, `WAVE11_CLOSURE.md`, off by default) | disable the Go path for a cohort; Game Core dedup is the safety net | **LOCKED (`DEV_READY(12)` PASS, CLOSED local only on `go1.27.4` + PG17, `WAVE12_CLOSURE.md`, off by default; `W12-OWN-1..6` carved out; cutover deferred to `W12-EXT-CUTOVER`)** |
 | Physical DB | shared cluster acceptable initially; logical ownership enforced (schema + role) | §D4.3; avoids premature infra work | physical DB-per-context immediately | M28 | — | **LOCKED** |
 | Cross-domain FK | convert `auth.users` cascade FKs to plain `user_id` + application-managed deletion | §D2.1 / §SEC4; enables the deletion workflow | keep cascade FKs | M40 deletion workflow live | schema migration reversible (expand/contract) | **LOCKED** |
 | Cron | move each slice at its context's cutover; single-logical dispatcher | §J12 / §RTM16; one Node cron never runs Spring logic permanently | leave the monolithic nightly cron | Wave 1 dispatcher | restore the legacy slice | **LOCKED** |

@@ -180,9 +180,10 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     label: "Game Core",
     targetRuntime: "node",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "game-api (user hizli-tur rounds authoritative; internal FinalizeGameSession command & game_outbox local only, off by default)",
+    currentAuthority:
+      "game-api (user hizli-tur rounds authoritative; internal ReserveRealtimeSession & FinalizeGameSession commands and game_outbox local only, off by default)",
     notes:
-      "Wave 11 adds transactional versioned user /finish, idempotent FinalizeGameSession internal command (GAME_FINALIZE_COMMAND_ENABLED off by default), transactional game_outbox (GAME_PLATFORM_RELAY_ENABLED off by default), and GameServiceClient.finishSessionOutcome (UI wiring carved out under W11-OWN-9). This is LOCAL / DEV only, local and off by default, non-authoritative, with no production deployment. DEV_READY(11) is PASS, CLOSED (WAVE11_CLOSURE.md) as a local qualification only (W11-OWN-1..W11-OWN-11 carved out, W11-OWN-12), and no stage is EXTERNAL_CERTIFIED.",
+      "Wave 11 adds transactional versioned user /finish, idempotent FinalizeGameSession internal command (GAME_FINALIZE_COMMAND_ENABLED off by default), transactional game_outbox (GAME_PLATFORM_RELAY_ENABLED off by default), and GameServiceClient.finishSessionOutcome (UI wiring carved out under W11-OWN-9). This is LOCAL / DEV only, local and off by default, non-authoritative, with no production deployment. DEV_READY(11) is PASS, CLOSED (WAVE11_CLOSURE.md) as a local qualification only (W11-OWN-1..W11-OWN-11 carved out, W11-OWN-12). Wave 12 adds migration 0003 (session authority & reserve_request_id unique index), idempotent ReserveRealtimeSession internal command (GAME_RESERVE_COMMAND_ENABLED off by default) and single-owner authority guard (carved out under W12-OWN-1..W12-OWN-6); DEV_READY(12) is PASS, CLOSED (WAVE12_CLOSURE.md) as a local qualification only, and no stage is EXTERNAL_CERTIFIED.",
   },
   preferences: {
     label: "Preferences",
@@ -206,8 +207,9 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     label: "Realtime Game",
     targetRuntime: "go",
     migrationState: "LEGACY_AUTHORITY",
-    currentAuthority: "no Go runtime; game-api request/response sessions only",
-    notes: "Go target is greenfield and last; it is not bootstrapped or authoritative.",
+    currentAuthority: "no Go runtime authority; local Go foundation DEV_READY (off by default); game-api user sessions remain authoritative",
+    notes:
+      "Wave 12 builds the stdlib-only Go services/realtime-game server, TS reference model, reserve/finalize cross-language clients, Class-C checkpoint/lease/drain/caps and local load/soak harness with synthetic credentials (LOCAL / DEV only, local and off by default, non-authoritative, no production deployment). Linux go test -race is deferred to W12-EXT-HOSTED-CI (W12-HUM-CGO absent) and owner items remain carved out under W12-OWN-1..W12-OWN-6; DEV_READY(12) is PASS, CLOSED (WAVE12_CLOSURE.md) as a local qualification only, and no stage is EXTERNAL_CERTIFIED.",
   },
 };
 

@@ -1753,6 +1753,149 @@ close without it.
 
 ---
 
+## 4J. Wave 12 deferred external gates (`W12-EXT-*`, `WAVE12_CLOSURE.md`)
+
+> Wave 12 (`DEV_READY(12)` — `PASS, CLOSED`) qualifies locally on `go1.27.4 windows/amd64` + PG17 with off-by-default flags and synthetic credentials only (`blockingForDevelopment: NO` under §M8.1; `blockingForProductionCutover: YES`). None of the gates below are certified locally, and both `realtime-game` and `game-core` keep `LEGACY_AUTHORITY`.
+
+### 4J.1 `W12-EXT-HOSTED-CI`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W12-EXT-HOSTED-CI` |
+| `wave` | Wave 12 — Realtime Game / Go (§M26) |
+| `requirement` | Execute `collect-evidence.ts --go-required`, `realtime-readiness-gate.ts --go-required`, Linux `go test -race ./...` (closing `W12-HUM-CGO`), and all 7 live-PG17 suites on hosted Linux CI runners. |
+| `localStatus` | `PASS` (local Windows mirror + local PG17 `EV12` green `39/39`; `-race` skipped on Windows absent CGO per `D-W12-21`). |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Linux hosted CI runner with Go toolchain + CGO (`gcc`) + PG17 service container. |
+| `requiredEvidence` | Hosted CI workflow run + `go test -race ./...` log + archived `evidence-index.json` and `w12-gate-report.json`. |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4J.2 `W12-EXT-DEPLOYED-GO`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W12-EXT-DEPLOYED-GO` |
+| `wave` | Wave 12 — Realtime Game / Go (§M26) |
+| `requirement` | Package `services/realtime-game` in its container/artifact, wire multi-instance staging DNS/WS TLS + OTLP collector, and verify reserve/checkpoint/finalize across real pods. |
+| `localStatus` | `PASS` (local Go binary + `game-api` PG17 cross-language runs green locally; container/staging topology deferred). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Staging environment with WebSocket TLS ingress, shared checkpoint/lease volume, OTLP collector, and deployed `game-api`. |
+| `requiredEvidence` | Staging deployment manifest + multi-instance health/OTel/rebind smoke report. |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4J.3 `W12-EXT-REAL-LOAD`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W12-EXT-REAL-LOAD` |
+| `wave` | Wave 12 — Realtime Game / Go (§M26) |
+| `requirement` | Run connection-storm, steady-soak, cap-saturation, and drain-under-load over deployed network links against staging Go + Game Core (`§O36` row 11). |
+| `localStatus` | `PASS` (local loopback load/soak verified in `w12-go-load.live-pg`). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W12-EXT-DEPLOYED-GO` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4J.4 `W12-EXT-SERVICE-IDENTITY`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W12-EXT-SERVICE-IDENTITY` |
+| `wave` | Wave 12 — Realtime Game / Go (§M26) |
+| `requirement` | Register `realtime-game` in the deployed Stage-1 caller registry (`GAME_SERVICE_AUTH_CALLERS_JSON`) and KMS rotation (§M9.5). |
+| `localStatus` | `PASS` (fail-closed `realtime-game` caller ceiling proven locally with synthetic secrets). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `requiredSecretNames` | `GAME_SERVICE_AUTH_CALLERS_JSON`, `REALTIME_GAME_GAME_CORE_CREDENTIAL` (names only). |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4J.5 `W12-EXT-INTERNAL-MATCHES`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W12-EXT-INTERNAL-MATCHES` |
+| `wave` | Wave 12 — Realtime Game / Go (§M26) |
+| `requirement` | Execute staff-only internal matches (`§M26.2 INT`) on deployed staging/prod-internal endpoint. |
+| `localStatus` | `NOT_APPLICABLE` (requires real users and deployed endpoint). |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W12-EXT-DEPLOYED-GO`, `W12-EXT-SERVICE-IDENTITY`, `W12-EXT-REAL-LOAD` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4J.6 `W12-EXT-SHADOW`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W12-EXT-SHADOW` |
+| `wave` | Wave 12 — Realtime Game / Go (§M26) |
+| `requirement` | Run non-ranked shadow sessions with zero durable reward (`§M26.2 SHDW`) and compare outcomes under production telemetry. |
+| `localStatus` | `NOT_APPLICABLE` (requires live traffic). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W12-EXT-INTERNAL-MATCHES` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4J.7 `W12-EXT-CANARY`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W12-EXT-CANARY` |
+| `wave` | Wave 12 — Realtime Game / Go (§M26) |
+| `requirement` | Enable ranked Go active-session authority for a small cohort (`§M26.2 CAN`) while `FinalizeGameSession` remains the durable dedup boundary. |
+| `localStatus` | `BLOCKED` (§M8.1 forbids `TARGET_AUTHORITY` / production cohort rollout under `DEV_READY`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W12-EXT-SHADOW` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4J.8 `W12-EXT-PROD-TELEMETRY`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W12-EXT-PROD-TELEMETRY` |
+| `wave` | Wave 12 — Realtime Game / Go (§M26) |
+| `requirement` | Verify §O22 realtime game metrics and §O36 row 11 finalize latency / error budgets from live production telemetry. |
+| `localStatus` | `NOT_APPLICABLE` (requires live production traffic). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W12-EXT-CANARY` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+### 4J.9 `W12-EXT-CUTOVER`
+
+| Field | Value |
+|---|---|
+| `gateId` | `W12-EXT-CUTOVER` |
+| `wave` | Wave 12 — Realtime Game / Go (§M26) |
+| `requirement` | Apply `services/game-api/db/migrations/0003_realtime_ownership.sql` to production Game Core DB, enable `GAME_RESERVE_COMMAND_ENABLED=1` / `GAME_FINALIZE_COMMAND_ENABLED=1`, wire client endpoint + DNS/app-store, and transition `realtime-game` after all prerequisite gates certify. |
+| `localStatus` | `BLOCKED` (§M8.1 forbids `TARGET_AUTHORITY` / production cutover under `DEV_READY`). |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` |
+| `blockingForProductionCutover` | `YES` |
+| `dependencyGateIds` | `W12-EXT-HOSTED-CI`, `W12-EXT-DEPLOYED-GO`, `W12-EXT-REAL-LOAD`, `W12-EXT-SERVICE-IDENTITY`, `W12-EXT-INTERNAL-MATCHES`, `W12-EXT-SHADOW`, `W12-EXT-CANARY`, `W12-EXT-PROD-TELEMETRY` |
+| `status` | `BLOCKED` |
+| `lastVerifiedAt` | 2026-12-15 |
+
+---
+
 ## 5. Policy Decision Register — Account Lifecycle Stage 6
 
 The Stage-6 LOCAL PREP work identified unresolved runbook values.
