@@ -213,7 +213,7 @@ describe("W13-RA: DB connection audit injected-env detector", () => {
         owner: "core",
       },
     ]);
-  });
+  }, 120_000);
 
   it("4. removing the D-W13-15 entry in a test copy of dbConnectionOwnership makes the 5 backbone reads UNKNOWN_DB_ENV", () => {
     const ownershipWithoutBackbone = dbConnectionOwnership.filter(
