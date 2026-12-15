@@ -142,21 +142,21 @@ export function SocialAuthButtons({
             disabled={isButtonDisabled || isCurrentPending}
             aria-label={provider.actionText}
             className={cn(
-              "group relative flex h-11 md:h-12 w-full items-center justify-center gap-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] px-4 text-xs md:text-sm font-medium text-foreground shadow-xs transition-all duration-150",
-              "hover:border-[var(--app-soft-line)] hover:bg-[var(--app-hover)] hover:text-foreground",
-              "active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-              "disabled:pointer-events-none disabled:opacity-50",
-              isCurrentPending && "border-[var(--section-accent)] bg-[color-mix(in_srgb,var(--section-accent)_8%,var(--app-surface))]",
+              "group relative flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-lg border border-[var(--app-line)] bg-[var(--app-surface)] px-4 text-sm font-medium text-foreground transition-colors duration-[var(--motion-duration-fast)]",
+              "hover:border-[var(--input)] hover:bg-[var(--app-hover)] hover:text-foreground",
+              "active:translate-y-px focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-ring/40",
+              "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
+              isCurrentPending && "border-[var(--primary)] bg-[color-mix(in_srgb,var(--primary)_8%,var(--app-surface))]",
             )}
           >
             {isCurrentPending ? (
               <>
-                <Loader2 className="size-4 animate-spin text-[var(--section-accent)]" />
+                <Loader2 className="size-4 motion-safe:animate-spin text-[var(--primary)]" aria-hidden="true" />
                 <span>{provider.pendingText}</span>
               </>
             ) : (
               <>
-                <Icon className="transition-transform duration-150 group-hover:scale-105" />
+                <Icon />
                 <span>{provider.actionText}</span>
               </>
             )}
