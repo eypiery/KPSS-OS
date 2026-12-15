@@ -13,6 +13,10 @@ import type { EnrichedEventEnvelope } from "@kpss/contracts";
 /** The caller's transaction handle — the row commits or rolls back with the write. */
 export type OutboxTransaction = postgres.TransactionSql;
 
+/**
+ * W13-J3 / F-JSONB (WAVE13_EXECUTION_BRIEF §2 D-W13-7): bind the envelope with `tx.json(...)` — ONE encoding, so real
+ * PostgreSQL stores a jsonb OBJECT (mirroring W7-T `progress-outbox-writer.ts`). Readers stay tolerant of legacy rows.
+ */
 export async function insertExamsOutboxEvent(
   tx: OutboxTransaction,
   event: EnrichedEventEnvelope<unknown>,
@@ -22,7 +26,7 @@ export async function insertExamsOutboxEvent(
       event_id, event_type, contract_version, aggregate_type, aggregate_id, envelope
     ) VALUES (
       ${event.eventId}::uuid, ${event.type}, ${event.version},
-      ${event.aggregateType}, ${event.aggregateId}, ${JSON.stringify(event)}::jsonb
+      ${event.aggregateType}, ${event.aggregateId}, ${tx.json(event as never)}::jsonb
     )
   `;
 }
