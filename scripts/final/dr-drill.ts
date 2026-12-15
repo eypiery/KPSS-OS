@@ -344,7 +344,10 @@ function quoteIdent(ident: string): string {
 }
 
 function normalizeConstraintName(name: string): string {
-  return name.replace(/^\d+_\d+_(\d+)_not_null$/, "pg_not_null_att_$1");
+  // Synthetic PG17 NOT NULL names encode `<schema_oid>_<table_oid>_<attnum>_not_null`;
+  // both table OIDs and dropped-column attnum gaps differ after pg_dump/psql restore,
+  // while per-column nullability is verified directly in the column snapshot comparison.
+  return name.replace(/^\d+_\d+_\d+_not_null$/, "pg_not_null");
 }
 
 /**

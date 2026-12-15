@@ -533,7 +533,7 @@ describe("FP-DR: Final Phase DR restore drill", () => {
     expect(spawnInvoked).toBe(false);
   });
 
-  it("10. normalizes PG17 synthetic OID NOT NULL constraint names while preserving attnum and named constraints", () => {
+  it("10. normalizes PG17 synthetic OID NOT NULL constraint names across restore OID/attnum shifts while preserving constraint counts and named constraints", () => {
     const base = makeSnapshot("planner-db", [{ id: 1, payload: "ok" }]);
     const withConstraints = (constraints: DatabaseSnapshot["tables"][number]["constraints"]): DatabaseSnapshot => ({
       ...base,
@@ -543,23 +543,26 @@ describe("FP-DR: Final Phase DR restore drill", () => {
     const src = withConstraints([
       { constraintName: "items_pkey", constraintType: "PRIMARY KEY" },
       { constraintName: "2200_16440_1_not_null", constraintType: "CHECK" },
+      { constraintName: "2200_16440_3_not_null", constraintType: "CHECK" },
     ]);
 
-    const sameAttDifferentOid = withConstraints([
+    const restoredShift = withConstraints([
+      { constraintName: "items_pkey", constraintType: "PRIMARY KEY" },
+      { constraintName: "2200_99112_1_not_null", constraintType: "CHECK" },
+      { constraintName: "2200_99112_2_not_null", constraintType: "CHECK" },
+    ]);
+    expect(compareDatabaseSnapshots(src, restoredShift).ok).toBe(true);
+
+    const missingNotNull = withConstraints([
       { constraintName: "items_pkey", constraintType: "PRIMARY KEY" },
       { constraintName: "2200_99112_1_not_null", constraintType: "CHECK" },
     ]);
-    expect(compareDatabaseSnapshots(src, sameAttDifferentOid).ok).toBe(true);
-
-    const differentAtt = withConstraints([
-      { constraintName: "items_pkey", constraintType: "PRIMARY KEY" },
-      { constraintName: "2200_99112_2_not_null", constraintType: "CHECK" },
-    ]);
-    expect(compareDatabaseSnapshots(src, differentAtt).ok).toBe(false);
+    expect(compareDatabaseSnapshots(src, missingNotNull).ok).toBe(false);
 
     const differentNamed = withConstraints([
       { constraintName: "items_pkey_other", constraintType: "PRIMARY KEY" },
       { constraintName: "2200_99112_1_not_null", constraintType: "CHECK" },
+      { constraintName: "2200_99112_2_not_null", constraintType: "CHECK" },
     ]);
     expect(compareDatabaseSnapshots(src, differentNamed).ok).toBe(false);
   });
