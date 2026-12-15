@@ -74,7 +74,16 @@
     "test:security-gate": "node scripts/run-security-gate.mjs",
     "test:journeys": "vitest run src/test/migration/journey-harness.test.ts",
     "red:baseline": "tsx scripts/capture-red-baseline.ts",
-    "wave0:validate": "npm run typecheck && npm run lint && npm run test:boundaries && npm test"
+    "wave0:validate": "npm run typecheck && npm run lint && npm run test:boundaries && npm test",
+    "final:stack": "node scripts/final/stack.mjs",
+    "test:final:visual": "playwright test -c playwright.final.config.ts --project=w375 --project=w430 --project=w768 --project=w1440 --project=w1920 e2e/final/visual/visual.spec.ts",
+    "test:final:a11y": "playwright test -c playwright.final.config.ts --project=w375 --project=w1440 e2e/final/a11y/a11y.spec.ts",
+    "test:final:e2e": "playwright test -c playwright.final.config.ts --project=journeys",
+    "test:final:dr": "tsx scripts/final/dr-drill.ts",
+    "test:final:perf": "tsx scripts/final/perf-budget.ts",
+    "test:final:vitals": "playwright test -c playwright.final.config.ts e2e/final/vitals/vitals.spec.ts",
+    "test:final:sec": "vitest run src/test/final/cross-user-service-isolation.test.ts src/test/final/secret-hygiene.test.ts src/test/final/enforcement-inventory.test.ts",
+    "test:final:index": "tsx scripts/final/index.ts --write"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
