@@ -1,3 +1,27 @@
+x-final-node-dockerfile: &final_node_dockerfile |
+  FROM node:22-alpine
+  WORKDIR /app
+  COPY package.json package-lock.json* ./
+  COPY packages/contracts/package.json ./packages/contracts/
+  COPY packages/curriculum/package.json ./packages/curriculum/
+  COPY packages/service-core/package.json ./packages/service-core/
+  COPY packages/external-integrations/package.json ./packages/external-integrations/
+  COPY services/ai-api/package.json ./services/ai-api/
+  COPY services/analytics-api/package.json ./services/analytics-api/
+  COPY services/content-api/package.json ./services/content-api/
+  COPY services/exams-api/package.json ./services/exams-api/
+  COPY services/game-api/package.json ./services/game-api/
+  COPY services/notifications-api/package.json ./services/notifications-api/
+  COPY services/planner-api/package.json ./services/planner-api/
+  COPY services/progress-api/package.json ./services/progress-api/
+  COPY services/read-api/package.json ./services/read-api/
+  COPY services/settings-api/package.json ./services/settings-api/
+  COPY services/social-api/package.json ./services/social-api/
+  RUN npm ci --ignore-scripts
+  COPY tsconfig.json ./
+  COPY packages/ ./packages/
+  COPY services/ ./services/
+
 services:
   # Final Phase override DBs (dedicated port block 43100–43119; never 54371)
   core-db:
@@ -61,6 +85,10 @@ services:
 
   # Wire compose APIs + read-api-server + read-api-worker to the Final Phase local identity stub, content service, and backbone
   game-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/game-api/src/index.ts"]
     environment:
       - CONTENT_API_BASE_URL=http://content-api:3004
       - CONTENT_SERVICE_SECRET=${GAME_CONTENT_SERVICE_SECRET:-local-dev-only-game-to-content-placeholder}
@@ -80,6 +108,10 @@ services:
       - "host.docker.internal:host-gateway"
 
   ai-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/ai-api/src/index.ts"]
     environment:
       - FAKE_AI_PROVIDER=1
       - AI_COACH_ORCHESTRATION_ENABLED=true
@@ -114,6 +146,10 @@ services:
       - "host.docker.internal:host-gateway"
 
   social-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/social-api/src/index.ts"]
     environment:
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
@@ -124,10 +160,18 @@ services:
       - "host.docker.internal:host-gateway"
 
   content-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/content-api/src/index.ts"]
     environment:
       - 'CONTENT_SERVICE_AUTH_CALLERS_JSON={"core":"${CONTENT_SERVICE_SECRET:-local-dev-only-core-to-content-placeholder}","game-api":"${GAME_CONTENT_SERVICE_SECRET:-local-dev-only-game-to-content-placeholder}"}'
 
   progress-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/progress-api/src/index.ts"]
     environment:
       - 'PROGRESS_SERVICE_AUTH_CALLERS_JSON={"core":"${PROGRESS_SERVICE_SECRET:-local-dev-only-core-to-progress-placeholder}","read-api":"${READ_API_PROGRESS_SERVICE_SECRET:-local-dev-only-read-api-to-progress-placeholder}","platform-learning":"${KPSS_PLATFORM_LEARNING_BASELINE_CREDENTIAL:-local-dev-only-platform-learning-to-progress-placeholder}","ai-api":"${AI_API_PROGRESS_SERVICE_SECRET:-local-dev-only-ai-to-progress-placeholder}"}'
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
@@ -139,6 +183,10 @@ services:
       - "host.docker.internal:host-gateway"
 
   analytics-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/analytics-api/src/index.ts"]
     environment:
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
@@ -149,6 +197,10 @@ services:
       - "host.docker.internal:host-gateway"
 
   exams-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/exams-api/src/index.ts"]
     environment:
       - 'EXAMS_SERVICE_AUTH_CALLERS_JSON={"core":"${EXAMS_SERVICE_SECRET:-local-dev-only-core-to-exams-placeholder}","read-api":"${READ_API_EXAMS_SERVICE_SECRET:-local-dev-only-read-api-to-exams-placeholder}","platform-assessment":"${KPSS_PLATFORM_ASSESSMENT_BASELINE_CREDENTIAL:-local-dev-only-platform-assessment-to-exams-placeholder}"}'
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
@@ -160,6 +212,10 @@ services:
       - "host.docker.internal:host-gateway"
 
   settings-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/settings-api/src/index.ts"]
     environment:
       - 'SETTINGS_SERVICE_AUTH_CALLERS_JSON={"core":"${SETTINGS_SERVICE_SECRET:-local-dev-only-core-to-settings-placeholder}","planner-api":"${PLANNER_SETTINGS_SERVICE_SECRET:-local-dev-only-planner-to-settings-placeholder}","ai-api":"${AI_API_SETTINGS_SERVICE_SECRET:-local-dev-only-ai-to-settings-placeholder}"}'
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
@@ -171,6 +227,10 @@ services:
       - "host.docker.internal:host-gateway"
 
   planner-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/planner-api/src/index.ts"]
     environment:
       - 'PLANNER_SERVICE_AUTH_CALLERS_JSON={"core":"${PLANNER_SERVICE_SECRET:-local-dev-only-core-to-planner-placeholder}","read-api":"${READ_API_PLANNER_SERVICE_SECRET:-local-dev-only-read-api-to-planner-placeholder}","platform-planner":"${KPSS_PLATFORM_PLANNER_BASELINE_CREDENTIAL:-local-dev-only-platform-planner-to-planner-placeholder}"}'
       - SETTINGS_SERVICE_SECRET=${PLANNER_SETTINGS_SERVICE_SECRET:-local-dev-only-planner-to-settings-placeholder}
@@ -181,6 +241,12 @@ services:
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  notifications-api:
+    build: !override
+      context: .
+      dockerfile_inline: *final_node_dockerfile
+    command: ["npx", "tsx", "services/notifications-api/src/index.ts"]
 
   read-api-server:
     environment:
