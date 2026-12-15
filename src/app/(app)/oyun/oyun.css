@@ -32,27 +32,11 @@
   --oyun-line: var(--app-line);
   --oyun-surface: var(--app-surface);
 
-  /*
-   * Metin için AYRI mürekkep tonları. `--oyun-correct`/`--oyun-wrong` dolgu
-   * ve kenarlık içindir; aydınlık temada bu tonlar küçük metinde AA eşiğini
-   * (4.5:1) geçmez, bu yüzden metin koyulaştırılmış eşleniğini kullanır.
-   * Karanlık temada zaten parlak olduklarından aynı değere döner.
-   */
-  --oyun-correct-ink: #1c5c48;
-  --oyun-wrong-ink: #a33a32;
-  /* Aydınlık temada #8a9f22 üzerinde beyaz metin 2.6:1 — birincil buton
-     yüzeyi için koyulaştırılmış zeytin (beyazla 7.5:1). */
-  --oyun-accent-solid: #4d5a12;
+  --oyun-correct-ink: var(--success);
+  --oyun-wrong-ink: var(--danger);
+  --oyun-accent-solid: var(--spectrum-play);
 
-  /*
-   * Tam ekran modda `.app-frame` HİÇ render edilmez; dolayısıyla tasarım
-   * sisteminin `--primary`/`--ring` değişkenleri kök (amber) varsayılanında
-   * kalır ve oyunun birincil butonu KEHRİBAR çıkar. Bölüm rengini burada,
-   * arenanın kendi kapsamında yeniden bağlıyoruz — böylece `Button`,
-   * `Dialog` gibi paylaşılan bileşenler oyunun kimliğini alır.
-   */
   --primary: var(--oyun-accent-solid);
-  --primary-foreground: #fafafa;
   --ring: var(--oyun-accent);
   --section-accent: var(--oyun-accent);
   --section-accent-2: var(--oyun-correct);
@@ -61,11 +45,8 @@
   display: flex;
   min-height: 100dvh;
   flex-direction: column;
-  isolation: isolate;
-  background:
-    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--oyun-accent) 14%, transparent), transparent 62%),
-    radial-gradient(90% 60% at 50% 120%, color-mix(in srgb, var(--spectrum-blue) 8%, transparent), transparent 60%),
-    var(--app-canvas);
+  border-top: 2px solid var(--oyun-accent);
+  background-color: var(--app-canvas);
   color: var(--foreground);
 }
 
@@ -74,24 +55,6 @@
   --oyun-wrong-ink: var(--oyun-wrong);
   --oyun-accent-solid: var(--oyun-accent);
   --primary: var(--oyun-accent-solid);
-  --primary-foreground: #070a0f;
-}
-
-/* Zeminde çok hafif bir "koşu şeridi" ritmi — dekoratif blob değil, yatay
-   bir ilerleme hissi kurar. */
-.oyun-arena::before {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  content: "";
-  pointer-events: none;
-  background-image: repeating-linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--foreground) 4%, transparent) 0 1px,
-    transparent 1px 92px
-  );
-  mask-image: radial-gradient(120% 80% at 50% 0%, #000 10%, transparent 72%);
-  opacity: 0.5;
 }
 
 .oyun-shell {
@@ -196,9 +159,9 @@
   align-items: center;
   gap: 0.35rem;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--oyun-accent) 35%, transparent);
-  background: color-mix(in srgb, var(--oyun-accent) 12%, transparent);
-  padding: 0.3rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--oyun-accent) 40%, var(--oyun-line));
+  background-color: color-mix(in srgb, var(--oyun-accent) 10%, var(--oyun-surface));
+  padding: 0.3rem 0.65rem;
   font-size: 0.85rem;
   font-weight: 640;
   color: color-mix(in srgb, var(--oyun-accent) 72%, var(--foreground));
@@ -206,9 +169,9 @@
 }
 
 .oyun-combo[data-hot="true"] {
-  border-color: color-mix(in srgb, var(--oyun-accent) 70%, transparent);
-  background: color-mix(in srgb, var(--oyun-accent) 24%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--oyun-accent) 10%, transparent);
+  border-color: var(--oyun-accent);
+  background-color: color-mix(in srgb, var(--oyun-accent) 18%, var(--oyun-surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--oyun-accent) 14%, transparent);
 }
 
 .oyun-combo[data-pop="true"] {
@@ -262,9 +225,10 @@
 
 .oyun-prompt {
   max-width: 34ch;
+  font-family: var(--font-heading);
   font-size: clamp(1.45rem, 1rem + 2.1vw, 2.35rem);
-  font-weight: 620;
-  line-height: 1.2;
+  font-weight: 650;
+  line-height: 1.18;
   letter-spacing: -0.018em;
   text-wrap: balance;
 }
@@ -299,23 +263,23 @@
   gap: 0.85rem;
   border: 1px solid var(--oyun-line);
   border-radius: 0.85rem;
-  background: color-mix(in srgb, var(--oyun-surface) 82%, transparent);
+  background-color: var(--oyun-surface);
   padding: 0.75rem 1rem;
   text-align: left;
   font-size: 0.975rem;
   line-height: 1.4;
   color: var(--foreground);
   transition:
-    transform 160ms var(--ease-premium),
-    border-color 160ms var(--ease-premium),
-    background-color 160ms var(--ease-premium);
+    transform var(--motion-duration-fast) var(--ease-premium),
+    border-color var(--motion-duration-fast) var(--ease-premium),
+    background-color var(--motion-duration-fast) var(--ease-premium);
   animation: oyun-rise 300ms var(--ease-premium) both;
   animation-delay: calc(80ms + var(--oyun-index, 0) * 45ms);
 }
 
 .oyun-option:not(:disabled):hover {
-  border-color: color-mix(in srgb, var(--oyun-accent) 55%, transparent);
-  background: color-mix(in srgb, var(--oyun-accent) 7%, var(--oyun-surface));
+  border-color: var(--oyun-accent);
+  background-color: color-mix(in srgb, var(--oyun-accent) 8%, var(--oyun-surface));
   transform: translateY(-1px);
 }
 
@@ -343,7 +307,7 @@
   border: 1px solid var(--oyun-line);
   border-bottom-width: 2px;
   border-radius: 0.45rem;
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  background-color: var(--app-surface-subtle);
   font-size: 0.75rem;
   font-weight: 660;
   color: var(--app-ink-soft);
@@ -399,7 +363,9 @@
 }
 
 .oyun-option[data-result="muted"] {
-  opacity: 0.42;
+  border-color: var(--app-soft-line);
+  background-color: var(--app-surface-subtle);
+  color: var(--muted-foreground);
 }
 
 /* ── Geri bildirim ───────────────────────────────────────────────────── */
@@ -432,12 +398,13 @@
   max-width: 68ch;
   font-size: 0.9rem;
   line-height: 1.55;
-  color: color-mix(in srgb, var(--foreground) 82%, transparent);
+  color: var(--foreground);
 }
 
 /* ── Sonuç ekranı ────────────────────────────────────────────────────── */
 
 .oyun-result-score {
+  font-family: var(--font-heading);
   font-size: clamp(3.25rem, 12vw, 5.5rem);
   font-weight: 680;
   line-height: 0.95;
@@ -496,11 +463,10 @@
 .oyun-hero {
   position: relative;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--spectrum-play) 26%, var(--app-line));
+  border: 1px solid color-mix(in srgb, var(--spectrum-play) 35%, var(--app-line));
+  border-top: 3px solid var(--spectrum-play);
   border-radius: 1.25rem;
-  background:
-    radial-gradient(110% 130% at 88% 0%, color-mix(in srgb, var(--spectrum-play) 20%, transparent), transparent 58%),
-    color-mix(in srgb, var(--app-surface) 92%, var(--spectrum-play) 8%);
+  background-color: var(--app-surface);
   padding: clamp(1.5rem, 4vw, 2.75rem);
 }
 
@@ -513,17 +479,18 @@
   height: 7px;
   flex: 1 1 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--spectrum-play) 24%, transparent);
-  animation: oyun-hero-fill 2.8s var(--ease-premium) infinite;
-  animation-delay: calc(var(--oyun-index, 0) * 120ms);
+  background-color: var(--app-surface-subtle);
+}
+
+.oyun-hero-track span:nth-child(-n + 6) {
+  background-color: var(--spectrum-play);
 }
 
 .oyun-mode-soon {
   border: 1px dashed var(--app-line);
   border-radius: 0.9rem;
-  background: color-mix(in srgb, var(--app-surface) 55%, transparent);
+  background-color: var(--app-surface-strong);
   padding: 1rem;
-  opacity: 0.72;
 }
 
 /* ── Animasyonlar ────────────────────────────────────────────────────── */
@@ -597,26 +564,13 @@
   }
 }
 
-@keyframes oyun-hero-fill {
-  0%,
-  100% {
-    background: color-mix(in srgb, var(--spectrum-play) 24%, transparent);
-  }
-  40% {
-    background: color-mix(in srgb, var(--spectrum-play) 85%, transparent);
-  }
-}
-
 /*
- * Azaltılmış hareket. Globals'taki genel kural (`*` üzerinde `!important`)
- * tüm animasyonları 0.01ms'ye indirir — bu, DEKORATİF hareket için doğrudur
- * ama SÜRE ÇUBUĞU bir bilgidir: sıfırlanırsa oyuncu kalan süreyi göremez.
- * Bu yüzden yalnızca o tek animasyon geri açılır; nefes/parıltı gibi süsler
- * kapalı kalır ve konfeti JS tarafında hiç çalıştırılmaz.
+ * Azaltılmış hareket: D-FP-9 gereği >0.01s animasyon çalıştırılmaz; kalan
+ * süre HUD içindeki sayısal sayaç üzerinden okunabilir kalır.
  */
 @media (prefers-reduced-motion: reduce) {
   .oyun-timer-fill {
-    animation-duration: var(--oyun-duration, 20s) !important;
+    animation: none !important;
   }
 
   .oyun-track-segment[data-state="active"]::after {

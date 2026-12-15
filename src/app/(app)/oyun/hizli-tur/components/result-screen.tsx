@@ -61,6 +61,10 @@ export function ResultScreen({
             <span>{scopeLabel}</span>
           </p>
 
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Tur özeti
+          </h1>
+
           <p className="oyun-result-score">
             <span className="sr-only">Toplam puan: </span>
             {displayScore}
@@ -68,7 +72,7 @@ export function ResultScreen({
 
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {result.isPerfect && (
-              <span className="rounded-full border border-[color-mix(in_srgb,var(--oyun-correct)_45%,transparent)] bg-[color-mix(in_srgb,var(--oyun-correct)_14%,transparent)] px-3 py-1 font-semibold text-[var(--oyun-correct-ink)]">
+              <span className="rounded-full border border-[var(--oyun-correct)] bg-[color-mix(in_srgb,var(--oyun-correct)_12%,var(--app-surface))] px-3 py-1 font-semibold text-[var(--oyun-correct-ink)] tabular-nums">
                 Kusursuz tur · +{result.perfectBonus}
               </span>
             )}
@@ -114,7 +118,7 @@ export function ResultScreen({
         </dl>
 
         <div className="flex flex-wrap gap-2.5">
-          <Button size="lg" onClick={onReplay} className="min-h-11 px-5">
+          <Button size="lg" onClick={onReplay} data-primary-action className="min-h-11 px-5">
             <RotateCcw className="size-4" aria-hidden />
             Tekrar oyna
           </Button>
@@ -147,8 +151,8 @@ export function ResultScreen({
                     className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full"
                     style={{
                       background: correct
-                        ? "color-mix(in srgb, var(--oyun-correct) 18%, transparent)"
-                        : "color-mix(in srgb, var(--oyun-wrong) 18%, transparent)",
+                        ? "color-mix(in srgb, var(--oyun-correct) 14%, var(--app-surface))"
+                        : "color-mix(in srgb, var(--oyun-wrong) 14%, var(--app-surface))",
                       color: correct ? "var(--oyun-correct-ink)" : "var(--oyun-wrong-ink)",
                     }}
                   >
@@ -175,7 +179,7 @@ export function ResultScreen({
 
                 <Link
                   href={item.href}
-                  className="inline-flex w-fit items-center gap-1.5 pl-8 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  className="inline-flex min-h-10 w-fit items-center gap-1.5 rounded-md pl-8 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--oyun-accent)] sm:min-h-8"
                 >
                   <BookOpen className="size-3.5" aria-hidden />
                   {item.subjectLabel} · {item.topicTitle}

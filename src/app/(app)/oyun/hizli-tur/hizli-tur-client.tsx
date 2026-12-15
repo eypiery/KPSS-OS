@@ -360,8 +360,11 @@ export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: Hiz
       {status === "finishing" && (
         <div className="oyun-shell oyun-stage">
           <p className="oyun-eyebrow" role="status">
-            Tur sonucu hesaplanıyor…
+            Hızlı Tur
           </p>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-foreground">
+            Tur sonucu hesaplanıyor…
+          </h1>
         </div>
       )}
 

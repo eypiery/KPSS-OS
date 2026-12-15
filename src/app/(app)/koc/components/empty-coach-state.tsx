@@ -58,25 +58,22 @@ const PROMPT_SUGGESTIONS = [
 
 export function EmptyCoachState({ onSelectPrompt }: EmptyCoachStateProps) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center p-4 md:p-8 text-center max-w-3xl mx-auto my-auto animate-in fade-in-50 duration-300">
+    <div className="mx-auto my-auto flex max-w-3xl flex-1 flex-col items-center justify-center p-4 text-center md:p-8">
       {/* Icon Badge */}
-      <div className="relative mb-5 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-b from-[color-mix(in_srgb,var(--section-accent)_25%,var(--app-surface))] to-[var(--app-surface)] text-[var(--section-accent)] shadow-md ring-1 ring-[color-mix(in_srgb,var(--section-accent)_35%,transparent)]">
-        <Sparkles className="size-7" aria-hidden="true" />
-        <span className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full bg-[var(--spectrum-emerald)] ring-2 ring-background">
-          <span className="size-1.5 rounded-full bg-white animate-pulse" />
-        </span>
+      <div className="mb-4 flex size-12 items-center justify-center rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] text-[var(--section-accent)]">
+        <Sparkles className="size-6" aria-hidden="true" />
       </div>
 
       {/* Headline & Copy */}
-      <h1 className="text-xl md:text-2xl font-bold tracking-tight text-foreground">
+      <h2 className="font-heading text-xl font-semibold tracking-tight text-foreground md:text-2xl">
         Bugün neye odaklanalım?
-      </h1>
-      <p className="mt-2 text-xs md:text-sm text-muted-foreground max-w-lg leading-relaxed">
+      </h2>
+      <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
         Çalışma geçmişini, denemelerini, tekrarlarını ve zayıf konularını kullanarak sana özel öneriler oluşturabilirim.
       </p>
 
       {/* Quick start prompt cards */}
-      <div className="mt-8 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 text-left">
+      <div className="mt-7 grid w-full grid-cols-1 gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
         {PROMPT_SUGGESTIONS.map((item) => {
           const Icon = item.icon;
           return (
@@ -84,22 +81,22 @@ export function EmptyCoachState({ onSelectPrompt }: EmptyCoachStateProps) {
               key={item.id}
               type="button"
               onClick={() => onSelectPrompt(item.prompt)}
-              className="group relative flex flex-col justify-between rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)]/80 p-3.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--section-accent)]/50 hover:bg-[var(--app-surface)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--section-accent)]"
+              className="group relative flex min-h-[44px] flex-col justify-between rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4 text-left transition-colors duration-150 hover:border-[var(--section-accent)] hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
               aria-label={`Öneri soru seç: ${item.title}`}
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--section-accent)_12%,var(--app-surface))] text-[var(--section-accent)] group-hover:scale-105 transition-transform">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface-strong)] text-[var(--section-accent)]">
                   <Icon className="size-4" aria-hidden="true" />
                 </div>
-                <span className="rounded-full bg-[var(--app-surface-subtle)] px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                <span className="rounded-md bg-[var(--app-surface-subtle)] px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   {item.badge}
                 </span>
               </div>
               <div className="mt-3">
-                <h3 className="text-xs font-semibold text-foreground group-hover:text-[var(--section-accent)] transition-colors line-clamp-1">
+                <h3 className="font-heading text-sm font-semibold text-foreground transition-colors group-hover:text-[var(--section-accent)]">
                   {item.title}
                 </h3>
-                <p className="mt-1 text-[11px] text-muted-foreground/80 leading-relaxed line-clamp-2">
+                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                   {item.description}
                 </p>
               </div>

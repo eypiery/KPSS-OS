@@ -321,9 +321,9 @@ export function KocClient({ initialData }: KocClientProps) {
   };
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] w-full overflow-hidden bg-[var(--app-canvas)]">
+    <div className="flex h-[calc(100dvh-4rem-4.5rem)] w-full overflow-hidden bg-[var(--app-canvas)] md:h-[calc(100dvh-4rem)]">
       {/* 1. LEFT COLUMN: Conversation History (Desktop) */}
-      <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-[var(--app-line)]">
+      <aside className="hidden w-72 shrink-0 flex-col border-r border-[var(--app-line)] bg-[var(--app-surface-strong)] md:flex">
         <ThreadList
           threads={threads}
           activeThreadId={activeThreadId}
@@ -335,37 +335,40 @@ export function KocClient({ initialData }: KocClientProps) {
       </aside>
 
       {/* 2. CENTER COLUMN: Chat Area */}
-      <main className="flex flex-1 flex-col min-w-0 h-full relative overflow-hidden bg-[var(--app-surface)]/30">
+      <section
+        aria-label="AI Koç sohbet alanı"
+        className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-[var(--app-canvas)]"
+      >
         {/* Chat Top Header */}
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--app-line)] bg-[var(--app-surface)]/80 px-4 backdrop-blur-sm">
-          <div className="flex items-center gap-3">
-            <div className="flex size-8 items-center justify-center rounded-xl bg-gradient-to-tr from-[var(--section-accent)] to-[var(--section-accent-2)] text-white shadow-sm">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--app-line)] bg-[var(--app-surface)] px-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--section-accent)] text-[var(--primary-foreground)]">
               <Sparkles className="size-4" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-sm font-bold tracking-tight text-foreground">AI Koç</h1>
-                <span className="rounded-full bg-[color-mix(in_srgb,var(--section-accent)_15%,var(--app-surface))] px-2 py-0.5 text-[10px] font-semibold text-[var(--section-accent)]">
+                <h1 className="font-heading text-base font-semibold tracking-tight text-foreground">AI Koç</h1>
+                <span className="rounded-md border border-[var(--app-line)] bg-[var(--app-surface-subtle)] px-2 py-0.5 text-xs font-medium text-foreground">
                   Kişisel Rehber
                 </span>
               </div>
-              <p className="text-[11px] text-muted-foreground hidden sm:block">
+              <p className="hidden truncate text-xs text-muted-foreground sm:block">
                 Çalışma verilerine göre sana özel yardımcı olur.
               </p>
             </div>
           </div>
 
           {/* Mobile Actions: Open History & Context Drawers */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Button
               type="button"
               size="sm"
               variant="outline"
               onClick={() => setHistoryDrawerOpen(true)}
-              className="md:hidden h-8 gap-1 rounded-lg border-[var(--app-line)] px-2.5 text-xs text-muted-foreground"
+              className="h-10 gap-1.5 rounded-lg border-[var(--app-line)] bg-[var(--app-surface)] px-3 text-xs font-medium text-foreground hover:bg-[var(--app-hover)] sm:h-9 md:hidden"
               aria-label="Konuşma geçmişini aç"
             >
-              <History className="size-3.5" />
+              <History className="size-3.5" aria-hidden="true" />
               <span>Geçmiş</span>
             </Button>
 
@@ -374,10 +377,10 @@ export function KocClient({ initialData }: KocClientProps) {
               size="sm"
               variant="outline"
               onClick={() => setContextDrawerOpen(true)}
-              className="xl:hidden h-8 gap-1 rounded-lg border-[var(--app-line)] px-2.5 text-xs text-muted-foreground"
+              className="h-10 gap-1.5 rounded-lg border-[var(--app-line)] bg-[var(--app-surface)] px-3 text-xs font-medium text-foreground hover:bg-[var(--app-hover)] sm:h-9 xl:hidden"
               aria-label="Bugünkü durum panelini aç"
             >
-              <LayoutDashboard className="size-3.5" />
+              <LayoutDashboard className="size-3.5" aria-hidden="true" />
               <span>Durum</span>
             </Button>
           </div>
@@ -385,34 +388,40 @@ export function KocClient({ initialData }: KocClientProps) {
 
         {/* Error Banner */}
         {errorMessage && (
-          <div className="flex items-center justify-between gap-3 border-b border-destructive/20 bg-destructive/10 px-4 py-2.5 text-xs text-destructive animate-in slide-in-from-top-2">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="size-4 shrink-0" />
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 border-b border-destructive/35 bg-[var(--app-surface)] px-4 py-2.5 text-xs text-destructive"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
               <span className="font-medium">{errorMessage}</span>
             </div>
             <button
               type="button"
               onClick={() => setErrorMessage(null)}
-              className="text-destructive/70 hover:text-destructive p-1"
+              className="flex size-10 shrink-0 items-center justify-center rounded-lg text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] sm:size-8"
               aria-label="Hatayı kapat"
             >
-              <X className="size-3.5" />
+              <X className="size-4" aria-hidden="true" />
             </button>
           </div>
         )}
 
         {/* Chat Stream or Empty State */}
-        <div className="flex-1 overflow-hidden flex flex-col">
+        <div className="flex flex-1 flex-col overflow-hidden">
           {messages.length === 0 && !isLoadingMessages ? (
             <EmptyCoachState onSelectPrompt={handleSelectQuickPrompt} />
           ) : (
-            <ChatStream
+            <>
+              <h2 className="sr-only">Sohbet akışı</h2>
+              <ChatStream
               messages={messages}
               isPending={isThinking}
               hasMore={Boolean(nextCursor)}
               isLoadingMore={isLoadingMore}
               onLoadMore={handleLoadMore}
             />
+            </>
           )}
         </div>
 
@@ -423,10 +432,10 @@ export function KocClient({ initialData }: KocClientProps) {
           externalPromptText={promptToFill}
           onClearExternalPrompt={() => setPromptToFill("")}
         />
-      </main>
+      </section>
 
       {/* 3. RIGHT COLUMN: Study Context Panel (Desktop XL) */}
-      <aside className="hidden xl:flex w-80 shrink-0 flex-col border-l border-[var(--app-line)]">
+      <aside className="hidden w-80 shrink-0 flex-col border-l border-[var(--app-line)] bg-[var(--app-surface-strong)] xl:flex">
         <StudyContextPanel
           studyContext={initialData.studyContext}
           onAskAboutTopic={handleAskAboutTopic}

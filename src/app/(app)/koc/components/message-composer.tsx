@@ -131,28 +131,31 @@ export function MessageComposer({
   const canSubmit = text.trim().length > 0 && !isPending && !isOverLimit;
 
   return (
-    <div className="relative border-t border-[var(--app-line)] bg-[var(--app-surface)]/95 p-3 md:p-4 backdrop-blur-md">
+    <div className="relative border-t border-[var(--app-line)] bg-[var(--app-surface)] p-3 md:p-4">
       <div className="mx-auto max-w-4xl space-y-2">
         {/* Görsel Hata Uyarısı */}
         {imageError && (
-          <div className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
-            <AlertCircle className="size-3.5 shrink-0" />
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-[var(--app-surface-subtle)] px-3 py-1.5 text-xs text-destructive"
+          >
+            <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{imageError}</span>
             <button
               type="button"
               onClick={() => setImageError(null)}
-              className="ml-auto text-destructive/70 hover:text-destructive"
+              className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-md text-destructive hover:bg-destructive/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] sm:size-7"
               aria-label="Uyarıyı kapat"
             >
-              <X className="size-3" />
+              <X className="size-3.5" aria-hidden="true" />
             </button>
           </div>
         )}
 
         {/* Görsel Önizleme Kartı */}
         {imageDataUrl && (
-          <div className="flex items-center gap-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface-subtle)] p-2 w-fit animate-in fade-in-50">
-            <div className="relative size-12 overflow-hidden rounded-lg border border-[var(--app-line)] bg-black/40">
+          <div className="flex w-fit items-center gap-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface-subtle)] p-2">
+            <div className="relative size-12 overflow-hidden rounded-lg border border-[var(--app-line)] bg-[var(--app-surface)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imageDataUrl}
@@ -160,23 +163,23 @@ export function MessageComposer({
                 className="size-full object-cover"
               />
             </div>
-            <div className="flex flex-col text-left pr-2">
+            <div className="flex flex-col pr-2 text-left">
               <span className="text-xs font-medium text-foreground">Soru görseli eklendi</span>
-              <span className="text-[10px] text-muted-foreground">Analiz için hazır</span>
+              <span className="text-xs text-muted-foreground">Analiz için hazır</span>
             </div>
             <button
               type="button"
               onClick={handleRemoveImage}
-              className="flex size-6 items-center justify-center rounded-full bg-[var(--app-surface)] text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--app-surface)] text-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] sm:size-7"
               aria-label="Görseli kaldır"
             >
-              <X className="size-3.5" />
+              <X className="size-3.5" aria-hidden="true" />
             </button>
           </div>
         )}
 
         {/* Composer Input Area */}
-        <div className="relative flex items-end gap-2 rounded-2xl border border-[var(--app-line)] bg-[var(--app-surface)] p-1.5 shadow-sm focus-within:border-[var(--section-accent)] focus-within:ring-2 focus-within:ring-[var(--section-accent)]/20 transition-all">
+        <div className="relative flex items-end gap-2 rounded-2xl border border-[var(--input)] bg-[var(--app-surface)] p-1.5 transition-colors focus-within:border-[var(--section-accent)]">
           {/* Hidden File Input */}
           <input
             ref={fileInputRef}
@@ -192,7 +195,7 @@ export function MessageComposer({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isPending}
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-[var(--app-surface-subtle)] hover:text-foreground transition-colors disabled:opacity-50"
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] disabled:opacity-50 sm:size-9"
             aria-label="Soru görseli ekle"
             title="Soru görseli ekle (JPG/PNG)"
           >
@@ -209,16 +212,16 @@ export function MessageComposer({
             placeholder="Koçuna bir şey sor… (Shift + Enter ile yeni satır)"
             rows={1}
             aria-label="Koçuna mesaj yaz"
-            className="flex-1 resize-none bg-transparent px-2 py-2 text-xs md:text-sm text-foreground placeholder:text-muted-foreground/60 focus-visible:outline-none min-h-[40px] max-h-[180px] leading-relaxed"
+            className="min-h-[40px] max-h-[180px] flex-1 resize-none rounded-lg bg-transparent px-2 py-2 text-base leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)] md:text-sm"
           />
 
           {/* Character counter & Send button */}
-          <div className="flex items-center gap-2 pb-0.5 pr-1 shrink-0">
+          <div className="flex shrink-0 items-center gap-2 pr-0.5 pb-0.5">
             {charCount > 1500 && (
               <span
                 className={cn(
-                  "text-[10px] tabular-nums font-mono",
-                  isOverLimit ? "text-destructive font-bold" : "text-muted-foreground",
+                  "font-mono text-xs tabular-nums",
+                  isOverLimit ? "font-bold text-destructive" : "text-muted-foreground",
                 )}
               >
                 {charCount}/{MAX_AI_MESSAGE_LENGTH}
@@ -230,18 +233,19 @@ export function MessageComposer({
               size="sm"
               onClick={handleSubmit}
               disabled={!canSubmit}
+              data-primary-action
               aria-label="Mesajı gönder"
               className={cn(
-                "size-9 rounded-xl p-0 transition-all",
+                "size-10 rounded-xl p-0 transition-colors sm:size-9",
                 canSubmit
-                  ? "bg-[var(--section-accent)] text-black hover:opacity-90 shadow-sm"
-                  : "bg-[var(--app-surface-subtle)] text-muted-foreground/50",
+                  ? "bg-[var(--section-accent)] text-[var(--primary-foreground)] hover:opacity-90"
+                  : "bg-[var(--app-surface-subtle)] text-muted-foreground",
               )}
             >
               {isPending ? (
-                <Loader2 className="size-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               ) : (
-                <Send className="size-4" />
+                <Send className="size-4" aria-hidden="true" />
               )}
             </Button>
           </div>

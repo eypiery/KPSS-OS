@@ -22,7 +22,7 @@ function SafeFormattedText({ content }: { content: string }) {
   const lines = content.split("\n");
 
   return (
-    <div className="space-y-2 leading-relaxed text-sm text-foreground/90 font-normal">
+    <div className="space-y-2 text-sm leading-relaxed font-normal text-foreground">
       {lines.map((line, index) => {
         const trimmed = line.trim();
 
@@ -34,13 +34,13 @@ function SafeFormattedText({ content }: { content: string }) {
         if (trimmed.startsWith("### ") || trimmed.startsWith("## ")) {
           const headerText = trimmed.replace(/^#{2,3}\s+/, "");
           return (
-            <h4
+            <h3
               key={index}
-              className="mt-3.5 mb-1.5 text-sm font-bold text-foreground tracking-tight flex items-center gap-1.5"
+              className="mt-3.5 mb-1.5 flex items-center gap-1.5 font-heading text-sm font-semibold tracking-tight text-foreground"
             >
-              <span className="size-1.5 rounded-full bg-[var(--section-accent)]" />
+              <span className="size-1.5 shrink-0 rounded-full bg-[var(--section-accent)]" aria-hidden="true" />
               {parseInlineFormatting(headerText)}
-            </h4>
+            </h3>
           );
         }
 
@@ -48,8 +48,8 @@ function SafeFormattedText({ content }: { content: string }) {
         if (/^[-*]\s+/.test(trimmed)) {
           const listText = trimmed.replace(/^[-*]\s+/, "");
           return (
-            <div key={index} className="flex items-start gap-2 pl-2 text-xs md:text-sm">
-              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[var(--section-accent)]/80" />
+            <div key={index} className="flex items-start gap-2 pl-2 text-sm">
+              <span className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--section-accent)]" aria-hidden="true" />
               <span className="flex-1">{parseInlineFormatting(listText)}</span>
             </div>
           );
@@ -61,8 +61,8 @@ function SafeFormattedText({ content }: { content: string }) {
           const num = numMatch[1];
           const listText = numMatch[2];
           return (
-            <div key={index} className="flex items-start gap-2 pl-2 text-xs md:text-sm">
-              <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-[var(--app-surface-subtle)] text-[10px] font-semibold text-muted-foreground tabular-nums">
+            <div key={index} className="flex items-start gap-2 pl-2 text-sm">
+              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--app-surface-subtle)] text-xs font-semibold text-foreground tabular-nums">
                 {num}
               </span>
               <span className="flex-1">{parseInlineFormatting(listText)}</span>
@@ -76,7 +76,7 @@ function SafeFormattedText({ content }: { content: string }) {
           return (
             <div
               key={index}
-              className="my-2 rounded-lg border-l-2 border-[var(--section-accent)] bg-[color-mix(in_srgb,var(--section-accent)_6%,var(--app-surface))] px-3 py-2 text-xs text-foreground/90 italic"
+              className="my-2 rounded-lg border-l-2 border-[var(--section-accent)] bg-[var(--app-surface-subtle)] px-3 py-2 text-xs leading-relaxed text-foreground"
             >
               {parseInlineFormatting(quoteText)}
             </div>
@@ -85,7 +85,7 @@ function SafeFormattedText({ content }: { content: string }) {
 
         // Normal paragraf
         return (
-          <p key={index} className="text-xs md:text-sm leading-relaxed">
+          <p key={index} className="text-sm leading-relaxed">
             {parseInlineFormatting(line)}
           </p>
         );
@@ -152,7 +152,10 @@ export function ChatStream({
   // Yeni mesaj geldiğinde eğer kullanıcı aşağıdaysa yumuşak kaydır
   useEffect(() => {
     if (isNearBottomRef.current) {
-      bottomAnchorRef.current?.scrollIntoView({ behavior: "smooth" });
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      bottomAnchorRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
     }
   }, [messages.length, isPending]);
 
@@ -178,27 +181,27 @@ export function ChatStream({
     <div
       ref={scrollContainerRef}
       onScroll={handleScroll}
-      className="flex-1 overflow-y-auto px-4 py-6 md:px-8 space-y-6"
+      className="flex-1 space-y-5 overflow-y-auto px-4 py-5 md:px-8"
     >
       {/* Keyset Pagination Load More Button */}
       {hasMore && (
-        <div className="flex justify-center pt-1 pb-3">
+        <div className="flex justify-center pt-1 pb-2">
           <Button
             type="button"
             size="sm"
             variant="outline"
             onClick={handleLoadMoreClick}
             disabled={isLoadingMore}
-            className="h-8 gap-1.5 rounded-full border-[var(--app-line)] bg-[var(--app-surface)] px-4 text-xs font-medium hover:bg-[var(--app-hover)]"
+            className="min-h-10 gap-1.5 rounded-full border-[var(--app-line)] bg-[var(--app-surface)] px-4 text-xs font-medium hover:bg-[var(--app-hover)] sm:min-h-9"
           >
             {isLoadingMore ? (
               <>
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                 <span>Mesajlar yükleniyor...</span>
               </>
             ) : (
               <>
-                <ArrowUp className="size-3.5" />
+                <ArrowUp className="size-3.5" aria-hidden="true" />
                 <span>Daha eski mesajları göster</span>
               </>
             )}
@@ -220,23 +223,23 @@ export function ChatStream({
           >
             {/* Assistant Avatar */}
             {!isUser && (
-              <div className="flex size-8 shrink-0 select-none items-center justify-center rounded-xl bg-gradient-to-tr from-[var(--section-accent)] to-[var(--section-accent-2)] text-black font-bold shadow-sm ring-1 ring-[var(--section-accent)]/30 mt-0.5">
-                <Sparkles className="size-4 text-white" aria-hidden="true" />
+              <div className="mt-0.5 flex size-8 shrink-0 select-none items-center justify-center rounded-lg bg-[var(--section-accent)] text-[var(--primary-foreground)]">
+                <Sparkles className="size-4" aria-hidden="true" />
               </div>
             )}
 
             {/* Message Body */}
             <div
               className={cn(
-                "group relative max-w-[85%] md:max-w-[78%] rounded-2xl p-4 shadow-sm",
+                "group relative max-w-[85%] rounded-2xl border p-4 md:max-w-[78%]",
                 isUser
-                  ? "bg-[color-mix(in_srgb,var(--section-accent)_15%,var(--app-surface))] border border-[color-mix(in_srgb,var(--section-accent)_25%,transparent)] text-foreground"
-                  : "bg-[var(--app-surface)] border border-[var(--app-line)] text-foreground",
+                  ? "border-[color-mix(in_srgb,var(--section-accent)_30%,var(--app-line))] bg-[color-mix(in_srgb,var(--section-accent)_10%,var(--app-surface))] text-foreground"
+                  : "border-[var(--app-line)] bg-[var(--app-surface)] text-foreground",
               )}
             >
-              {/* Header inside bubble for assistant */}
-              <div className="flex items-center justify-between gap-3 mb-1.5 border-b border-border/20 pb-1 text-[11px] text-muted-foreground/70">
-                <span className="font-medium text-foreground/80">
+              {/* Header inside bubble */}
+              <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-[var(--app-soft-line)] pb-1 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">
                   {isUser ? "Sen" : "AI Koç"}
                 </span>
                 <span className="tabular-nums">{formatMessageTime(message.createdAt)}</span>
@@ -248,7 +251,7 @@ export function ChatStream({
 
             {/* User Avatar */}
             {isUser && (
-              <div className="flex size-8 shrink-0 select-none items-center justify-center rounded-xl bg-[var(--app-surface-subtle)] text-muted-foreground ring-1 ring-[var(--app-line)] mt-0.5">
+              <div className="mt-0.5 flex size-8 shrink-0 select-none items-center justify-center rounded-lg border border-[var(--app-line)] bg-[var(--app-surface-subtle)] text-foreground">
                 <User className="size-4" aria-hidden="true" />
               </div>
             )}
@@ -258,13 +261,13 @@ export function ChatStream({
 
       {/* AI Thinking State */}
       {isPending && (
-        <div className="flex items-start gap-3 animate-in fade-in-50 duration-200">
-          <div className="flex size-8 shrink-0 select-none items-center justify-center rounded-xl bg-gradient-to-tr from-[var(--section-accent)] to-[var(--section-accent-2)] text-white shadow-sm ring-1 ring-[var(--section-accent)]/30 animate-pulse">
+        <div className="flex items-start gap-3" role="status" aria-live="polite">
+          <div className="flex size-8 shrink-0 select-none items-center justify-center rounded-lg bg-[var(--section-accent)] text-[var(--primary-foreground)]">
             <Sparkles className="size-4" aria-hidden="true" />
           </div>
-          <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--app-line)] bg-[var(--app-surface)] px-4 py-3 text-xs text-muted-foreground shadow-sm">
-            <Loader2 className="size-3.5 animate-spin text-[var(--section-accent)]" />
-            <span className="font-medium text-foreground/90 animate-pulse">
+          <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--app-line)] bg-[var(--app-surface)] px-4 py-3 text-xs text-foreground">
+            <Loader2 className="size-3.5 animate-spin text-[var(--section-accent)]" aria-hidden="true" />
+            <span className="font-medium">
               Çalışma verilerin inceleniyor...
             </span>
           </div>

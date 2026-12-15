@@ -41,9 +41,10 @@ export function RunHud({ answers, totalItems, index, score, combo, onExit }: Run
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--oyun-accent)]"
+            aria-label="Turdan çık"
+            className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--oyun-accent)] sm:min-h-9 sm:min-w-9"
           >
-            <X className="size-4" />
+            <X className="size-4" aria-hidden />
             <span className="hidden sm:inline">Çık</span>
           </button>
           <span className="oyun-stat text-sm font-semibold text-muted-foreground tabular-nums">

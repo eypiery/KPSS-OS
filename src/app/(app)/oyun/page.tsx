@@ -56,7 +56,7 @@ export default async function OyunPage() {
               <Flame className="size-3.5" aria-hidden />
               Oynanabilir
             </p>
-            <h2 id="oyun-featured" className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h2 id="oyun-featured" className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
               Hızlı Tur
             </h2>
             <p className="max-w-xl text-sm leading-6 text-muted-foreground">
@@ -99,6 +99,7 @@ export default async function OyunPage() {
             */}
             <Link
               href="/oyun/hizli-tur"
+              data-primary-action
               className={cn(buttonVariants({ size: "lg" }), "min-h-12 px-6 text-base")}
             >
               <Play className="size-4" aria-hidden />
@@ -110,10 +111,10 @@ export default async function OyunPage() {
                 <Link
                   key={subject.slug}
                   href={`/oyun/hizli-tur?ders=${subject.slug}`}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--app-line)] px-3.5 text-sm text-muted-foreground transition-colors hover:border-[color-mix(in_srgb,var(--spectrum-play)_50%,transparent)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--spectrum-play)]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--app-line)] bg-[var(--app-surface)] px-3.5 text-sm text-foreground transition-colors hover:border-[var(--spectrum-play)] hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] sm:min-h-9"
                 >
                   {subject.label}
-                  <span className="text-xs tabular-nums opacity-60">{subject.itemCount}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{subject.itemCount}</span>
                 </Link>
               ))}
             </div>
@@ -132,9 +133,9 @@ export default async function OyunPage() {
               <li key={mode.name} className="oyun-mode-soon flex items-start gap-3">
                 <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
                     {mode.name}
-                    <span className="rounded-full border border-[var(--app-line)] px-2 py-0.5 text-[0.65rem] font-semibold text-muted-foreground">
+                    <span className="rounded-full border border-[var(--app-line)] bg-[var(--app-surface)] px-2 py-0.5 text-xs font-semibold text-muted-foreground">
                       Yakında
                     </span>
                   </p>
@@ -152,7 +153,10 @@ export default async function OyunPage() {
           <span>
             Sorular Çalışma Notlarım&apos;daki gerçek konu içeriğinden gelir; oyun için ayrı bir soru bankası
             kullanılmaz.{" "}
-            <Link href="/notlar" className="underline underline-offset-4 hover:text-foreground">
+            <Link
+              href="/notlar"
+              className="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+            >
               Notlara git
             </Link>
           </span>

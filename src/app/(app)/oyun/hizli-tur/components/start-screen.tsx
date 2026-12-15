@@ -42,7 +42,7 @@ export function StartScreen({
         <div className="flex flex-col gap-4">
           <Link
             href="/oyun"
-            className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+            className="-ml-1 inline-flex min-h-10 w-fit items-center gap-1 rounded-md px-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--oyun-accent)] sm:min-h-9"
           >
             <ChevronLeft className="size-3.5" aria-hidden />
             Oyun Merkezi
@@ -67,13 +67,19 @@ export function StartScreen({
             </div>
             <div className="flex items-baseline gap-2">
               <dt className="text-muted-foreground">Süre</dt>
-              <dd className="font-semibold">~3 dakika</dd>
+              <dd className="font-semibold tabular-nums">~3 dakika</dd>
             </div>
           </dl>
         </div>
 
         <div className="flex flex-col gap-3">
-          <Button size="lg" onClick={onStart} disabled={!canStart} className="min-h-12 w-fit px-6 text-base">
+          <Button
+            size="lg"
+            onClick={onStart}
+            disabled={!canStart}
+            data-primary-action
+            className="min-h-12 w-fit px-6 text-base"
+          >
             <Play className="size-4" aria-hidden />
             {loading ? "Tur hazırlanıyor…" : "Başla"}
           </Button>

@@ -16,21 +16,23 @@ export default function KocError({
   }, [error]);
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] w-full flex-col items-center justify-center p-6 text-center">
-      <div className="flex size-14 items-center justify-center rounded-2xl bg-destructive/10 text-destructive mb-4">
-        <AlertCircle className="size-7" />
+    <div className="flex min-h-[calc(100dvh-4rem-4.5rem)] w-full flex-col items-center justify-center bg-[var(--app-canvas)] p-6 text-center md:min-h-[calc(100dvh-4rem)]">
+      <div className="mb-4 flex size-12 items-center justify-center rounded-xl border border-destructive/30 bg-[var(--app-surface)] text-destructive">
+        <AlertCircle className="size-6" aria-hidden="true" />
       </div>
-      <h2 className="text-lg font-bold text-foreground">AI Koç yüklenemedi</h2>
-      <p className="mt-1 text-xs md:text-sm text-muted-foreground max-w-md">
-        Çalışma verileri alınırken beklenmeyen bir sorun oluştu. Lütfen tekrar deneyin.
+      <p className="app-eyebrow">AI Koç</p>
+      <h1 className="mt-1 font-heading text-xl font-semibold text-foreground">AI Koç yüklenemedi</h1>
+      <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+        Çalışma verileri alınırken beklenmeyen bir sorun oluştu. Lütfen tekrar dene.
       </p>
       <Button
-        size="sm"
+        size="lg"
         onClick={() => reset()}
-        className="mt-6 gap-2 rounded-xl bg-[var(--section-accent)] text-black font-semibold hover:opacity-90"
+        data-primary-action
+        className="mt-6 min-h-11 gap-2 px-5"
       >
-        <RotateCcw className="size-4" />
-        <span>Yeniden Dene</span>
+        <RotateCcw className="size-4" aria-hidden="true" />
+        <span>Yeniden dene</span>
       </Button>
     </div>
   );

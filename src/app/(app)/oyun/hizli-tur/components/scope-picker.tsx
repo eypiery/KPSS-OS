@@ -29,10 +29,10 @@ function Chip({
       disabled={disabled}
       aria-pressed={active}
       className={cn(
-        "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--oyun-accent)] disabled:opacity-50",
+        "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--oyun-accent)] disabled:opacity-50 sm:min-h-9",
         active
-          ? "border-[color-mix(in_srgb,var(--oyun-accent)_60%,transparent)] bg-[color-mix(in_srgb,var(--oyun-accent)_18%,transparent)] font-semibold text-foreground"
-          : "border-[var(--oyun-line)] text-muted-foreground hover:border-[color-mix(in_srgb,var(--oyun-accent)_45%,transparent)] hover:text-foreground",
+          ? "border-[var(--oyun-accent)] bg-[color-mix(in_srgb,var(--oyun-accent)_14%,var(--app-surface))] font-semibold text-foreground"
+          : "border-[var(--oyun-line)] bg-[var(--app-surface)] text-foreground hover:border-[var(--oyun-accent)] hover:bg-[var(--app-hover)]",
       )}
     >
       {children}
@@ -62,7 +62,7 @@ export function ScopePicker({ catalog, scope, onChange, disabled }: ScopePickerP
       <div className="flex flex-wrap gap-2">
         <Chip active={scope.mode === "karisik"} disabled={disabled} onClick={() => onChange({ mode: "karisik" })}>
           Karışık
-          <span className="text-xs tabular-nums opacity-60">{catalog.totalItems}</span>
+          <span className="text-xs tabular-nums text-muted-foreground">{catalog.totalItems}</span>
         </Chip>
 
         {catalog.subjects.map((subject) => (
@@ -73,7 +73,7 @@ export function ScopePicker({ catalog, scope, onChange, disabled }: ScopePickerP
             onClick={() => onChange({ mode: "ders", subjectSlug: subject.slug })}
           >
             {subject.label}
-            <span className="text-xs tabular-nums opacity-60">{subject.itemCount}</span>
+            <span className="text-xs tabular-nums text-muted-foreground">{subject.itemCount}</span>
           </Chip>
         ))}
       </div>
@@ -99,7 +99,7 @@ export function ScopePicker({ catalog, scope, onChange, disabled }: ScopePickerP
                 }
               >
                 <span className="max-w-[16rem] truncate">{topic.title}</span>
-                <span className="text-xs tabular-nums opacity-60">{topic.itemCount}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">{topic.itemCount}</span>
               </Chip>
             ))}
           </div>
