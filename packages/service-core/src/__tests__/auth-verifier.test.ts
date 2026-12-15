@@ -16,13 +16,13 @@ describe("Service Core: Cryptographic JWT Verification (JWKS & Claims)", () => {
   const testIssuer = "https://phdjqdsylbouexulzbjj.supabase.co/auth/v1";
   const testAudience = "authenticated";
 
-  const originalEnvExpectedIssuer = process.env.SUPABASE_EXPECTED_ISSUER;
+  const originalEnvExpectedIssuer = process.env.JWT_EXPECTED_ISSUER;
 
   afterEach(() => {
     if (originalEnvExpectedIssuer === undefined) {
-      delete process.env.SUPABASE_EXPECTED_ISSUER;
+      delete process.env.JWT_EXPECTED_ISSUER;
     } else {
-      process.env.SUPABASE_EXPECTED_ISSUER = originalEnvExpectedIssuer;
+      process.env.JWT_EXPECTED_ISSUER = originalEnvExpectedIssuer;
     }
   });
 
@@ -217,13 +217,13 @@ describe("Service Core: Cryptographic JWT Verification (JWKS & Claims)", () => {
     expect((await verifier.verifyToken("")).valid).toBe(false);
   });
 
-  it("uses SUPABASE_EXPECTED_ISSUER env fallback only when config.expectedIssuer is omitted", async () => {
+  it("uses JWT_EXPECTED_ISSUER env fallback only when config.expectedIssuer is omitted", async () => {
     const envIssuer = "http://127.0.0.1:43101/auth/v1";
     const token = await createSignedToken({}, { issuer: envIssuer });
-    const prev = process.env.SUPABASE_EXPECTED_ISSUER;
+    const prev = process.env.JWT_EXPECTED_ISSUER;
 
     try {
-      process.env.SUPABASE_EXPECTED_ISSUER = envIssuer;
+      process.env.JWT_EXPECTED_ISSUER = envIssuer;
 
       const envFallbackVerifier = new SupabaseTokenVerifier({
         localJwks,
@@ -249,18 +249,18 @@ describe("Service Core: Cryptographic JWT Verification (JWKS & Claims)", () => {
       expect(explicitMatch.valid).toBe(true);
     } finally {
       if (prev === undefined) {
-        delete process.env.SUPABASE_EXPECTED_ISSUER;
+        delete process.env.JWT_EXPECTED_ISSUER;
       } else {
-        process.env.SUPABASE_EXPECTED_ISSUER = prev;
+        process.env.JWT_EXPECTED_ISSUER = prev;
       }
     }
   });
 
-  it("fails closed on mismatching iss when SUPABASE_EXPECTED_ISSUER env fallback is active", async () => {
-    const prev = process.env.SUPABASE_EXPECTED_ISSUER;
+  it("fails closed on mismatching iss when JWT_EXPECTED_ISSUER env fallback is active", async () => {
+    const prev = process.env.JWT_EXPECTED_ISSUER;
 
     try {
-      process.env.SUPABASE_EXPECTED_ISSUER = "http://127.0.0.1:43101/auth/v1";
+      process.env.JWT_EXPECTED_ISSUER = "http://127.0.0.1:43101/auth/v1";
 
       const verifier = new SupabaseTokenVerifier({
         localJwks,
@@ -277,9 +277,9 @@ describe("Service Core: Cryptographic JWT Verification (JWKS & Claims)", () => {
       expect(result.error).toMatch(/issuer|validation failed/i);
     } finally {
       if (prev === undefined) {
-        delete process.env.SUPABASE_EXPECTED_ISSUER;
+        delete process.env.JWT_EXPECTED_ISSUER;
       } else {
-        process.env.SUPABASE_EXPECTED_ISSUER = prev;
+        process.env.JWT_EXPECTED_ISSUER = prev;
       }
     }
   });

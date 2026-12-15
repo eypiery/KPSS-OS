@@ -68,7 +68,7 @@ services:
       - 'GAME_SERVICE_AUTH_CALLERS_JSON={"core":"${GAME_SERVICE_SECRET:-local-dev-only-core-to-game-placeholder}"}'
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
-      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
     depends_on:
@@ -96,7 +96,7 @@ services:
       - 'AI_SERVICE_AUTH_CALLERS_JSON={"core":"${AI_SERVICE_SECRET:-local-dev-only-core-to-ai-placeholder}"}'
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
-      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
     depends_on:
@@ -117,7 +117,7 @@ services:
     environment:
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
-      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
     extra_hosts:
@@ -132,7 +132,7 @@ services:
       - 'PROGRESS_SERVICE_AUTH_CALLERS_JSON={"core":"${PROGRESS_SERVICE_SECRET:-local-dev-only-core-to-progress-placeholder}","read-api":"${READ_API_PROGRESS_SERVICE_SECRET:-local-dev-only-read-api-to-progress-placeholder}","platform-learning":"${KPSS_PLATFORM_LEARNING_BASELINE_CREDENTIAL:-local-dev-only-platform-learning-to-progress-placeholder}","ai-api":"${AI_API_PROGRESS_SERVICE_SECRET:-local-dev-only-ai-to-progress-placeholder}"}'
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
-      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
     extra_hosts:
@@ -142,7 +142,7 @@ services:
     environment:
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
-      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
     extra_hosts:
@@ -153,7 +153,7 @@ services:
       - 'EXAMS_SERVICE_AUTH_CALLERS_JSON={"core":"${EXAMS_SERVICE_SECRET:-local-dev-only-core-to-exams-placeholder}","read-api":"${READ_API_EXAMS_SERVICE_SECRET:-local-dev-only-read-api-to-exams-placeholder}","platform-assessment":"${KPSS_PLATFORM_ASSESSMENT_BASELINE_CREDENTIAL:-local-dev-only-platform-assessment-to-exams-placeholder}"}'
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
-      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
     extra_hosts:
@@ -164,7 +164,7 @@ services:
       - 'SETTINGS_SERVICE_AUTH_CALLERS_JSON={"core":"${SETTINGS_SERVICE_SECRET:-local-dev-only-core-to-settings-placeholder}","planner-api":"${PLANNER_SETTINGS_SERVICE_SECRET:-local-dev-only-planner-to-settings-placeholder}","ai-api":"${AI_API_SETTINGS_SERVICE_SECRET:-local-dev-only-ai-to-settings-placeholder}"}'
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
-      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
     extra_hosts:
@@ -176,7 +176,7 @@ services:
       - SETTINGS_SERVICE_SECRET=${PLANNER_SETTINGS_SERVICE_SECRET:-local-dev-only-planner-to-settings-placeholder}
       - NEXT_PUBLIC_SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
       - SUPABASE_URL=${DOCKER_KPSS_FINAL_SUPABASE_URL:-http://host.docker.internal:${KPSS_FINAL_STUB_PORT:-43101}}
-      - SUPABASE_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
+      - JWT_EXPECTED_ISSUER=http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
       - SUPABASE_ANON_KEY=${KPSS_FINAL_SUPABASE_ANON_KEY:-local-dev-only-stub-anon-key}
     extra_hosts:

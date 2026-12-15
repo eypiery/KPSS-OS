@@ -314,7 +314,7 @@ describe("FP-A1: Final Phase stack topology and CLI", () => {
     expect(workerEnv.KPSS_PLATFORM_API_BASE_URL).toContain("http://host.docker.internal:");
   });
 
-  it("defines SUPABASE_EXPECTED_ISSUER for all 8 Dockerized Node APIs in docker-compose.final.yml", () => {
+  it("defines JWT_EXPECTED_ISSUER for all 8 Dockerized Node APIs in docker-compose.final.yml", () => {
     const finalCompose = parseComposeFile("docker-compose.final.yml") as ComposeFileDoc;
     const nodeApiServices = [
       "game-api",
@@ -330,8 +330,8 @@ describe("FP-A1: Final Phase stack topology and CLI", () => {
     for (const svcName of nodeApiServices) {
       const svcEnv = parseComposeEnvMap(finalCompose.services[svcName]?.environment);
       expect(
-        svcEnv.SUPABASE_EXPECTED_ISSUER,
-        `${svcName} must define SUPABASE_EXPECTED_ISSUER`,
+        svcEnv.JWT_EXPECTED_ISSUER,
+        `${svcName} must define JWT_EXPECTED_ISSUER`,
       ).toBe("http://127.0.0.1:${KPSS_FINAL_STUB_PORT:-43101}/auth/v1");
     }
   });

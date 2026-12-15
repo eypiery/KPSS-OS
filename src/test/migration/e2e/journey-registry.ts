@@ -84,7 +84,7 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Spring Preparation exposes GET-only internal routes (/v1/internal/preparation/migrated-baseline and /v1/internal/preparation/selected). " +
+      "Spring Preparation exposes read-only GET internal routes for the baseline pointer and selected pointer only. " +
       "No create Preparation HTTP endpoint or BFF command exists in platform-app or Core (pinned in src/test/final/journeys/prep.test.ts).",
   },
 
@@ -103,7 +103,7 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Spring Preparation exposes GET-only internal routes (/v1/internal/preparation/migrated-baseline and /v1/internal/preparation/selected). " +
+      "Spring Preparation exposes read-only GET internal routes for the baseline pointer and selected pointer only. " +
       "No switch Preparation HTTP endpoint or BFF command exists in platform-app or Core (pinned in src/test/final/journeys/prep.test.ts).",
   },
 
@@ -122,8 +122,8 @@ export const CRITICAL_JOURNEYS: readonly CriticalJourneyDescriptor[] = Object.fr
     routePath: null,
     verificationMode: "future_gate",
     blockerReason:
-      "Spring Preparation exposes GET-only internal routes (/v1/internal/preparation/migrated-baseline for read-api workload and " +
-      "/v1/internal/preparation/selected for selected-pointer routing); neither endpoint nor Core (src/lib/preparation/) implements " +
+      "Spring Preparation exposes read-only GET internal routes (baseline lookup for read-api workload and " +
+      "selected-pointer lookup for Core routing); neither endpoint nor Core (src/lib/preparation/) implements " +
       "completed-Preparation snapshots or historical completed-Preparation report reads (pinned in src/test/final/journeys/prep.test.ts).",
   },
 

@@ -48,7 +48,7 @@ export class SupabaseTokenVerifier implements TokenVerifier {
     this.algorithms = config?.algorithms ?? ["ES256", "RS256", "HS256"];
     this.clockToleranceSec = config?.clockToleranceSec ?? 5;
 
-    const envIssuer = process.env.SUPABASE_EXPECTED_ISSUER?.trim() || undefined;
+    const envIssuer = process.env.JWT_EXPECTED_ISSUER?.trim() || undefined;
     if (this.supabaseUrl) {
       this.expectedIssuer = config?.expectedIssuer ?? envIssuer ?? `${this.supabaseUrl}/auth/v1`;
     } else {

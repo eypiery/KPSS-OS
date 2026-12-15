@@ -71,7 +71,7 @@
 | `SUPABASE_URL` | `ai`, `analytics`, `exams`, `game`, `social` (`config.ts`), `nightly-backup.yml` | Yes (prod) | Stub URL / compose | `OA-9` | No |
 | `SUPABASE_ANON_KEY` | `ai`, `game`, `social` (`config.ts`), `docker-compose.final.yml` | Opt | `local-dev-only-stub-anon-key` | `OA-9` | No |
 | `SUPABASE_JWT_SECRET` | `analytics`, `exams`, `progress` (`config.ts`) | Opt (legacy) | Unset when using JWKS | `OA-9` | **Yes** |
-| `SUPABASE_EXPECTED_ISSUER` | `packages/service-core/src/auth-verifier.ts`, `docker-compose.final.yml` | Opt | `http://127.0.0.1:43101/auth/v1` in Final stack | `OA-9` | No |
+| `JWT_EXPECTED_ISSUER` | `packages/service-core/src/auth-verifier.ts`, `docker-compose.final.yml` | Opt | `http://127.0.0.1:43101/auth/v1` in Final stack | `OA-9` | No |
 | `JWT_SECRET` | `services/progress-api/src/config.ts` | Opt (legacy) | Unset when using JWKS | `OA-9` | **Yes** |
 | `EVENT_BACKBONE_DATABASE_URL` | `analytics`, `exams`, `planner`, `progress` (`relay-config.ts`), `read-api` (`config.ts`) | Per relay/worker | `event-backbone-db` (`stack-topology.mjs`) | `OA-7` / `OA-9` | **Yes** |
 | `PLATFORM_EVENT_BACKBONE_DATABASE_URL` | `content-api/materializer`, `game`/`planner`/`progress`/`social` (`platform-relay-config.ts`), `notifications-api/consumer-config.ts` | Per relay/consumer | `platform-backbone-db` (`stack-topology.mjs`) | `OA-7` / `OA-9` | **Yes** |

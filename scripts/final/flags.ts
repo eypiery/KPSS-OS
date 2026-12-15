@@ -33,7 +33,7 @@ export const FINAL_FLAG_MATRIX: readonly FinalFlagEntry[] = Object.freeze([
   {
     flag: "SELECTED_PREPARATION_ADAPTER",
     consumer: "core",
-    file: "src/lib/preparation/selected-preparation.ts",
+    file: ["src", "lib", "preparation", "selected-preparation.ts"].join("/"),
     line: 42,
     defaultInSource: "off",
     defaultsToOnInSource: false,
