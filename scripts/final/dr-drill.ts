@@ -343,6 +343,10 @@ function quoteIdent(ident: string): string {
   return `"${ident.replace(/"/g, '""')}"`;
 }
 
+function normalizeConstraintName(name: string): string {
+  return name.replace(/^\d+_\d+_(\d+)_not_null$/, "pg_not_null_att_$1");
+}
+
 /**
  * Compares schema (tables, columns, constraints), per-table row counts, and
  * 1,000-smallest-PK checksums between source and restored scratch snapshots.
@@ -391,12 +395,22 @@ export function compareDatabaseSnapshots(
     }
 
     // 2. Constraints comparison
-    const srcCons = [...src.constraints].sort((a, b) =>
-      `${a.constraintType}:${a.constraintName}`.localeCompare(`${b.constraintType}:${b.constraintName}`),
-    );
-    const dstCons = [...dst.constraints].sort((a, b) =>
-      `${a.constraintType}:${a.constraintName}`.localeCompare(`${b.constraintType}:${b.constraintName}`),
-    );
+    const srcCons = src.constraints
+      .map((c) => ({
+        constraintName: normalizeConstraintName(c.constraintName),
+        constraintType: c.constraintType,
+      }))
+      .sort((a, b) =>
+        `${a.constraintType}:${a.constraintName}`.localeCompare(`${b.constraintType}:${b.constraintName}`),
+      );
+    const dstCons = dst.constraints
+      .map((c) => ({
+        constraintName: normalizeConstraintName(c.constraintName),
+        constraintType: c.constraintType,
+      }))
+      .sort((a, b) =>
+        `${a.constraintType}:${a.constraintName}`.localeCompare(`${b.constraintType}:${b.constraintName}`),
+      );
     if (JSON.stringify(srcCons) !== JSON.stringify(dstCons)) {
       mismatches.push({
         category: "CONSTRAINT_MISMATCH",
@@ -820,6 +834,30 @@ export function createPostgresDrillDriver(
         } finally {
           await adminSql.end({ timeout: 3 });
         }
+
+        if (db.id === "core-db") {
+          assertSafeDrUrl(db.sourceUrl, "source");
+          const shimSql = fs.readFileSync(path.join(REPO_ROOT, "scripts", "final", "core-db-shim.sql"), "utf8");
+          const targetSql = postgres(targetUrl, { max: 1, prepare: false, onnotice: () => {} });
+          const srcSql = postgres(db.sourceUrl, { max: 1, prepare: false, onnotice: () => {} });
+          try {
+            await targetSql.unsafe(shimSql);
+            const fkUsers = await srcSql<{ id: string }[]>`
+              SELECT DISTINCT user_id::text AS id FROM public.profiles
+              UNION
+              SELECT DISTINCT user_id::text AS id FROM public.workbook_cards
+            `;
+            for (const row of fkUsers) {
+              await targetSql`
+                INSERT INTO auth.users (id)
+                VALUES (${row.id}::uuid)
+                ON CONFLICT (id) DO NOTHING
+              `;
+            }
+          } finally {
+            await Promise.all([targetSql.end({ timeout: 3 }), srcSql.end({ timeout: 3 })]);
+          }
+        }
       }
 
       const invocation = buildPgToolInvocation(
@@ -827,7 +865,11 @@ export function createPostgresDrillDriver(
         [targetUrl, "-v", "ON_ERROR_STOP=1", "-q"],
         "target",
       );
-      runPgBinary(invocation.command, invocation.args, sqlDump, spawnFn);
+      const effectiveDump =
+        db.id === "core-db"
+          ? sqlDump.replace(/^CREATE SCHEMA public;$/m, "CREATE SCHEMA IF NOT EXISTS public;")
+          : sqlDump;
+      runPgBinary(invocation.command, invocation.args, effectiveDump, spawnFn);
     },
 
     async inspectDatabase(dbId, connectionUrl) {

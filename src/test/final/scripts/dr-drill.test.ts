@@ -532,4 +532,35 @@ describe("FP-DR: Final Phase DR restore drill", () => {
 
     expect(spawnInvoked).toBe(false);
   });
+
+  it("10. normalizes PG17 synthetic OID NOT NULL constraint names while preserving attnum and named constraints", () => {
+    const base = makeSnapshot("planner-db", [{ id: 1, payload: "ok" }]);
+    const withConstraints = (constraints: DatabaseSnapshot["tables"][number]["constraints"]): DatabaseSnapshot => ({
+      ...base,
+      tables: [{ ...base.tables[0]!, constraints }],
+    });
+
+    const src = withConstraints([
+      { constraintName: "items_pkey", constraintType: "PRIMARY KEY" },
+      { constraintName: "2200_16440_1_not_null", constraintType: "CHECK" },
+    ]);
+
+    const sameAttDifferentOid = withConstraints([
+      { constraintName: "items_pkey", constraintType: "PRIMARY KEY" },
+      { constraintName: "2200_99112_1_not_null", constraintType: "CHECK" },
+    ]);
+    expect(compareDatabaseSnapshots(src, sameAttDifferentOid).ok).toBe(true);
+
+    const differentAtt = withConstraints([
+      { constraintName: "items_pkey", constraintType: "PRIMARY KEY" },
+      { constraintName: "2200_99112_2_not_null", constraintType: "CHECK" },
+    ]);
+    expect(compareDatabaseSnapshots(src, differentAtt).ok).toBe(false);
+
+    const differentNamed = withConstraints([
+      { constraintName: "items_pkey_other", constraintType: "PRIMARY KEY" },
+      { constraintName: "2200_99112_1_not_null", constraintType: "CHECK" },
+    ]);
+    expect(compareDatabaseSnapshots(src, differentNamed).ok).toBe(false);
+  });
 });
