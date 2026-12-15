@@ -136,6 +136,7 @@ async function ensurePlatformBackboneDatabase(eventBackboneUrl) {
     if (existing.length === 0) {
       await sql.unsafe("CREATE DATABASE kpss_platform_backbone");
     }
+    await sql.unsafe("CREATE SCHEMA IF NOT EXISTS event_backbone");
   } finally {
     await sql.end({ timeout: 3 });
   }

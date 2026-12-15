@@ -457,7 +457,7 @@ export function buildStackTopology(envOverrides = /** @type {Record<string, stri
       NODE_ENV: "development",
       NOTIFICATIONS_DATABASE_URL: dbById["notifications-db"].url,
       NOTIFICATIONS_DELIVERY_WORKER_ENABLED: "1",
-      NOTIFICATIONS_CHANNELS: "email,push",
+      NOTIFICATIONS_CHANNELS: "mock-email,mock-push",
     },
   };
 
