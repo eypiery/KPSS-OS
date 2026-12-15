@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -253,60 +254,68 @@ async function seedServiceFixturesForLearner({ learner, apiUrls }) {
   };
 }
 
-const DEFAULT_EXAM_VERSION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
-const DEFAULT_CURRICULUM_VERSION_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1";
-const DEFAULT_BASELINE_PREP_IDS = Object.freeze({
-  [DEFAULT_LEARNERS.learnerA.id]: "11111111-1111-4111-8111-000000000001",
-  [DEFAULT_LEARNERS.learnerB.id]: "22222222-2222-4222-8222-000000000002",
-});
+const DEFAULT_EXAM_VERSION_ID = "c82f749e-1497-3b9b-b450-a541160f4f3f";
+const DEFAULT_CURRICULUM_VERSION_ID = "eca4be84-ec50-3637-b097-af5146bcec10";
+const DEFAULT_MIGRATED_FROM = "kpss-single-user-v1";
+
+export function deterministicBaselinePreparationId(userId) {
+  const name = `kpss-os:preparation:v1:baseline:user:${String(userId).toLowerCase()}:exam:kpss:curriculum:v1`;
+  const buf = createHash("md5").update(name, "utf8").digest();
+  buf[6] = (buf[6] & 0x0f) | 0x30;
+  buf[8] = (buf[8] & 0x3f) | 0x80;
+  const hex = buf.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+export async function seedSpringLearnerBaseline(sql, userId) {
+  await sql`
+    INSERT INTO account_lifecycle.account_standing (user_id, standing, status_version)
+    VALUES (${userId}::uuid, 'active', 1)
+    ON CONFLICT (user_id) DO UPDATE SET standing = 'active', status_version = 1, updated_at = now()
+  `;
+
+  const prepId = deterministicBaselinePreparationId(userId);
+  await sql`
+    INSERT INTO preparation.preparation (
+      id, user_id, exam_version_id, curriculum_version_id, origin, migrated_at, migrated_from
+    )
+    VALUES (
+      ${prepId}::uuid,
+      ${userId}::uuid,
+      ${DEFAULT_EXAM_VERSION_ID}::uuid,
+      ${DEFAULT_CURRICULUM_VERSION_ID}::uuid,
+      'migration_baseline',
+      now(),
+      ${DEFAULT_MIGRATED_FROM}
+    )
+    ON CONFLICT DO NOTHING
+  `;
+  await sql`
+    INSERT INTO preparation.legacy_user_preparation_map (
+      user_id, preparation_id, origin, migrated_from, migrated_at
+    )
+    VALUES (
+      ${userId}::uuid,
+      ${prepId}::uuid,
+      'migration_baseline',
+      ${DEFAULT_MIGRATED_FROM},
+      now()
+    )
+    ON CONFLICT (user_id) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO preparation.selected_preparation (user_id, preparation_id)
+    VALUES (${userId}::uuid, ${prepId}::uuid)
+    ON CONFLICT (user_id) DO NOTHING
+  `;
+}
 
 async function seedSpringAccountStandings(springDbUrl, learnerIds) {
   assertLoopbackUrl(springDbUrl, "spring-db");
   const sql = postgres(springDbUrl, { max: 1, prepare: false, onnotice: () => {} });
   try {
     for (const userId of learnerIds) {
-      await sql`
-        INSERT INTO account_lifecycle.account_standing (user_id, standing, status_version)
-        VALUES (${userId}::uuid, 'active', 1)
-        ON CONFLICT (user_id) DO UPDATE SET standing = 'active', status_version = 1, updated_at = now()
-      `;
-
-      const prepId = DEFAULT_BASELINE_PREP_IDS[userId];
-      if (prepId) {
-        await sql`
-          INSERT INTO preparation.preparation (
-            id, user_id, exam_version_id, curriculum_version_id, origin, migrated_at, migrated_from
-          )
-          VALUES (
-            ${prepId}::uuid,
-            ${userId}::uuid,
-            ${DEFAULT_EXAM_VERSION_ID}::uuid,
-            ${DEFAULT_CURRICULUM_VERSION_ID}::uuid,
-            'migration_baseline',
-            now(),
-            'final-local-seed'
-          )
-          ON CONFLICT DO NOTHING
-        `;
-        await sql`
-          INSERT INTO preparation.legacy_user_preparation_map (
-            user_id, preparation_id, origin, migrated_from, migrated_at
-          )
-          VALUES (
-            ${userId}::uuid,
-            ${prepId}::uuid,
-            'migration_baseline',
-            'final-local-seed',
-            now()
-          )
-          ON CONFLICT (user_id) DO NOTHING
-        `;
-        await sql`
-          INSERT INTO preparation.selected_preparation (user_id, preparation_id)
-          VALUES (${userId}::uuid, ${prepId}::uuid)
-          ON CONFLICT (user_id) DO NOTHING
-        `;
-      }
+      await seedSpringLearnerBaseline(sql, userId);
     }
   } finally {
     await sql.end({ timeout: 3 });

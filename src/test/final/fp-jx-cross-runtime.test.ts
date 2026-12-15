@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NOTIFICATION_CREATED_EVENT_TYPE } from "@kpss/contracts";
+import { seedSpringLearnerBaseline } from "../../../scripts/final/seed-final.mjs";
 import {
   FAULT_INJECTION_SCENARIOS,
   buildPoisonNotificationBackboneRow,
@@ -166,6 +167,7 @@ describe.skipIf(STACK_SUITE_SKIP)(
     it("1. [relay-stopped] preserves committed learning state and delivers after progress-relay restart (§O36 3-inv)", async () => {
       const startedAt = Date.now();
       const learner = await createEphemeralStubLearner(topology, "fp-jx-relay");
+      await seedSpringLearnerBaseline(dbs.spring, learner.userId);
       const stackState = readStackState();
       expect(stackState?.processes.some((p) => p.name === "progress-relay")).toBe(true);
 
