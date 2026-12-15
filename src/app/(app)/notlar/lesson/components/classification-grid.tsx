@@ -6,7 +6,7 @@ export function ClassificationGrid({ groups }: { groups: ClassificationGroup[] }
     <div className="flex flex-col gap-4">
       {groups.map((group) => (
         <div key={group.groupTitle} className="flex flex-col gap-2">
-          <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{group.groupTitle}</h4>
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{group.groupTitle}</h3>
           <div className="grid grid-cols-3 gap-2">
             {group.cards.map((card) => (
               <div

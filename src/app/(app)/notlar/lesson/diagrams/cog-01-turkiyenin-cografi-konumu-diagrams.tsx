@@ -170,7 +170,7 @@ export function BoylamSonuclariMapDiagram() {
       className="w-full overflow-hidden rounded-2xl border border-border shadow-[0_8px_30px_rgb(0,0,0,0.12)]"
       style={{ maxWidth: winWidth, marginInline: "auto" }}
     >
-      <div className="border-b border-border bg-gradient-to-r from-muted/70 to-muted/40 px-4 py-2.5 text-sm font-semibold tracking-tight text-foreground">
+      <div className="border-b border-border bg-[var(--app-surface-subtle)] px-4 py-2.5 text-sm font-semibold tracking-tight text-foreground">
         19° boylam farkı × 4 dakika = 76 dakika yerel saat farkı
       </div>
       <div className="relative bg-card" style={{ aspectRatio: `${winWidth} / ${winHeight}` }}>
@@ -188,7 +188,7 @@ export function BoylamSonuclariMapDiagram() {
           <InfoCard x={xGreenwich + 24} y={winY + 30} width={200} title="0° Greenwich" text="Başlangıç meridyeni." color={TEACH_DANGER} />
           <InfoCard x={winX + 40} y={winY + 290} width={260} title="Türkiye: 26°-45°D" text="19° fark × 4 dk = 76 dakika; doğudaki yer güneşi daha önce görür." color={TEACH_PRIMARY} />
         </svg>
-        <span className="absolute right-1.5 bottom-1 rounded bg-background/80 px-1.5 py-0.5 text-[9px] text-muted-foreground">
+        <span className="absolute right-1.5 bottom-1 rounded bg-card px-1.5 py-0.5 text-[9px] text-muted-foreground">
           © CIA World Factbook, Wikimedia Commons, kamu malı — Miller silindirik projeksiyon
         </span>
       </div>
@@ -320,7 +320,7 @@ export function KomsularMapDiagram() {
       className="w-full overflow-hidden rounded-2xl border border-border shadow-[0_8px_30px_rgb(0,0,0,0.12)]"
       style={{ containerType: "inline-size" }}
     >
-      <div className="border-b border-border bg-gradient-to-r from-muted/70 to-muted/40 px-4 py-2.5 text-sm font-semibold tracking-tight text-foreground">
+      <div className="border-b border-border bg-[var(--app-surface-subtle)] px-4 py-2.5 text-sm font-semibold tracking-tight text-foreground">
         8 kara komşusu: batı, doğu ve güney sınırında
       </div>
       <div className="flex flex-col md:flex-row">
@@ -331,7 +331,7 @@ export function KomsularMapDiagram() {
             <rect x={478} y={4} width={152} height={222} rx={10} style={{ fill: "none" }} stroke={TEACH_SUCCESS} strokeWidth={3} strokeOpacity={0.75} />
             <rect x={330} y={232} width={300} height={88} rx={10} style={{ fill: "none" }} stroke={TEACH_DANGER} strokeWidth={3} strokeOpacity={0.75} />
           </svg>
-          <span className="absolute right-1.5 bottom-1 rounded bg-background/80 px-1.5 py-0.5 text-[9px] text-muted-foreground">
+          <span className="absolute right-1.5 bottom-1 rounded bg-card px-1.5 py-0.5 text-[9px] text-muted-foreground">
             © CIA World Factbook, Wikimedia Commons, kamu malı
           </span>
         </div>

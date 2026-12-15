@@ -42,10 +42,10 @@ export function LessonProgress({ totalSections }: { totalSections: number }) {
   const percent = totalSections > 0 ? Math.round((Math.min(maxStepSeen, totalSections) / totalSections) * 100) : 0;
 
   return (
-    <div className="sticky top-0 z-10 flex flex-col gap-1 rounded-xl border border-border bg-card/95 p-3 backdrop-blur-sm">
+    <div className="sticky top-0 z-10 flex flex-col gap-1 rounded-xl border border-border bg-card p-3">
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+          className="h-full rounded-full bg-primary transition-[width] duration-[var(--motion-duration-base)] ease-out"
           style={{ width: `${percent}%` }}
         />
       </div>

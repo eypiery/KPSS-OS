@@ -99,7 +99,7 @@ export function MapFrame({
   return (
     <div className="w-full overflow-hidden rounded-2xl border border-border shadow-[0_8px_30px_rgb(0,0,0,0.12)]">
       {title && (
-        <div className="border-b border-border bg-gradient-to-r from-muted/70 to-muted/40 px-4 py-2.5 text-sm font-semibold tracking-tight text-foreground">
+        <div className="border-b border-border bg-[var(--app-surface-subtle)] px-4 py-2.5 text-sm font-semibold tracking-tight text-foreground">
           {title}
         </div>
       )}
@@ -195,7 +195,7 @@ export function InfoCard({
       <div
         // @ts-expect-error -- xmlns gerekli (foreignObject içinde XHTML), React tip tanımında yok
         xmlns="http://www.w3.org/1999/xhtml"
-        className="flex flex-col gap-1 rounded-2xl border border-border bg-background/95 p-3 shadow-[0_6px_20px_rgb(0,0,0,0.22)]"
+        className="flex flex-col gap-1 rounded-2xl border border-border bg-card p-3 shadow-[0_6px_20px_rgb(0,0,0,0.22)]"
       >
         <div className="flex items-center gap-2.5">
           {number !== undefined && (
@@ -373,7 +373,7 @@ export function MapLayerLegend({
       <div
         // @ts-expect-error -- xmlns gerekli (foreignObject içinde XHTML), React tip tanımında yok
         xmlns="http://www.w3.org/1999/xhtml"
-        className="flex flex-col gap-1.5 rounded-2xl border border-border bg-background/95 p-3 shadow-[0_6px_20px_rgb(0,0,0,0.22)]"
+        className="flex flex-col gap-1.5 rounded-2xl border border-border bg-card p-3 shadow-[0_6px_20px_rgb(0,0,0,0.22)]"
       >
         {layers.map((l) => (
           <div key={l.label} className="flex items-center gap-2.5">

@@ -121,7 +121,7 @@ function HistoricalCampaignMap({
       style={{ ...(maxWidth ? { maxWidth, marginInline: "auto" } : {}), containerType: "inline-size" }}
       className="w-full overflow-hidden rounded-2xl border border-border shadow-[0_8px_30px_rgb(0,0,0,0.12)]"
     >
-      <div className="border-b border-border bg-gradient-to-r from-muted/70 to-muted/40 px-4 py-2.5 text-sm font-semibold tracking-tight text-foreground">
+      <div className="border-b border-border bg-[var(--app-surface-subtle)] px-4 py-2.5 text-sm font-semibold tracking-tight text-foreground">
         {title}
       </div>
       <div className="relative bg-card" style={{ aspectRatio: `${vw.width} / ${vw.height}` }}>
@@ -163,7 +163,7 @@ function HistoricalCampaignMap({
             </div>
           );
         })}
-        <span className="absolute right-1.5 bottom-1 rounded bg-background/80 px-1.5 py-0.5 text-[9px] text-muted-foreground">{HISTORICAL_MAP_ATTRIBUTION}</span>
+        <span className="absolute right-1.5 bottom-1 rounded bg-card px-1.5 py-0.5 text-[9px] text-muted-foreground">{HISTORICAL_MAP_ATTRIBUTION}</span>
       </div>
       {legend && (
         <div className="flex flex-wrap gap-x-5 gap-y-1.5 border-t border-border px-4 py-3" style={{ fontSize: "clamp(13px, 1.6cqw, 22px)" }}>

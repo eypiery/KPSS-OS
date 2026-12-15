@@ -116,24 +116,26 @@ export default async function KonuPage({
   return (
     <div
       className={cn(
-        "flex flex-col gap-4",
-        isStudyWorkspace ? "notes-workspace py-6" : "p-6",
+        "flex flex-col gap-5",
+        isStudyWorkspace ? "notes-workspace py-5 pb-24 md:py-8" : "px-4 py-5 pb-24 sm:px-6 md:py-8",
         !isStudyWorkspace && !isAtlasSubject && "mx-auto w-full max-w-5xl",
       )}
     >
       <ReadingProgress dersSlug={data.subjectSlug} konuSlug={data.topicSlug} />
 
-      <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/notlar" className="shrink-0 hover:underline">
+      <nav aria-label="Konum yolu" className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+        <Link href="/notlar" className="link-action min-h-11 shrink-0 text-muted-foreground hover:text-foreground sm:min-h-8">
           Çalışma Notlarım
         </Link>
-        <span className="shrink-0">/</span>
-        <Link href={`/notlar/${data.subjectSlug}`} className="shrink-0 hover:underline">
+        <span className="shrink-0" aria-hidden="true">/</span>
+        <Link href={`/notlar/${data.subjectSlug}`} className="link-action min-h-11 shrink-0 text-muted-foreground hover:text-foreground sm:min-h-8">
           {data.subjectLabel}
         </Link>
-        <span className="shrink-0">/</span>
-        <span className="min-w-0 truncate">{data.title}</span>
-      </div>
+        <span className="shrink-0" aria-hidden="true">/</span>
+        <span aria-current="page" className="min-w-0 truncate font-medium text-foreground">
+          {data.title}
+        </span>
+      </nav>
 
       {isMat01 ? (
         <Mat01Experience content={parseMat01Content(data.markdown)} />
@@ -142,30 +144,37 @@ export default async function KonuPage({
       ) : richLesson ? (
         <>
           <LessonPage content={richLesson} />
-          <details className="rounded-xl border border-border bg-card p-4">
-            <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
+          <details className="rounded-xl bg-card p-4 ring-1 ring-[var(--app-soft-line)]">
+            <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-1 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               Tam Çalışma Notunu Gör (Ham Not, Workbook Kartları, tüm ayrıntılar)
             </summary>
-            <div className="mt-4 border-t border-border pt-4">
+            <div className="mt-4 border-t border-[var(--app-soft-line)] pt-4">
               <MarkdownContent markdown={data.markdown} />
             </div>
           </details>
         </>
       ) : (
-        <>
-          <h1 className="text-xl font-semibold">{data.title}</h1>
-          <MarkdownContent markdown={data.markdown} />
-        </>
+        <article className="flex flex-col gap-6">
+          <header className="border-b border-[var(--app-line)] pb-5">
+            <p className="app-eyebrow">{data.subjectLabel}</p>
+            <h1 className="app-page-heading mt-2">{data.title}</h1>
+          </header>
+          <div className="rounded-xl bg-card p-5 ring-1 ring-[var(--app-soft-line)] sm:p-8">
+            <div className="max-w-[72ch]">
+              <MarkdownContent markdown={data.markdown} />
+            </div>
+          </div>
+        </article>
       )}
 
-      <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+      <nav aria-label="Konu geçişi" className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--app-line)] pt-5">
         {data.prev ? (
           <Link
             href={`/notlar/${data.subjectSlug}/${data.prev.slug}`}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-w-0 shrink")}
+            className={cn(buttonVariants({ variant: "outline", size: "default" }), "min-h-11 min-w-0 max-w-full shrink sm:min-h-10")}
           >
-            <ChevronLeft className="size-4" />
-            <span className="min-w-0 max-w-40 truncate sm:max-w-64">{data.prev.title}</span>
+            <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 max-w-44 truncate sm:max-w-72">{data.prev.title}</span>
           </Link>
         ) : (
           <span />
@@ -174,15 +183,16 @@ export default async function KonuPage({
         {data.next ? (
           <Link
             href={`/notlar/${data.subjectSlug}/${data.next.slug}`}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-w-0 shrink")}
+            data-primary-action="true"
+            className={cn(buttonVariants({ variant: "outline", size: "default" }), "min-h-11 min-w-0 max-w-full shrink sm:min-h-10")}
           >
-            <span className="min-w-0 max-w-40 truncate sm:max-w-64">{data.next.title}</span>
-            <ChevronRight className="size-4" />
+            <span className="min-w-0 max-w-44 truncate sm:max-w-72">{data.next.title}</span>
+            <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
           </Link>
         ) : (
           <span />
         )}
-      </div>
+      </nav>
     </div>
   );
 }

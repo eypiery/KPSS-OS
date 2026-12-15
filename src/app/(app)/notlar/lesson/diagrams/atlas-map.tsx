@@ -204,7 +204,7 @@ export function AtlasMap({
 
       cards.forEach((c) => {
         const el = document.createElement("div");
-        el.className = "flex flex-col gap-1 rounded-2xl border border-border bg-background/95 p-3 shadow-[0_6px_20px_rgb(0,0,0,0.28)] backdrop-blur-sm";
+        el.className = "flex flex-col gap-1 rounded-2xl border border-border bg-card p-3 shadow-[0_6px_20px_rgb(0,0,0,0.28)]";
         el.style.width = "216px";
         el.style.borderLeft = `3px solid ${c.color}`;
         const head = document.createElement("div");
@@ -254,7 +254,7 @@ export function AtlasMap({
         href="https://openfreemap.org"
         target="_blank"
         rel="noreferrer"
-        className="absolute bottom-1 right-1 rounded bg-background/80 px-1.5 py-0.5 text-[9px] text-muted-foreground hover:underline"
+        className="absolute bottom-1 right-1 inline-flex min-h-6 items-center rounded bg-card px-2 py-0.5 text-[9px] text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         © OpenStreetMap katkıda bulunanlar · OpenFreeMap
       </a>

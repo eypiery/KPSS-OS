@@ -49,8 +49,8 @@ export function BridgeBlock({ text }: { text?: string }) {
 
 export function RuleBox({ label = "Kural", text }: { label?: string; text: string }) {
   return (
-    <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-3">
-      <span className="text-xs font-semibold tracking-wide text-blue-500 uppercase">{label}</span>
+    <div className="rounded-lg border border-info/30 bg-info/10 p-3">
+      <span className="text-xs font-semibold tracking-wide text-info uppercase">{label}</span>
       <p className="mt-1 text-sm leading-relaxed font-medium">{text}</p>
     </div>
   );
@@ -58,15 +58,15 @@ export function RuleBox({ label = "Kural", text }: { label?: string; text: strin
 
 export function WhyBox({ lines }: { lines: string[] }) {
   return (
-    <div className="rounded-lg border border-purple-500/30 bg-purple-500/5 p-3">
-      <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-purple-500 uppercase">
-        <Lightbulb className="size-3.5" />
+    <div className="rounded-lg border border-[color-mix(in_srgb,var(--spectrum-indigo)_30%,transparent)] bg-[color-mix(in_srgb,var(--spectrum-indigo)_8%,var(--card))] p-3">
+      <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[var(--spectrum-indigo)] uppercase">
+        <Lightbulb className="size-3.5" aria-hidden="true" />
         Neden?
       </div>
       <ul className="mt-1.5 flex flex-col gap-1.5">
         {lines.map((line) => (
           <li key={line} className="flex items-start gap-1.5 text-sm leading-snug text-foreground">
-            <span className="mt-0.5 shrink-0 text-purple-500/60">→</span>
+            <span className="mt-0.5 shrink-0 text-[var(--spectrum-indigo)]" aria-hidden="true">→</span>
             {line}
           </li>
         ))}
@@ -120,12 +120,12 @@ export function PredictPromptBox({ prompt }: { prompt: string }) {
 export function MisconceptionBox({ block }: { block: MisconceptionBlock }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="rounded-lg border border-danger/30 bg-danger/5 p-3">
+      <div className="rounded-lg border border-danger/30 bg-danger/10 p-3">
         <span className="text-xs font-semibold tracking-wide text-danger uppercase">Sık Verilen (Yanlış) Cevap</span>
         <p className="mt-1 text-sm">{block.wrongAnswer}</p>
       </div>
-      <div className="rounded-lg border border-purple-500/30 bg-purple-500/5 p-3">
-        <span className="text-xs font-semibold tracking-wide text-purple-500 uppercase">Neden Yanlış?</span>
+      <div className="rounded-lg border border-[color-mix(in_srgb,var(--spectrum-indigo)_30%,transparent)] bg-[color-mix(in_srgb,var(--spectrum-indigo)_8%,var(--card))] p-3">
+        <span className="text-xs font-semibold tracking-wide text-[var(--spectrum-indigo)] uppercase">Neden Yanlış?</span>
         <p className="mt-1 text-sm leading-snug">{block.whyWrong}</p>
       </div>
     </div>
@@ -137,14 +137,14 @@ export function WarningLine({ warning }: { warning?: SectionWarning }) {
   const style =
     warning.color === "red"
       ? "border-danger/40 bg-danger/10 text-danger"
-      : "border-purple-500/40 bg-purple-500/10 text-purple-500";
+      : "border-[color-mix(in_srgb,var(--spectrum-indigo)_40%,transparent)] bg-[color-mix(in_srgb,var(--spectrum-indigo)_10%,var(--card))] text-[var(--spectrum-indigo)]";
   return <div className={`rounded-lg border px-3 py-2 text-sm ${style}`}>{warning.text}</div>;
 }
 
 export function MiniConclusionStrip({ text }: { text: string }) {
   return (
     <div className="flex items-start gap-1.5 rounded-lg border border-success/30 bg-success/10 px-3 py-2">
-      <span className="mt-0.5 shrink-0 text-success">✓</span>
+      <span className="mt-0.5 shrink-0 text-success" aria-hidden="true">✓</span>
       <p className="text-sm font-medium text-success">{text}</p>
     </div>
   );
@@ -155,8 +155,8 @@ export function MiniChallengeDisclosure({ challenge }: { challenge?: MiniChallen
   if (!challenge) return null;
   return (
     <details className="group/challenge rounded-lg border border-border p-3">
-      <summary className="flex cursor-pointer list-none items-start gap-1.5 text-sm font-medium">
-        <span className="shrink-0">💭</span>
+      <summary className="flex min-h-9 cursor-pointer list-none items-start gap-1.5 rounded-md text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <span className="shrink-0" aria-hidden="true">💭</span>
         {challenge.question}
       </summary>
       <div className="mt-2 border-t border-border pt-2 text-sm text-muted-foreground">

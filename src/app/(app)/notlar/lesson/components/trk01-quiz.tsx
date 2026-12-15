@@ -36,7 +36,7 @@ export function Trk01Quiz({ cards }: Trk01QuizProps) {
       <div className="trk01-quiz-inner">
         <header className="trk01-quiz-head">
           <p className="trk01-eyebrow">Aktif hatırlama</p>
-          <p className="trk01-quiz-count">
+          <p className="trk01-quiz-count tabular-nums">
             <strong>{String(index + 1).padStart(2, "0")}</strong>
             <span>/ {String(cards.length).padStart(2, "0")}</span>
           </p>
@@ -61,7 +61,7 @@ export function Trk01Quiz({ cards }: Trk01QuizProps) {
           </article>
         </div>
 
-        <nav className="trk01-quiz-nav">
+        <nav className="trk01-quiz-nav" aria-label="Kart gezinme">
           <button type="button" onClick={() => go(index - 1)} disabled={index === 0}>
             Önceki
           </button>

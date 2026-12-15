@@ -24,9 +24,10 @@
   box-sizing: border-box;
 }
 
-.experience :where(a, button, select, summary):focus-visible {
-  outline: 3px solid #e4aa4d;
-  outline-offset: 3px;
+.experience :where(a, button, select, input, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid rgb(var(--mat-live-accent-rgb));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #17211f;
 }
 
 .skipLink {
@@ -54,9 +55,8 @@
   top: 0;
   z-index: 30;
   color: #f9f7f0;
-  background: rgba(23, 33, 31, 0.97);
+  background: #17211f;
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(12px);
 }
 
 .progressMeta {
@@ -2609,6 +2609,8 @@
   .experience *::before,
   .experience *::after {
     scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 
@@ -2616,75 +2618,22 @@
   .heroCopy,
   .heroObjectives,
   .heroFooter,
-  .heroEquationField span {
-    opacity: 1;
-    animation: none !important;
-    transform: none;
-  }
-
+  .heroEquationField span,
   .heroCopy > *,
   .heroObjectives .objectiveHeader,
   .heroObjectives li,
   .heroFooter > div {
-    opacity: 0;
-    transform: none;
-    animation-name: matHeroReducedFade !important;
-    animation-duration: 360ms !important;
-    animation-timing-function: ease-out !important;
-    animation-fill-mode: forwards !important;
-  }
-
-  .heroCopy > .eyebrow {
-    animation-delay: 40ms !important;
-  }
-
-  .heroCopy > h1 {
-    animation-delay: 90ms !important;
-  }
-
-  .heroCopy > p {
-    animation-delay: 150ms !important;
-  }
-
-  .heroCopy > .startLink {
-    animation-delay: 210ms !important;
-  }
-
-  .heroObjectives .objectiveHeader {
-    animation-delay: 180ms !important;
-  }
-
-  .heroObjectives li:nth-child(1) {
-    animation-delay: 230ms !important;
-  }
-
-  .heroObjectives li:nth-child(2) {
-    animation-delay: 280ms !important;
-  }
-
-  .heroObjectives li:nth-child(3) {
-    animation-delay: 330ms !important;
-  }
-
-  .heroFooter > div:nth-child(1) {
-    animation-delay: 340ms !important;
-  }
-
-  .heroFooter > div:nth-child(2) {
-    animation-delay: 390ms !important;
-  }
-
-  .heroFooter > div:nth-child(3) {
-    animation-delay: 440ms !important;
+    opacity: 1 !important;
+    animation: none !important;
+    transform: none !important;
   }
 
   .experience[data-mat01-reveal-ready="true"] [data-mat01-reveal] {
-    transform: none;
-    transition-property: opacity !important;
-    transition-duration: 280ms !important;
-    transition-timing-function: ease-out !important;
-    transition-delay: var(--mat-reveal-delay, 0ms) !important;
-    will-change: opacity;
+    opacity: 1 !important;
+    transform: none !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    will-change: auto;
   }
 
   .storyAtmosphereViewport > span,
